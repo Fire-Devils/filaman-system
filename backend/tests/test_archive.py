@@ -298,3 +298,20 @@ async def test_sorting_nulls_last_and_tie_break(auth_client, db_session):
     price_desc = [i["id"] for i in (await _get(client, sort_by="purchase_price"))["items"]]
     assert price_desc[0] == undated.id and price_desc[-1] == new.id
     assert (await client.get(URL, params={"sort_by": "bogus"})).status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_extreme_archive_dates_do_not_break_the_page(auth_client, db_session):
+    client, _ = auth_client
+    fil = await _filament(db_session)
+    await _spool(db_session, fil, archived_at=_dt(1, 1, 2))
+    await _spool(db_session, fil, archived_at=_dt(2026, 5, 1))
+    await _spool(db_session, fil, archived_at=_dt(9999, 12, 31))
+    await db_session.commit()
+
+    data = await _get(client, group_by="year")
+    assert data["filter_options"]["years"] == [9999, 2026, 1]
+    assert [g["key"] for g in data["groups"]] == ["9999", "2026", "1"]
+    assert (await _get(client, year="9999"))["total"] == 1
+    assert (await _get(client, to="9999-12-31"))["total"] == 3
+    assert (await client.get(URL, params={"year": "²"})).status_code == 422

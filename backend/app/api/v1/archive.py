@@ -15,6 +15,9 @@ router = APIRouter(prefix="/archive", tags=["archive"])
 
 TOP_FILAMENTS = 10
 UNKNOWN = "unknown"
+MAX_YEAR = date.max.year
+# Newest archive years offered as filter and group; bounds the number of queries.
+MAX_YEARS = 50
 ARCHIVED_KEY = "archived"
 
 
@@ -97,10 +100,10 @@ def _round(value: float | None) -> float:
 
 
 def _year_bounds(year: int) -> tuple[datetime, datetime]:
-    return (
-        datetime(year, 1, 1, tzinfo=timezone.utc),
-        datetime(year + 1, 1, 1, tzinfo=timezone.utc),
-    )
+    start = datetime(year, 1, 1, tzinfo=timezone.utc)
+    if year >= MAX_YEAR:
+        return start, datetime.max.replace(tzinfo=timezone.utc)
+    return start, datetime(year + 1, 1, 1, tzinfo=timezone.utc)
 
 
 def _consumption_subquery():
@@ -148,13 +151,11 @@ def _conditions(
             conditions.append(
                 Spool.archived_at >= datetime.combine(date_from, time.min, tzinfo=timezone.utc)
             )
-        if date_to is not None:
+        if date_to is not None and date_to < date.max:
             conditions.append(
                 Spool.archived_at
                 < datetime.combine(
-                    min(date_to, date.max - timedelta(days=1)) + timedelta(days=1),
-                    time.min,
-                    tzinfo=timezone.utc,
+                    date_to + timedelta(days=1), time.min, tzinfo=timezone.utc
                 )
             )
     if year is not None:
@@ -217,18 +218,6 @@ async def _colors_by_filament(db: DBSession, filament_ids: set[int]) -> dict[int
     return result
 
 
-def _year_expression(years: list[int]):
-    """Portable year of archived_at (UTC): CASE over explicit bounds, no strftime/extract."""
-    return case(
-        *[
-            (and_(Spool.archived_at >= lo, Spool.archived_at < hi), year)
-            for year in years
-            for lo, hi in [_year_bounds(year)]
-        ],
-        else_=None,
-    )
-
-
 @router.get("", response_model=ArchiveResponse)
 async def get_archive(
     db: DBSession,
@@ -251,7 +240,7 @@ async def get_archive(
     if date_from is not None and date_to is not None and date_from > date_to:
         raise HTTPException(status_code=422, detail="'from' must not be after 'to'")
     if year is not None and year != UNKNOWN:
-        if not year.isdigit() or not 1 <= int(year) <= 9998:
+        if not (year.isascii() and year.isdigit()) or not 1 <= int(year) <= MAX_YEAR:
             raise HTTPException(status_code=422, detail="'year' must be a year or 'unknown'")
 
     consumption = _consumption_subquery()
@@ -428,26 +417,30 @@ async def get_archive(
 
 
 async def _archived_years(db: DBSession) -> list[int]:
-    bounds = (
-        await db.execute(
-            select(func.min(Spool.archived_at), func.max(Spool.archived_at))
-            .join(SpoolStatus, SpoolStatus.id == Spool.status_id)
-            .where(SpoolStatus.key == ARCHIVED_KEY)
-        )
-    ).one()
-    if bounds[0] is None or bounds[1] is None:
-        return []
-    first = bounds[0].astimezone(timezone.utc).year
-    last = bounds[1].astimezone(timezone.utc).year
-    candidates = list(range(first, last + 1))
-    year_expr = _year_expression(candidates)
-    rows = await db.execute(
-        select(year_expr)
-        .join(SpoolStatus, SpoolStatus.id == Spool.status_id)
-        .where(SpoolStatus.key == ARCHIVED_KEY, Spool.archived_at.is_not(None))
-        .distinct()
-    )
-    return sorted({int(row[0]) for row in rows if row[0] is not None}, reverse=True)
+    """Distinct archive years, newest first.
+
+    Steps from one existing year to the next older one, so a stray date far in the
+    past or future costs one query instead of expanding the whole range.
+    """
+    years: list[int] = []
+    conditions = [SpoolStatus.key == ARCHIVED_KEY]
+    while len(years) < MAX_YEARS:
+        newest = (
+            await db.execute(
+                select(func.max(Spool.archived_at))
+                .join(SpoolStatus, SpoolStatus.id == Spool.status_id)
+                .where(*conditions)
+            )
+        ).scalar_one()
+        if newest is None:
+            break
+        year = newest.astimezone(timezone.utc).year
+        years.append(year)
+        conditions = [
+            SpoolStatus.key == ARCHIVED_KEY,
+            Spool.archived_at < _year_bounds(year)[0],
+        ]
+    return years
 
 
 async def _year_groups(db: DBSession, source, conditions, aggregates) -> list[ArchiveGroup]:

@@ -456,7 +456,9 @@ class SpoolService:
         if now:
             # An already archived spool keeps its date, even an unknown one.
             if not was:
-                spool.archived_at = at
+                # event_at comes from the client: never archive in the future.
+                aware = at if at.tzinfo else at.replace(tzinfo=timezone.utc)
+                spool.archived_at = min(aware, datetime.now(timezone.utc))
         elif spool.archived_at is not None:
             spool.archived_at = None
         return was != now

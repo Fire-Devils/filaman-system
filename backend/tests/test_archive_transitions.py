@@ -266,3 +266,17 @@ async def test_rearchiving_keeps_an_unknown_date(auth_client, db_session, path):
     assert r.status_code in (200, 204)
     await _reload(db_session, spool)
     assert spool.archived_at is None
+
+
+@pytest.mark.asyncio
+async def test_future_event_time_does_not_archive_in_the_future(auth_client, db_session):
+    client, csrf = auth_client
+    spool = await _make(db_session)
+    r = await client.post(
+        f"/api/v1/spools/{spool.id}/status",
+        json={"status": "archived", "event_at": "9999-12-31T23:00:00Z"},
+        headers=_h(csrf),
+    )
+    assert r.status_code == 200, r.text
+    await _reload(db_session, spool)
+    assert spool.archived_at <= datetime.now(timezone.utc)
