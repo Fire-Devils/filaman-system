@@ -495,6 +495,7 @@ class SpoolmanService:
             empty_spool_weight_g=data.spool_weight,
             location_id=location_id,
             custom_fields=custom_fields or None,
+            archived_at=datetime.now(timezone.utc) if data.archived else None,
         )
 
         self._apply_spool_weights(
@@ -532,7 +533,7 @@ class SpoolmanService:
         if "location" in payload:
             spool.location_id = await self._resolve_location(payload["location"])
         if "archived" in payload and payload["archived"] is not None:
-            spool.status_id = await self._resolve_status(payload["archived"])
+            await self._set_archived(spool, payload["archived"])
 
         custom_fields = dict(spool.custom_fields or {})
         if "comment" in payload:
@@ -569,7 +570,7 @@ class SpoolmanService:
         spool = await self._get_spool(spool_id)
         if not spool:
             return False
-        spool.status_id = await self._resolve_status(True)
+        await self._set_archived(spool, True)
         await self.db.commit()
         return True
 
@@ -1001,6 +1002,21 @@ class SpoolmanService:
         self.db.add(location)
         await self.db.flush()
         return location.id
+
+    async def _set_archived(self, spool: Spool, archived: bool) -> None:
+        """Archive/unarchive with archived_at and exactly one event per transition."""
+        key = "archived" if archived else "new"
+        new_status = (
+            await self.db.execute(select(SpoolStatus).where(SpoolStatus.key == key))
+        ).scalar_one()
+        old_status = await self.db.get(SpoolStatus, spool.status_id)
+        await SpoolService(self.db).move_status_with_archive_event(
+            spool,
+            old_status,
+            new_status,
+            datetime.now(timezone.utc),
+            source="spoolman_api",
+        )
 
     async def _resolve_status(self, archived: bool) -> int:
         key = "archived" if archived else "new"

@@ -789,6 +789,7 @@ const { id } = Astro.params
         ...spool,
         purchase_price: spool.purchase_price == null ? null : formatPrice(spool.purchase_price, getCurrency()),
         purchase_date: formatSpoolDate(spool.purchase_date),
+        archived_at: formatSpoolDate(spool.archived_at),
       }, {
         remainingValue: spool.valuation?.remaining_value == null ? '—' : formatPrice(spool.valuation.remaining_value, getCurrency()),
         coreDisabled: t('common.off'),
@@ -888,7 +889,11 @@ const { id } = Astro.params
         for (const key of [
           'id',
           'rfid_uid',
+          'rfid_uid_2',
           'external_id',
+          'archived_at',
+          'opened_at',
+          'last_dried_at',
           'location_id',
           'location',
           'status_id',

@@ -46,6 +46,7 @@ LEGACY_KEYS = {
     "stocked_in_at",
     "last_used_at",
     "opened_at",
+    "archived_at",
     "last_dried_at",
     "moisture",
     "initial_total_weight_g",

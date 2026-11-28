@@ -1,0 +1,592 @@
+---
+import Layout from '../layouts/Layout.astro'
+---
+
+<Layout panel="archive" title="FilaMan - Archive">
+  <div class="ar-page">
+    <div class="fm-list-toolbar">
+      <h1 data-i18n="archive.title">Archive</h1>
+    </div>
+
+    <div class="filter-bar ar-filters">
+      <div class="fm-filter-search-wrap">
+        <input type="search" id="filter-search" class="fm-input fm-input-search" data-i18n-placeholder="archive.searchPlaceholder" data-i18n-aria-label="archive.searchPlaceholder" aria-label="Search archive" placeholder="Search filament, manufacturer, colour or lot…" maxlength="200" />
+      </div>
+      <select id="ar-manufacturer" class="fm-select" data-i18n-aria-label="archive.manufacturer" aria-label="Manufacturer"><option value="" data-i18n="archive.allManufacturers">All manufacturers</option></select>
+      <select id="ar-material" class="fm-select" data-i18n-aria-label="archive.material" aria-label="Material"><option value="" data-i18n="archive.allMaterials">All materials</option></select>
+      <select id="ar-period" class="fm-select" data-i18n-aria-label="archive.period" aria-label="Period">
+        <option value="all" data-i18n="archive.periodAll">All time</option>
+        <option value="this_year" data-i18n="archive.periodThisYear">This year</option>
+        <option value="custom" data-i18n="archive.periodCustom">Custom range</option>
+      </select>
+      <span id="ar-custom-range" class="ar-custom-range hidden">
+        <input type="date" id="ar-from" class="fm-input" data-i18n-aria-label="archive.from" aria-label="From" />
+        <input type="date" id="ar-to" class="fm-input" data-i18n-aria-label="archive.to" aria-label="To" />
+      </span>
+      <select id="ar-group" class="fm-select" data-i18n-aria-label="archive.groupBy" aria-label="Group by">
+        <option value="" data-i18n="archive.groupNone">No grouping</option>
+        <option value="manufacturer" data-i18n="archive.groupManufacturer">Group by manufacturer</option>
+        <option value="material" data-i18n="archive.groupMaterial">Group by material</option>
+        <option value="year" data-i18n="archive.groupYear">Group by year</option>
+        <option value="filament" data-i18n="archive.groupFilament">Group by filament</option>
+      </select>
+      <button id="filter-clear" class="fm-btn fm-btn-outline" type="button" data-i18n="archive.reset">Reset</button>
+    </div>
+    <div id="ar-range-error" class="fm-alert-error hidden" role="alert"></div>
+    <div id="ar-error" class="fm-alert-error hidden" role="alert"></div>
+
+    <div class="ar-kpis">
+      <div class="fm-card ar-kpi"><span data-i18n="archive.kpiSpools">Spools archived</span><strong id="kpi-count">–</strong><small id="kpi-count-hint"></small></div>
+      <div class="fm-card ar-kpi"><span data-i18n="archive.kpiConsumed">Recorded consumption</span><strong id="kpi-weight">–</strong><small id="kpi-weight-hint"></small></div>
+      <div class="fm-card ar-kpi"><span data-i18n="archive.kpiSpent">Total spent</span><strong id="kpi-spent">–</strong><small id="kpi-spent-hint"></small></div>
+    </div>
+
+    <section id="ar-top" class="fm-card ar-section hidden">
+      <h2 data-i18n="archive.topTitle">Most used filaments</h2>
+      <div id="ar-top-list" class="ar-bars"></div>
+    </section>
+
+    <div id="ar-bulk" class="ar-bulk hidden" role="toolbar">
+      <span id="ar-bulk-count"></span>
+      <button id="ar-bulk-restore" type="button" class="fm-btn fm-btn-outline hidden" data-i18n="archive.restoreSelected">Restore selected</button>
+      <button id="ar-bulk-delete" type="button" class="fm-btn fm-btn-danger hidden" data-i18n="archive.deleteSelected">Delete selected</button>
+    </div>
+
+    <div id="ar-flat">
+      <div class="pagination-container" id="pagination-top"></div>
+      <div class="fm-card fm-table-scroll" style="padding: 0;">
+        <table id="archive-table" class="fm-table fm-admin-table">
+          <thead>
+            <tr>
+              <th class="ar-col-select"><input type="checkbox" id="ar-select-all" class="fm-checkbox" data-i18n-aria-label="archive.selectAll" aria-label="Select all on this page" /></th>
+              <th class="ar-col-color" data-i18n="archive.colColor">Colour</th>
+              <th class="sortable" data-sort="manufacturer" data-i18n="archive.colManufacturer">Manufacturer</th>
+              <th class="sortable" data-sort="filament" data-i18n="archive.colFilament">Filament</th>
+              <th class="sortable" data-sort="material" data-i18n="archive.colMaterial">Material</th>
+              <th data-i18n="archive.colLot">Lot</th>
+              <th class="sortable" data-sort="archived_at" data-i18n="archive.colArchived">Archived</th>
+              <th class="sortable" data-sort="purchase_price" data-i18n="archive.colPrice">Price</th>
+              <th class="sortable" data-sort="consumed_weight_g" data-i18n="archive.colConsumed">Consumed</th>
+              <th data-i18n="archive.colActions">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="archive-body">
+            <tr><td colspan="10" class="ar-muted-cell" data-i18n="common.loading">Loading...</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pagination-container" id="pagination" style="margin-top: 16px;"></div>
+    </div>
+
+    <div id="ar-groups" class="ar-groups hidden"></div>
+  </div>
+
+  <style is:global>
+    .ar-page { display: flex; flex-direction: column; gap: 16px; }
+    .ar-page .hidden { display: none; }
+    .ar-page .fm-list-toolbar { margin-bottom: 0; }
+    .ar-filters { margin-bottom: 0; flex-wrap: wrap; }
+    .ar-filters .fm-select, .ar-filters .fm-input[type="date"] { width: auto; min-width: 0; max-width: 100%; }
+    .ar-custom-range { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+    .ar-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+    .ar-kpi { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; }
+    .ar-kpi span { color: var(--text-muted); font-size: 0.85rem; }
+    .ar-kpi strong { font-size: 1.5rem; color: var(--text); }
+    .ar-kpi small { color: var(--text-muted); font-size: 0.75rem; }
+    .ar-kpi small:empty { display: none; }
+    .ar-section { padding: 16px; }
+    .ar-section h2 { margin: 0 0 12px; font-size: 1.05rem; color: var(--text); }
+    .ar-bars { display: flex; flex-direction: column; gap: 10px; }
+    .ar-bar-row { display: grid; grid-template-columns: minmax(110px, 260px) 1fr auto; gap: 10px; align-items: center; font-size: 0.85rem; }
+    .ar-bar-name { color: var(--accent); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+    .ar-bar-track { background: var(--bg-soft); border-radius: 4px; height: 14px; overflow: hidden; }
+    .ar-bar-fill { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+    .ar-bar-value { color: var(--text-muted); text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; white-space: nowrap; }
+    .ar-stock { font-size: 0.72rem; color: var(--text-muted); }
+    .ar-stock-zero { color: var(--warning-text); background: var(--warning-bg); border: 1px solid var(--warning-border); border-radius: 999px; padding: 0 8px; }
+    .ar-bulk { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-soft); }
+    .ar-col-select { width: 40px; text-align: center; }
+    .ar-col-color { width: 70px; }
+    #archive-table td, .ar-group-body td { padding: 10px 12px; font-size: 0.85rem; vertical-align: middle; }
+    .ar-muted-cell { text-align: center; color: var(--text-muted); }
+    .ar-muted { color: var(--text-muted); }
+    .ar-dot { display: inline-block; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--border); vertical-align: middle; margin-right: 3px; flex: none; }
+    .ar-actions { display: flex; gap: 6px; flex-wrap: wrap; min-width: 250px; }
+    .ar-actions .fm-btn { white-space: nowrap; }
+    .ar-actions .fm-btn { padding: 4px 10px; font-size: 0.78rem; }
+    .ar-link { color: var(--accent); text-decoration: none; font-weight: 500; }
+    .ar-groups { display: flex; flex-direction: column; gap: 10px; }
+    .ar-group { border: 1px solid var(--border); border-radius: 10px; background: var(--card-bg, var(--bg-soft)); overflow: hidden; }
+    .ar-group-head { display: grid; grid-template-columns: auto minmax(0, 1fr) repeat(3, auto); gap: 16px; align-items: center; width: 100%; padding: 12px 16px; background: none; border: 0; color: var(--text); font: inherit; cursor: pointer; text-align: left; }
+    .ar-group-head::before { content: '\25B8'; color: var(--text-muted); }
+    .ar-group-head[aria-expanded="true"]::before { content: '\25BE'; }
+    .ar-group-label { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+    .ar-group-stat { color: var(--text-muted); font-size: 0.85rem; white-space: nowrap; }
+    .ar-group-body { border-top: 1px solid var(--border); overflow-x: auto; }
+    .ar-group-note { padding: 10px 16px; color: var(--text-muted); font-size: 0.85rem; display: flex; align-items: center; gap: 10px; }
+    @media (max-width: 640px) {
+      .ar-bar-row { grid-template-columns: 1fr auto; }
+      .ar-bar-track { grid-column: 1 / -1; order: 3; }
+      .ar-group-head { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+      .ar-group-label { flex: 1 0 calc(100% - 40px); }
+      .ar-filters .fm-select, .ar-filters .fm-input[type="date"] { flex: 1 1 140px; }
+    }
+  </style>
+
+  <script>
+    import { t, initI18n, translatePage } from '../lib/i18n'
+    import { isAbortError } from '../lib/abort'
+    import { api } from '../lib/api'
+    import { getMe, hasPermission } from '../lib/auth'
+    import { escapeHtml } from '../lib/extra-fields'
+    import { formatPrice, getCurrency, initCurrency } from '../lib/format'
+    import { toColorSwatchBackground } from '../lib/colors'
+    import { mountPanel } from '../lib/panel-navigation'
+    import type { AppDialogs } from '../lib/form-dialog'
+    import {
+      archivePageSizeKey, archivePageSizes, barWidths, buildArchiveParams, buildDuplicatePayload, defaultArchiveFilters,
+      duplicateStorageKey, formatGrams, getPageNumbers, groupByAllowed, groupDrilldownParams, isInvalidRange, nextSort,
+      normalizeHex, readArchivePageSize,
+      type ArchiveColor, type ArchiveFilters, type ArchiveGroup, type ArchiveGroupBy, type ArchiveItem, type ArchiveResponse,
+      type ArchiveSortKey,
+    } from '../lib/archive'
+
+    mountPanel('archive', async (panelSignal) => {
+      const dialogWindow = window as unknown as AppDialogs
+      await initI18n()
+      await initCurrency()
+
+      const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
+      const user = await getMe().catch(() => null)
+      const can = {
+        restore: !!user && hasPermission(user, 'spool_events:create_status'),
+        remove: !!user && hasPermission(user, 'spools:delete'),
+        create: !!user && hasPermission(user, 'spools:create'),
+      }
+      const selectable = can.restore || can.remove
+
+      const filters: ArchiveFilters = defaultArchiveFilters()
+      let currentPage = 1
+      let pageSize = readArchivePageSize(localStorage.getItem(archivePageSizeKey))
+      let sort: { key: ArchiveSortKey; order: 'asc' | 'desc' } = { key: 'archived_at', order: 'desc' }
+      let requestId = 0
+      let loadController: AbortController | null = null
+      let baseParams = new URLSearchParams()
+      const selected = new Set<number>()
+
+      const money = (value: number | null | undefined) => value == null ? '–' : formatPrice(value, getCurrency())
+      const unknownLabel = () => t('archive.unknown')
+      const formatDate = (value: string | null) => value ? new Date(value).toLocaleDateString() : unknownLabel()
+
+      // ── Rendering helpers ────────────────────────────────────────────────
+      function dots(colors: ArchiveColor[] | null | undefined): string {
+        return (colors || []).map(c => {
+          const hex = normalizeHex(c?.hex)
+          if (!hex) return ''
+          return `<span class="ar-dot" title="${escapeHtml(c.name || '')}" style="background: ${escapeHtml(toColorSwatchBackground(hex))};"></span>`
+        }).join('')
+      }
+
+      function rowHtml(s: ArchiveItem): string {
+        const id = Number(s.id)
+        const name = escapeHtml(s.filament_name) || '-'
+        const actions = [
+          can.restore ? `<button type="button" class="fm-btn fm-btn-outline" data-action="restore" data-id="${id}">${escapeHtml(t('archive.restore'))}</button>` : '',
+          can.create ? `<button type="button" class="fm-btn fm-btn-outline" data-action="buy-again" data-id="${id}">${escapeHtml(t('archive.buyAgain'))}</button>` : '',
+          can.remove ? `<button type="button" class="fm-btn fm-btn-danger" data-action="delete" data-id="${id}">${escapeHtml(t('archive.delete'))}</button>` : '',
+        ].join('')
+        return `<tr data-spool-id="${id}">
+          <td class="ar-col-select">${selectable ? `<input type="checkbox" class="fm-checkbox ar-select" data-id="${id}" aria-label="${escapeHtml(t('spools.spoolId', { id }))}" ${selected.has(id) ? 'checked' : ''} />` : ''}</td>
+          <td style="white-space: nowrap;">${dots(s.colors)}</td>
+          <td class="ar-muted">${escapeHtml(s.manufacturer_name) || '-'}</td>
+          <td><a class="ar-link" href="/spools/${id}">${name}</a></td>
+          <td class="ar-muted">${escapeHtml(s.material_type) || '-'}</td>
+          <td class="ar-muted">${escapeHtml(s.lot_number) || '-'}</td>
+          <td class="ar-muted" style="white-space: nowrap;">${escapeHtml(formatDate(s.archived_at))}</td>
+          <td style="white-space: nowrap;">${escapeHtml(money(s.purchase_price))}</td>
+          <td style="white-space: nowrap;">${s.consumed_unknown ? '–' : escapeHtml(formatGrams(s.consumed_weight_g))}</td>
+          <td><div class="ar-actions">${actions}</div></td>
+        </tr>`
+      }
+
+      function renderKpis(data: ArchiveResponse) {
+        const s = data.summary
+        $('kpi-count').textContent = String(s.spool_count)
+        $('kpi-weight').textContent = formatGrams(s.consumed_weight_g)
+        $('kpi-spent').textContent = money(s.total_spent)
+        $('kpi-count-hint').textContent = s.undated_count > 0 ? t('archive.hintUndated', { count: s.undated_count }) : ''
+        $('kpi-weight-hint').textContent = [
+          t('archive.hintConsumedScope'),
+          s.no_consumption_count > 0 ? t('archive.hintNoConsumption', { count: s.no_consumption_count }) : '',
+        ].filter(Boolean).join(' · ')
+        $('kpi-spent-hint').textContent = s.unpriced_count > 0 ? t('archive.hintUnpriced', { count: s.unpriced_count }) : ''
+      }
+
+      function renderTop(data: ArchiveResponse) {
+        const rows = data.top_filaments || []
+        $('ar-top').classList.toggle('hidden', rows.length === 0)
+        const widths = barWidths(rows.map(r => r.consumed_weight_g))
+        $('ar-top-list').innerHTML = rows.map((r, i) => {
+          const title = [r.manufacturer_name, r.filament_name].filter(Boolean).join(' · ') || `#${Number(r.filament_id)}`
+          const stock = r.active_spool_count > 0
+            ? `<span class="ar-stock">${escapeHtml(t('archive.topInStock', { count: r.active_spool_count }))}</span>`
+            : `<span class="ar-stock ar-stock-zero">${escapeHtml(t('archive.topNoStock'))}</span>`
+          return `<div class="ar-bar-row">
+            <a class="ar-bar-name" href="/filaments/${Number(r.filament_id)}" title="${escapeHtml(title)}">${dots(r.colors)}<span style="overflow:hidden;text-overflow:ellipsis;">${escapeHtml(title)}</span></a>
+            <span class="ar-bar-track"><span class="ar-bar-fill" style="width:${widths[i].toFixed(1)}%"></span></span>
+            <span class="ar-bar-value"><span>${escapeHtml(formatGrams(r.consumed_weight_g))} · ${escapeHtml(t('archive.topSpools', { count: r.spool_count }))}</span>${stock}</span>
+          </div>`
+        }).join('')
+      }
+
+      function syncSelectionUi() {
+        const count = selected.size
+        $('ar-bulk').classList.toggle('hidden', count === 0 || !selectable)
+        $('ar-bulk-count').textContent = t('archive.selected', { count })
+        $('ar-bulk-restore').classList.toggle('hidden', !can.restore)
+        $('ar-bulk-delete').classList.toggle('hidden', !can.remove)
+        const boxes = Array.from(document.querySelectorAll<HTMLInputElement>('#archive-body input.ar-select'))
+        const all = $<HTMLInputElement>('ar-select-all')
+        all.hidden = !selectable
+        all.checked = boxes.length > 0 && boxes.every(b => selected.has(Number(b.dataset.id)))
+        all.indeterminate = !all.checked && boxes.some(b => selected.has(Number(b.dataset.id)))
+      }
+
+      function renderFlat(data: ArchiveResponse) {
+        const body = $('archive-body')
+        if (data.items.length === 0) {
+          body.innerHTML = `<tr><td colspan="10" class="ar-muted-cell">${escapeHtml(t('archive.empty'))}</td></tr>`
+        } else {
+          body.innerHTML = data.items.map(rowHtml).join('')
+        }
+        renderPagination(data.total, data.page)
+        syncSelectionUi()
+      }
+
+      function renderGroups(data: ArchiveResponse) {
+        const container = $('ar-groups')
+        if (data.groups.length === 0) {
+          container.innerHTML = `<div class="fm-card ar-muted-cell" style="padding: 20px;">${escapeHtml(t('archive.empty'))}</div>`
+          return
+        }
+        container.innerHTML = data.groups.map((g, i) => {
+          const label = g.label == null || g.label === '' ? unknownLabel() : g.label
+          return `<div class="ar-group" data-group-index="${i}">
+            <button type="button" class="ar-group-head" aria-expanded="false" data-group-key="${escapeHtml(g.key)}">
+              <span class="ar-group-label">${escapeHtml(label)}</span>
+              <span class="ar-group-stat">${escapeHtml(t('archive.groupSpools', { count: g.spool_count }))}</span>
+              <span class="ar-group-stat">${escapeHtml(formatGrams(g.consumed_weight_g))}</span>
+              <span class="ar-group-stat">${escapeHtml(money(g.total_spent))}</span>
+            </button>
+            <div class="ar-group-body" hidden></div>
+          </div>`
+        }).join('')
+        container.querySelectorAll<HTMLButtonElement>('.ar-group-head').forEach(head => {
+          head.addEventListener('click', () => toggleGroup(head, data.groups[Number(head.parentElement!.dataset.groupIndex)]), { signal: panelSignal })
+        })
+      }
+
+      // ── Group drill-down ─────────────────────────────────────────────────
+      const groupState = new WeakMap<HTMLElement, { page: number; token: number }>()
+
+      async function loadGroupPage(body: HTMLElement, group: ArchiveGroup, page: number, append: boolean) {
+        const state = groupState.get(body)!
+        const token = ++state.token
+        const params = groupDrilldownParams(baseParams, filters.groupBy, group.key)
+        if (!params) {
+          body.innerHTML = `<div class="ar-group-note">${escapeHtml(t('archive.empty'))}</div>`
+          return
+        }
+        params.set('page', String(page))
+        params.set('page_size', '200')
+        try {
+          const data = await api.get<ArchiveResponse>(`/archive?${params}`, { signal: panelSignal })
+          if (token !== state.token || panelSignal.aborted) return
+          state.page = page
+          const rows = data.items.map(rowHtml).join('')
+          if (!append) {
+            body.innerHTML = `<table class="fm-table fm-admin-table"><tbody>${rows}</tbody></table><div class="ar-group-note" data-note></div>`
+          } else {
+            body.querySelector('tbody')!.insertAdjacentHTML('beforeend', rows)
+          }
+          const shown = body.querySelectorAll('tbody tr').length
+          const note = body.querySelector<HTMLElement>('[data-note]')!
+          note.innerHTML = `<span>${escapeHtml(t('common.showing'))} ${shown} ${escapeHtml(t('common.of'))} ${data.total}</span>`
+            + (shown < data.total ? `<button type="button" class="fm-btn fm-btn-outline" data-more>${escapeHtml(t('archive.loadMore'))}</button>` : '')
+          note.querySelector('[data-more]')?.addEventListener('click', () => { void loadGroupPage(body, group, page + 1, true) }, { signal: panelSignal })
+          syncSelectionUi()
+        } catch (error) {
+          if (isAbortError(error) || token !== state.token || panelSignal.aborted) return
+          body.innerHTML = `<div class="ar-group-note" style="color: var(--error-text);">${escapeHtml(t('archive.loadFailed'))}</div>`
+        }
+      }
+
+      function toggleGroup(head: HTMLButtonElement, group: ArchiveGroup) {
+        const body = head.parentElement!.querySelector<HTMLElement>('.ar-group-body')!
+        const open = head.getAttribute('aria-expanded') !== 'true'
+        head.setAttribute('aria-expanded', String(open))
+        body.hidden = !open
+        if (open && !groupState.has(body)) {
+          groupState.set(body, { page: 1, token: 0 })
+          body.innerHTML = `<div class="ar-group-note">${escapeHtml(t('common.loading'))}</div>`
+          void loadGroupPage(body, group, 1, false)
+        }
+      }
+
+      // ── Pagination ───────────────────────────────────────────────────────
+      function buildPaginationHtml(total: number, page: number): string {
+        const totalPages = Math.ceil(total / pageSize)
+        const sizes = archivePageSizes.map(s => s === pageSize ? `<span class="page-current">${s}</span>` : `<button type="button" class="page-link page-size-link" data-size="${s}">${s}</button>`).join('')
+        const sizeBlock = `<div class="pagination-pages"><span style="color: var(--text-muted);">${escapeHtml(t('common.perPage'))}:</span>${sizes}</div>`
+        if (totalPages <= 1) {
+          return `<div style="font-size: 0.8rem; color: var(--text-muted);">${escapeHtml(t('archive.groupSpools', { count: total }))}</div><div></div>${total > archivePageSizes[0] ? sizeBlock : ''}`
+        }
+        const pageItems = getPageNumbers(page, totalPages).map(p => {
+          if (p === '…') return `<span class="page-ellipsis">…</span>`
+          if (p === page) return `<span class="page-current">${p}</span>`
+          return `<button type="button" class="page-link" data-page="${p}">${p}</button>`
+        }).join('')
+        return `
+          <div style="font-size: 0.8rem; color: var(--text-muted);">${escapeHtml(t('common.showing'))} ${((page - 1) * pageSize) + 1}-${Math.min(page * pageSize, total)} ${escapeHtml(t('common.of'))} ${total}</div>
+          <div class="pagination-pages">
+            <span style="color: var(--text-muted);">${escapeHtml(t('common.page'))}:</span>
+            ${page > 1 ? `<button type="button" class="page-link page-prev" aria-label="${escapeHtml(t('common.previous'))}">‹</button>` : ''}
+            ${pageItems}
+            ${page < totalPages ? `<button type="button" class="page-link page-next" aria-label="${escapeHtml(t('common.next'))}">›</button>` : ''}
+          </div>
+          ${sizeBlock}`
+      }
+
+      function renderPagination(total: number, page: number) {
+        const totalPages = Math.ceil(total / pageSize)
+        const html = buildPaginationHtml(total, page)
+        for (const id of ['pagination-top', 'pagination']) $(id).innerHTML = html
+        const go = (target: number) => { currentPage = target; selected.clear(); void load(); window.scrollTo?.({ top: 0, behavior: 'smooth' }) }
+        document.querySelectorAll('#ar-flat .pagination-container').forEach(container => {
+          container.querySelectorAll<HTMLElement>('.page-link[data-page]').forEach(link => link.addEventListener('click', () => go(parseInt(link.dataset.page!, 10))))
+          container.querySelector('.page-prev')?.addEventListener('click', () => { if (page > 1) go(page - 1) })
+          container.querySelector('.page-next')?.addEventListener('click', () => { if (page < totalPages) go(page + 1) })
+          container.querySelectorAll<HTMLElement>('.page-size-link').forEach(link => link.addEventListener('click', () => {
+            pageSize = parseInt(link.dataset.size!, 10)
+            try { localStorage.setItem(archivePageSizeKey, String(pageSize)) } catch { /* storage unavailable */ }
+            currentPage = 1
+            selected.clear()
+            void load()
+          }))
+        })
+      }
+
+      // ── Loading ──────────────────────────────────────────────────────────
+      function fillOptions(data: ArchiveResponse) {
+        const opts = data.filter_options
+        const fill = (select: HTMLSelectElement, entries: { value: string; label: string }[]) => {
+          const current = select.value
+          const first = select.options[0]
+          select.replaceChildren(first, ...entries.map(e => Object.assign(document.createElement('option'), { value: e.value, textContent: e.label })))
+          select.value = entries.some(e => e.value === current) ? current : ''
+        }
+        fill($<HTMLSelectElement>('ar-manufacturer'), opts.manufacturers.map(m => ({ value: String(m.id), label: m.name })))
+        fill($<HTMLSelectElement>('ar-material'), opts.materials.map(m => ({ value: m, label: m })))
+        const period = $<HTMLSelectElement>('ar-period')
+        const keep = period.value
+        Array.from(period.querySelectorAll('option[data-dynamic]')).forEach(o => o.remove())
+        const custom = period.querySelector('option[value="custom"]')!
+        for (const year of opts.years) {
+          custom.before(Object.assign(document.createElement('option'), { value: `year:${year}`, textContent: String(year) }))
+          period.querySelector(`option[value="year:${year}"]`)!.setAttribute('data-dynamic', '')
+        }
+        if (opts.has_undated) {
+          custom.after(Object.assign(document.createElement('option'), { value: 'unknown', textContent: t('archive.periodUnknown') }))
+          period.querySelector('option[value="unknown"]')!.setAttribute('data-dynamic', '')
+        }
+        period.value = Array.from(period.options).some(o => o.value === keep) ? keep : 'all'
+        filters.period = period.value
+        filters.manufacturerId = $<HTMLSelectElement>('ar-manufacturer').value
+        filters.material = $<HTMLSelectElement>('ar-material').value
+      }
+
+      function syncGroupOptions() {
+        const select = $<HTMLSelectElement>('ar-group')
+        const yearOption = select.querySelector<HTMLOptionElement>('option[value="year"]')!
+        yearOption.disabled = !groupByAllowed('year', filters.period)
+        if (yearOption.disabled && select.value === 'year') { select.value = ''; filters.groupBy = '' }
+        $('ar-custom-range').classList.toggle('hidden', filters.period !== 'custom')
+      }
+
+      async function load() {
+        const current = ++requestId
+        loadController?.abort()
+        const controller = new AbortController()
+        loadController = controller
+        panelSignal.addEventListener('abort', () => controller.abort(), { once: true })
+        const rangeError = $('ar-range-error')
+        if (filters.period === 'custom' && isInvalidRange(filters.from, filters.to)) {
+          rangeError.textContent = t('archive.invalidRange')
+          rangeError.classList.remove('hidden')
+          return
+        }
+        rangeError.classList.add('hidden')
+        const params = buildArchiveParams(filters, { page: currentPage, pageSize, sortKey: sort.key, sortOrder: sort.order })
+        // Group requests only need the list on drill-down, so ask for a single row when grouped.
+        baseParams = buildArchiveParams(filters, { page: 1, pageSize: 200, sortKey: sort.key, sortOrder: sort.order, withGroups: false })
+        if (filters.groupBy) params.set('page_size', '1')
+        try {
+          const data = await api.get<ArchiveResponse>(`/archive?${params}`, { signal: controller.signal })
+          if (current !== requestId || panelSignal.aborted) return
+          $('ar-error').classList.add('hidden')
+          const before = `${filters.manufacturerId}|${filters.material}|${filters.period}`
+          fillOptions(data)
+          // A filter value disappeared with its last spool: reload without it.
+          if (before !== `${filters.manufacturerId}|${filters.material}|${filters.period}`) { applyFilters(); return }
+          // The last page was emptied by an action: step back to the new last page.
+          const lastPage = Math.max(1, Math.ceil(data.total / pageSize))
+          if (!filters.groupBy && currentPage > lastPage) { currentPage = lastPage; await load(); return }
+          renderKpis(data)
+          renderTop(data)
+          const grouped = !!filters.groupBy
+          $('ar-flat').classList.toggle('hidden', grouped)
+          $('ar-groups').classList.toggle('hidden', !grouped)
+          if (grouped) renderGroups(data)
+          else renderFlat(data)
+          syncSelectionUi()
+        } catch (error) {
+          if (isAbortError(error) || current !== requestId || panelSignal.aborted) return
+          const box = $('ar-error')
+          box.textContent = t('archive.loadFailed')
+          box.classList.remove('hidden')
+          $('ar-groups').replaceChildren()
+          $('archive-body').innerHTML = `<tr><td colspan="10" class="ar-muted-cell" style="color: var(--error-text);">${escapeHtml(t('archive.loadFailed'))}</td></tr>`
+        }
+      }
+
+      // Spools that are no longer listed must not stay selected: bulk delete is permanent.
+      function applyFilters() { currentPage = 1; selected.clear(); syncGroupOptions(); void load() }
+
+      // ── Filter events ────────────────────────────────────────────────────
+      let searchTimer: ReturnType<typeof setTimeout> | null = null
+      panelSignal.addEventListener('abort', () => { if (searchTimer) clearTimeout(searchTimer) }, { once: true })
+      const search = $<HTMLInputElement>('filter-search')
+      search.addEventListener('input', () => {
+        if (searchTimer) clearTimeout(searchTimer)
+        searchTimer = setTimeout(() => { filters.search = search.value; applyFilters() }, 300)
+      }, { signal: panelSignal })
+      const bindSelect = (id: string, apply: (value: string) => void) => {
+        const el = $<HTMLSelectElement | HTMLInputElement>(id)
+        el.addEventListener('change', () => { apply(el.value); applyFilters() }, { signal: panelSignal })
+      }
+      bindSelect('ar-manufacturer', v => { filters.manufacturerId = v })
+      bindSelect('ar-material', v => { filters.material = v })
+      bindSelect('ar-period', v => { filters.period = v })
+      bindSelect('ar-from', v => { filters.from = v })
+      bindSelect('ar-to', v => { filters.to = v })
+      bindSelect('ar-group', v => { filters.groupBy = v as ArchiveGroupBy })
+      $('filter-clear').addEventListener('click', () => {
+        Object.assign(filters, defaultArchiveFilters())
+        search.value = ''
+        for (const id of ['ar-manufacturer', 'ar-material', 'ar-group', 'ar-from', 'ar-to']) $<HTMLSelectElement>(id).value = ''
+        $<HTMLSelectElement>('ar-period').value = 'all'
+        applyFilters()
+      }, { signal: panelSignal })
+
+      // ── Sorting ──────────────────────────────────────────────────────────
+      const table = $<HTMLTableElement>('archive-table')
+      function syncSort() {
+        table.querySelectorAll('th[data-sort]').forEach(cell => {
+          cell.classList.toggle('sort-asc', cell.getAttribute('data-sort') === sort.key && sort.order === 'asc')
+          cell.classList.toggle('sort-desc', cell.getAttribute('data-sort') === sort.key && sort.order === 'desc')
+          cell.setAttribute('aria-sort', cell.getAttribute('data-sort') === sort.key ? (sort.order === 'asc' ? 'ascending' : 'descending') : 'none')
+        })
+      }
+      table.tHead?.addEventListener('click', event => {
+        const header = (event.target as HTMLElement).closest<HTMLElement>('th[data-sort]')
+        if (!header) return
+        sort = nextSort(sort, header.dataset.sort as ArchiveSortKey)
+        syncSort()
+        applyFilters()
+      }, { signal: panelSignal })
+
+      // ── Actions ──────────────────────────────────────────────────────────
+      async function restore(ids: number[]) {
+        const confirmed = await dialogWindow.__fmConfirm(
+          ids.length === 1 ? t('archive.restoreConfirm') : t('archive.restoreConfirmBulk', { count: ids.length }),
+          { title: t('archive.restore'), okLabel: t('archive.restore') },
+        )
+        if (!confirmed || panelSignal.aborted) return
+        try {
+          await api.post('/spools/bulk/status', { spool_ids: ids, status: 'opened' }, { signal: panelSignal })
+          if (panelSignal.aborted) return
+          await dialogWindow.__fmSuccess(t('archive.restoreSuccess', { count: ids.length }))
+          afterChange(ids)
+        } catch (error) {
+          if (!isAbortError(error) && !panelSignal.aborted) void dialogWindow.__fmAlert(t('archive.actionFailed'))
+        }
+      }
+
+      async function remove(ids: number[]) {
+        const confirmed = await dialogWindow.__fmConfirm(
+          ids.length === 1 ? t('archive.deleteConfirm') : t('archive.deleteConfirmBulk', { count: ids.length }),
+          { title: t('archive.delete'), okLabel: t('archive.delete'), isDanger: true },
+        )
+        if (!confirmed || panelSignal.aborted) return
+        try {
+          await api.delete('/spools/bulk', { body: JSON.stringify({ spool_ids: ids, permanent: true }), signal: panelSignal })
+          if (panelSignal.aborted) return
+          await dialogWindow.__fmSuccess(t('archive.deleteSuccess', { count: ids.length }))
+          afterChange(ids)
+        } catch (error) {
+          if (!isAbortError(error) && !panelSignal.aborted) void dialogWindow.__fmAlert(t('archive.actionFailed'))
+        }
+      }
+
+      function afterChange(ids: number[]) {
+        ids.forEach(id => selected.delete(id))
+        void load()
+      }
+
+      async function buyAgain(id: number) {
+        try {
+          const spool = await api.get<Record<string, unknown>>(`/spools/${id}`, { signal: panelSignal })
+          if (panelSignal.aborted) return
+          sessionStorage.setItem(duplicateStorageKey, JSON.stringify(buildDuplicatePayload(spool)))
+          window.location.href = '/spools/new'
+        } catch (error) {
+          if (!isAbortError(error) && !panelSignal.aborted) void dialogWindow.__fmAlert(t('archive.buyAgainFailed'))
+        }
+      }
+
+      const content = $('ar-flat').parentElement!
+      content.addEventListener('click', event => {
+        const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-action]')
+        if (!button) return
+        const id = Number(button.dataset.id)
+        if (button.dataset.action === 'restore') void restore([id])
+        else if (button.dataset.action === 'delete') void remove([id])
+        else if (button.dataset.action === 'buy-again') void buyAgain(id)
+      }, { signal: panelSignal })
+      content.addEventListener('change', event => {
+        const box = event.target as HTMLInputElement
+        if (box.classList.contains('ar-select')) {
+          const id = Number(box.dataset.id)
+          if (box.checked) selected.add(id)
+          else selected.delete(id)
+          syncSelectionUi()
+        } else if (box.id === 'ar-select-all') {
+          document.querySelectorAll<HTMLInputElement>('#archive-body input.ar-select').forEach(cb => {
+            cb.checked = box.checked
+            const id = Number(cb.dataset.id)
+            if (box.checked) selected.add(id)
+            else selected.delete(id)
+          })
+          syncSelectionUi()
+        }
+      }, { signal: panelSignal })
+      $('ar-bulk-restore').addEventListener('click', () => { if (selected.size) void restore([...selected]) }, { signal: panelSignal })
+      $('ar-bulk-delete').addEventListener('click', () => { if (selected.size) void remove([...selected]) }, { signal: panelSignal })
+
+      syncSort()
+      translatePage()
+      syncGroupOptions()
+      await load()
+    })
+  </script>
+</Layout>

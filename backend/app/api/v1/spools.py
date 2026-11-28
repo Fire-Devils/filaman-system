@@ -815,6 +815,16 @@ async def _apply_initial_opened_at(db: AsyncSession, spool_data: dict[str, Any])
         spool_data["opened_at"] = datetime.now(timezone.utc)
 
 
+async def _apply_initial_archived_at(db: AsyncSession, spool_data: dict[str, Any]) -> None:
+    """Spools created directly as archived get their archive date now (no event)."""
+    spool_data.pop("archived_at", None)
+    if spool_data.get("status_id") is None:
+        return
+    created_status = await db.get(SpoolStatus, spool_data["status_id"])
+    if created_status is not None and created_status.key == "archived":
+        spool_data["archived_at"] = datetime.now(timezone.utc)
+
+
 @router_spools.post(
     "", response_model=SpoolResponse, status_code=status.HTTP_201_CREATED
 )
@@ -882,6 +892,7 @@ async def create_spool(
     if "status_id" not in spool_data or spool_data["status_id"] is None:
         spool_data["status_id"] = status_obj.id
     await _apply_initial_opened_at(db, spool_data)
+    await _apply_initial_archived_at(db, spool_data)
 
     # RFID slots go through the service: stored as submitted, compared
     # without regard to hex spelling, and stolen from any other owner.
@@ -977,6 +988,7 @@ async def create_spools_bulk(
     if "status_id" not in spool_data or spool_data["status_id"] is None:
         spool_data["status_id"] = status_obj.id
     await _apply_initial_opened_at(db, spool_data)
+    await _apply_initial_archived_at(db, spool_data)
 
     # Unique fields cannot be duplicated across multiple spools
     rfid_primary = spool_data.pop("rfid_uid", None)
@@ -1056,6 +1068,7 @@ async def update_spools_bulk(
 
     count = 0
     now = datetime.now(timezone.utc)
+    service = SpoolService(db)
     for spool in spools:
         if data.clear_location:
             spool.location_id = None
@@ -1068,7 +1081,12 @@ async def update_spools_bulk(
                 new_status.key if new_status else None,
                 now,
             )
-            spool.status_id = data.status_id
+            if new_status is not None:
+                await service.move_status_with_archive_event(
+                    spool, spool.status, new_status, now, principal
+                )
+            else:
+                spool.status_id = data.status_id
         if data.low_weight_threshold_g is not None:
             spool.low_weight_threshold_g = data.low_weight_threshold_g
         if data.empty_spool_weight_g is not None:
@@ -1110,11 +1128,18 @@ async def delete_spools_bulk(
                 detail={"code": "config_error", "message": "Archived status not found"},
             )
         result = await db.execute(
-            update(Spool)
+            select(Spool)
             .where(Spool.id.in_(data.spool_ids))
-            .values(status_id=archived_status.id)
+            .options(selectinload(Spool.status))
         )
-        count = result.rowcount
+        now = datetime.now(timezone.utc)
+        service = SpoolService(db)
+        count = 0
+        for spool in result.scalars().all():
+            await service.move_status_with_archive_event(
+                spool, spool.status, archived_status, now, principal, source="ui"
+            )
+            count += 1
 
     await db.commit()
     await event_bus.publish({"event": "spools_changed"})
@@ -1298,6 +1323,7 @@ async def update_spool(
     old_remaining = spool.remaining_weight_g
 
     new_status_id = update_data.get("status_id")
+    status_change: tuple[SpoolStatus | None, SpoolStatus | None] | None = None
     if new_status_id is not None and new_status_id != spool.status_id:
         old_status = await db.get(SpoolStatus, spool.status_id)
         new_status = await db.get(SpoolStatus, new_status_id)
@@ -1307,9 +1333,19 @@ async def update_spool(
             new_status.key if new_status else None,
             datetime.now(timezone.utc),
         )
+        status_change = (old_status, new_status)
 
     for key, value in update_data.items():
         setattr(spool, key, value)
+
+    if status_change is not None and status_change[1] is not None:
+        await SpoolService(db).move_status_with_archive_event(
+            spool,
+            status_change[0],
+            status_change[1],
+            datetime.now(timezone.utc),
+            principal,
+        )
 
     if rfid_kwargs:
         await SpoolService(db).set_rfid_uids(spool, **rfid_kwargs)
@@ -1404,7 +1440,10 @@ async def delete_spool(
     result = await db.execute(select(SpoolStatus).where(SpoolStatus.key == "archived"))
     archived_status = result.scalar_one_or_none()
     if archived_status:
-        spool.status_id = archived_status.id
+        old_status = await db.get(SpoolStatus, spool.status_id)
+        await SpoolService(db).move_status_with_archive_event(
+            spool, old_status, archived_status, datetime.now(timezone.utc), principal
+        )
     await db.commit()
     await event_bus.publish({"event": "spools_changed"})
 

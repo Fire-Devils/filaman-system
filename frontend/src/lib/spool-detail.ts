@@ -35,6 +35,7 @@ interface SpoolDetailData {
   external_id?: string | null
   rfid_uid?: string | null
   rfid_uid_2?: string | null
+  archived_at?: string | null
 }
 
 interface SpoolDetailDisplay {
@@ -93,6 +94,7 @@ export function buildSpoolDetailSections(spool: SpoolDetailData, display: SpoolD
         { key: 'filament_id', labelKey: 'spools.filament', value: empty(spool.filament_id), field: { type: 'select' } },
         { key: 'rfid_uid', labelKey: 'spools.rfidUid', value: empty(spool.rfid_uid), field: { type: 'text' } },
         { key: 'rfid_uid_2', labelKey: 'spools.rfidUid2', value: empty(spool.rfid_uid_2), field: { type: 'text' } },
+        ...(spool.archived_at ? [{ key: 'archived_at', labelKey: 'archive.archivedAt', value: String(spool.archived_at) }] : []),
       ],
     },
   ]

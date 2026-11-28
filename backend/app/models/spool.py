@@ -70,6 +70,10 @@ class Spool(Base, TimestampMixin):
     # Moisture tracking: first time the spool left "new" and last drying run.
     opened_at: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)
     last_dried_at: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)
+    # When the spool entered status "archived"; NULL otherwise (or unknown for old data).
+    archived_at: Mapped[datetime | None] = mapped_column(
+        TZDateTime(), nullable=True, index=True
+    )
 
     initial_total_weight_g: Mapped[float | None] = mapped_column(Float, nullable=True)
     empty_spool_weight_g: Mapped[float | None] = mapped_column(Float, nullable=True)

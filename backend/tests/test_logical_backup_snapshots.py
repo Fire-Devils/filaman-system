@@ -159,3 +159,60 @@ async def test_backup_round_trips_inventory_snapshot_date(
         42.0,
         50.0,
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("format", ["jsonl", "json"])
+async def test_backup_round_trips_and_old_backups_lack_archived_at(
+    auth_client, db_session, tmp_path, monkeypatch, format
+):
+    from datetime import datetime, timezone
+
+    from app.models import Spool, SpoolStatus
+
+    monkeypatch.setattr(system, "_get_backup_dir", lambda: tmp_path)
+    mfr = Manufacturer(name="Acme")
+    db_session.add(mfr)
+    await db_session.flush()
+    fil = Filament(manufacturer_id=mfr.id, designation="PLA", material_type="PLA", diameter_mm=1.75)
+    db_session.add(fil)
+    await db_session.flush()
+    status = await db_session.scalar(select(SpoolStatus).where(SpoolStatus.key == "archived"))
+    stamp = datetime(2026, 3, 5, 10, 30, tzinfo=timezone.utc)
+    db_session.add(Spool(id=1, filament_id=fil.id, status_id=status.id, archived_at=stamp))
+    await db_session.commit()
+
+    client, token = auth_client
+    exported = await client.get(f"/api/v1/admin/system/backup/export-inventory?format={format}")
+    assert exported.status_code == 200, exported.text
+
+    async def restore(content):
+        response = await client.post(
+            "/api/v1/admin/system/backup/import-inventory",
+            files={"file": (f"backup.{format}", content, exported.headers["content-type"])},
+            headers={"X-CSRF-Token": token},
+        )
+        assert response.status_code == 200, response.text
+        db_session.expire_all()
+        return (await db_session.scalars(select(Spool))).one()
+
+    assert (await restore(exported.content)).archived_at == stamp
+
+    # An old backup has no archived_at key at all.
+    if format == "json":
+        payload = json.loads(exported.content)
+        for row in payload["data"]["spools"]:
+            row.pop("archived_at")
+        old = json.dumps(payload).encode()
+    else:
+        lines = []
+        for line in exported.content.decode().splitlines():
+            record = json.loads(line)
+            if record.get("table") == "spools" and "row" in record:
+                record["row"].pop("archived_at", None)
+            elif isinstance(record.get("data"), dict) and "archived_at" in record["data"]:
+                record["data"].pop("archived_at")
+            lines.append(json.dumps(record))
+        old = ("\n".join(lines) + "\n").encode()
+    assert b"archived_at" not in old
+    assert (await restore(old)).archived_at is None

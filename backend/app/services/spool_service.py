@@ -21,6 +21,8 @@ _UNSET: Any = object()
 # Moving a spool from 'new' to one of these starts its moisture exposure.
 OPENING_STATUS_KEYS = frozenset({"opened", "active", "drying"})
 
+ARCHIVED_STATUS_KEY = "archived"
+
 
 class RfidSlotsFullError(Exception):
     """Both RFID slots of the spool are taken and replacing was not allowed."""
@@ -419,6 +421,9 @@ class SpoolService:
         if remaining == 0 and spool.status.key != "empty":
             empty_status = await self._get_status_by_key("empty")
             if empty_status:
+                self.mark_archived(
+                    spool, spool.status.key if spool.status else None, "empty", event_at
+                )
                 spool.status_id = empty_status.id
                 await self._create_event(
                     spool_id=spool.id,
@@ -432,6 +437,62 @@ class SpoolService:
                         "trigger_event_id": trigger_event_id,
                     },
                 )
+
+    @staticmethod
+    def mark_archived(
+        spool: Spool,
+        old_status_key: str | None,
+        new_status_key: str | None,
+        at: datetime,
+    ) -> bool:
+        """Keep archived_at in step with a status change.
+
+        Sets it when the spool enters "archived" (re-archiving keeps the value),
+        clears it when the spool leaves. Returns True if the change crosses the
+        archive boundary (entering or leaving), False for everything else.
+        """
+        was = old_status_key == ARCHIVED_STATUS_KEY
+        now = new_status_key == ARCHIVED_STATUS_KEY
+        if now:
+            # An already archived spool keeps its date, even an unknown one.
+            if not was:
+                spool.archived_at = at
+        elif spool.archived_at is not None:
+            spool.archived_at = None
+        return was != now
+
+    async def move_status_with_archive_event(
+        self,
+        spool: Spool,
+        old_status: SpoolStatus | None,
+        new_status: SpoolStatus,
+        at: datetime,
+        principal: Principal | None = None,
+        source: str = "ui",
+    ) -> bool:
+        """Set spool.status_id and maintain archived_at; log ONE event only when
+        the move enters or leaves "archived". Does not commit. Re-archiving an
+        archived spool is a no-op. Returns True if an event was written."""
+        crossed = self.mark_archived(
+            spool,
+            old_status.key if old_status else None,
+            new_status.key,
+            at,
+        )
+        spool.status_id = new_status.id
+        if not crossed:
+            return False
+        await self._create_event(
+            spool_id=spool.id,
+            event_type=new_status.key,
+            event_at=at,
+            user_id=getattr(principal, "user_id", None),
+            device_id=getattr(principal, "device_id", None),
+            source=source,
+            from_status_id=old_status.id if old_status else None,
+            to_status_id=new_status.id,
+        )
+        return True
 
     @staticmethod
     def mark_opened(
@@ -1003,6 +1064,9 @@ class SpoolService:
         self.mark_opened(
             spool, old_status.key if old_status else None, status_key, event_at
         )
+        self.mark_archived(
+            spool, old_status.key if old_status else None, status_key, event_at
+        )
 
         event = await self._create_event(
             spool_id=spool.id,
@@ -1054,6 +1118,12 @@ class SpoolService:
 
             old_status_id = spool.status_id
             self.mark_opened(
+                spool,
+                spool.status.key if spool.status else None,
+                status_key,
+                event_at,
+            )
+            self.mark_archived(
                 spool,
                 spool.status.key if spool.status else None,
                 status_key,
@@ -1242,6 +1312,9 @@ class SpoolService:
         if remaining == 0 and spool.status.key != "empty":
             empty_status = await self._get_status_by_key("empty")
             if empty_status:
+                self.mark_archived(
+                    spool, spool.status.key if spool.status else None, "empty", datetime.now(timezone.utc)
+                )
                 spool.status_id = empty_status.id
                 await self._create_event(
                     spool_id=spool.id,

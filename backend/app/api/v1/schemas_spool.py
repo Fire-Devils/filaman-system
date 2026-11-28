@@ -154,6 +154,7 @@ class SpoolResponse(BaseModel):
     stocked_in_at: datetime | None
     last_used_at: datetime | None
     opened_at: datetime | None = None
+    archived_at: datetime | None = None
     last_dried_at: datetime | None = None
     moisture: MoistureStatus | None = None
     initial_total_weight_g: float | None

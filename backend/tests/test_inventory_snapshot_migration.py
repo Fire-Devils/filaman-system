@@ -58,7 +58,7 @@ def test_spool_events_survive_spool_deletion_and_downgrade_restores(tmp_path, mo
                 f"VALUES (1, 1, 'print_consumption', {now}, {now})"
             )
 
-        command.upgrade(config, "head")
+        command.upgrade(config, REVISION)
         with engine.begin() as connection:
             assert connection.exec_driver_sql("SELECT version_num FROM alembic_version").scalar_one() == REVISION
             assert "inventory_snapshots" in sa.inspect(connection).get_table_names()
