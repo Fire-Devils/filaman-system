@@ -116,3 +116,46 @@ async def test_export_leaves_callers_pending_transaction_open(tmp_path, monkeypa
             assert await fresh.scalar(select(Manufacturer.name)) is None
     finally:
         await engine.dispose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["complete", "inventory"])
+@pytest.mark.parametrize("format", ["jsonl", "json"])
+async def test_backup_round_trips_inventory_snapshot_date(
+    auth_client, db_session, tmp_path, monkeypatch, kind, format
+):
+    from datetime import date
+
+    from app.models import InventorySnapshot
+
+    monkeypatch.setattr(system, "_get_backup_dir", lambda: tmp_path)
+    db_session.add(
+        InventorySnapshot(
+            snapshot_date=date(2026, 11, 20),
+            spool_count=7,
+            total_weight_g=1234.5,
+            stock_value=42.0,
+            purchase_value=50.0,
+        )
+    )
+    await db_session.commit()
+    client, token = auth_client
+    suffix = "" if kind == "complete" else "-inventory"
+    exported = await client.get(f"/api/v1/admin/system/backup/export{suffix}?format={format}")
+    assert exported.status_code == 200, exported.text
+    response = await client.post(
+        f"/api/v1/admin/system/backup/import{suffix}",
+        files={"file": (f"backup.{format}", exported.content, exported.headers["content-type"])},
+        headers={"X-CSRF-Token": token},
+    )
+    assert response.status_code == 200, response.text
+    db_session.expire_all()
+    row = (await db_session.scalars(select(InventorySnapshot))).one()
+    assert row.snapshot_date == date(2026, 11, 20)
+    assert type(row.snapshot_date) is date
+    assert (row.spool_count, row.total_weight_g, row.stock_value, row.purchase_value) == (
+        7,
+        1234.5,
+        42.0,
+        50.0,
+    )

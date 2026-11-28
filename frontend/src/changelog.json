@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "fix", "text": "Backup-Export und Wiederherstellung funktionieren wieder, sobald Bestands-Snapshots der Statistik vorhanden sind (betroffen seit 2.13.0, Fehler \"Object of type date is not JSON serializable\"). (#310)" }
+        ],
+        "en": [
+          { "type": "fix", "text": "Backup export and restore work again once stock snapshots for the statistics exist (affected since 2.13.0, error \"Object of type date is not JSON serializable\"). (#310)" }
+        ]
+      }
+    },
+    {
       "version": "2.14.1",
       "date": "",
       "changes": {

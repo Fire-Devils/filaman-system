@@ -13,7 +13,7 @@ import tempfile
 import time
 from collections.abc import AsyncIterator, Mapping
 from contextlib import AsyncExitStack, ExitStack, asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Annotated, Any, BinaryIO, Literal, cast
 from urllib.parse import quote
@@ -22,7 +22,7 @@ import httpx
 from fastapi import APIRouter, File, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, ValidationError
-from sqlalchemy import DateTime, LargeBinary, delete, func, select, text
+from sqlalchemy import Date, DateTime, LargeBinary, delete, func, select, text
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
@@ -1610,7 +1610,7 @@ def _serialize_row(row: Any) -> dict[str, Any]:
         col = attr.columns[0]
         value = getattr(row, attr.key)
 
-        if isinstance(value, datetime):
+        if isinstance(value, date):  # datetime is a date subclass
             result[col.name] = value.isoformat()
         elif isinstance(value, bytes):
             result[col.name] = base64.b64encode(value).decode("ascii")
@@ -1641,7 +1641,15 @@ def _deserialize_row(
         is_datetime_column = isinstance(column_type, DateTime) or isinstance(
             getattr(column_type, "impl", None), DateTime
         )
-        if isinstance(value, str) and is_datetime_column:
+        is_date_column = isinstance(column_type, Date) or isinstance(
+            getattr(column_type, "impl", None), Date
+        )
+        if isinstance(value, str) and is_date_column:
+            try:
+                attr_data[attr_name] = date.fromisoformat(value)
+            except ValueError:
+                attr_data[attr_name] = value
+        elif isinstance(value, str) and is_datetime_column:
             try:
                 attr_data[attr_name] = datetime.fromisoformat(
                     value.replace("Z", "+00:00")
