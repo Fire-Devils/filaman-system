@@ -249,7 +249,7 @@ def _print_request(target: str) -> Handler:
 
 
 _PREPARE_KEYS = (
-    "manufacturer_name", "manufacturer_website", "designation", "material_key", "material_name",
+    "manufacturer_name", "manufacturer_fdb_id", "manufacturer_website", "designation", "material_key", "material_name",
     "material_subtype", "manufacturer_color_name", "diameter_mm", "density_g_cm3", "temp_nozzle_min",
     "temp_nozzle_max", "temp_bed", "nominal_weight_g", "price", "currency", "shop_url", "color_mode",
     "multi_color_style", "colors",
@@ -455,6 +455,7 @@ TOOLS: tuple[Tool, ...] = (
         "with create_spool or create_spools_bulk. Check list_filaments first to avoid duplicates.",
         _schema({
             "manufacturer_name": {"type": "string", "minLength": 1},
+            "manufacturer_fdb_id": {"type": "integer"},
             "manufacturer_website": {"type": "string"},
             "designation": {"type": "string", "minLength": 1},
             "material_key": {"type": "string"},

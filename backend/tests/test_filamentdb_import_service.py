@@ -10,6 +10,7 @@ from app.services.filamentdb_import_service import (
     ImportResult,
     SyncSnapshot,
     _material_type_from_fdb,
+    find_local_manufacturer,
 )
 from sqlalchemy import delete, select
 
@@ -1554,3 +1555,82 @@ async def test_currency_without_price_is_neither_diffed_nor_imported(db_session)
     )
     assert imported.price_currency is None
     assert "currency" not in (imported.custom_fields or {})
+
+
+# ------------------------------------------------------------------ #
+#  Hersteller ueber feste filamentdb_id zuordnen
+# ------------------------------------------------------------------ #
+
+
+def _url_changes(out):
+    return [c for g in out["manufacturers"] for c in g["changes"] if c["field"] == "url"]
+
+
+@pytest.mark.asyncio
+async def test_renamed_manufacturer_found_by_filamentdb_id(db_session):
+    service, _, mfr = await _linked_fixture(db_session)
+    mfr.name = "Locally Renamed"
+    mfr.custom_fields = {"filamentdb_id": "5"}
+    await db_session.commit()
+    out = await service.diff_linked_filaments(snapshot_id="linked")
+    group = next(g for g in out["manufacturers"] if g["fdb_manufacturer_id"] == 5)
+    assert group["local_id"] == mfr.id and group["name"] == "Locally Renamed"
+    assert _url_changes(out)
+
+
+@pytest.mark.asyncio
+async def test_manufacturer_found_via_linked_filaments_gets_id(db_session):
+    mfr = Manufacturer(name="Totally Different")
+    other = Manufacturer(name="Else")
+    db_session.add_all([mfr, other])
+    await db_session.flush()
+    found = await find_local_manufacturer(db_session, 5, "Acme", {mfr.id})
+    assert found is mfr
+    assert mfr.custom_fields == {"filamentdb_id": 5} and mfr.name == "Totally Different"
+    # Mehrdeutig: kein Treffer ueber Filamente
+    assert await find_local_manufacturer(db_session, 6, "Nope", {mfr.id, other.id}) is None
+
+
+@pytest.mark.asyncio
+async def test_name_fallback_sets_filamentdb_id(db_session):
+    mfr = Manufacturer(name="Name Match", custom_fields={"note": "keep"})
+    db_session.add(mfr)
+    await db_session.flush()
+    found = await find_local_manufacturer(db_session, 7, "name match")
+    assert found is mfr
+    assert mfr.custom_fields == {"note": "keep", "filamentdb_id": 7}
+
+
+@pytest.mark.asyncio
+async def test_other_filamentdb_id_is_never_overwritten_or_matched_by_name(db_session):
+    mfr = Manufacturer(name="Taken Name", custom_fields={"filamentdb_id": 99})
+    db_session.add(mfr)
+    await db_session.flush()
+    assert await find_local_manufacturer(db_session, 7, "Taken Name") is None
+    assert await find_local_manufacturer(db_session, 7, "x", {mfr.id}) is None
+    assert mfr.custom_fields == {"filamentdb_id": 99}
+
+
+@pytest.mark.asyncio
+async def test_duplicate_filamentdb_id_uses_lowest_local_id_and_warns(db_session):
+    a = Manufacturer(name="A", custom_fields={"filamentdb_id": 3})
+    b = Manufacturer(name="B", custom_fields={"filamentdb_id": 3})
+    db_session.add_all([a, b])
+    await db_session.flush()
+    warnings: list[str] = []
+    assert await find_local_manufacturer(db_session, 3, "B", warnings=warnings) is a
+    assert len(warnings) == 1
+
+
+@pytest.mark.asyncio
+async def test_import_manufacturers_backfills_id_on_existing(db_session):
+    mfr = Manufacturer(name="Existing Mfr")
+    db_session.add(mfr)
+    await db_session.flush()
+    result = ImportResult()
+    service = FilamentDBImportService(db_session)
+    mapping = await service._import_manufacturers([{"id": 12, "name": "existing mfr"}], result)
+    assert mapping == {12: mfr.id}
+    assert result.manufacturers_skipped == 1
+    assert mfr.custom_fields == {"filamentdb_id": 12}
+    assert mfr.name == "Existing Mfr"

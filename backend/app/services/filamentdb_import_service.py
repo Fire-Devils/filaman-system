@@ -125,6 +125,69 @@ class FilamentDBImportError(Exception):
         self.code = code
 
 
+def _fdb_id_of(mfr: Manufacturer) -> int | None:
+    """Gespeicherte filamentdb_id eines Herstellers (int) oder None."""
+    cf = mfr.custom_fields
+    raw = cf.get("filamentdb_id") if isinstance(cf, dict) else None
+    try:
+        return int(raw) if raw not in (None, "") else None
+    except (TypeError, ValueError):
+        return None
+
+
+def stamp_filamentdb_id(mfr: Manufacturer, fdb_id: int | None) -> bool:
+    """filamentdb_id nachtragen, nie eine vorhandene ueberschreiben."""
+    if not fdb_id or _fdb_id_of(mfr) is not None:
+        return False
+    new_cf = dict(mfr.custom_fields or {})
+    new_cf["filamentdb_id"] = fdb_id
+    mfr.custom_fields = new_cf
+    return True
+
+
+async def find_local_manufacturer(
+    db: AsyncSession,
+    fdb_mfr_id: int | None,
+    name: str,
+    linked_mfr_ids: set[int] | None = None,
+    warnings: list[str] | None = None,
+    manufacturers: list[Manufacturer] | None = None,
+) -> Manufacturer | None:
+    """Lokalen Hersteller zu einer FDB-Hersteller-ID finden.
+
+    Reihenfolge: gespeicherte filamentdb_id, eindeutiger Hersteller der
+    verknuepften Filamente, Name (case-insensitiv). Ein Hersteller mit einer
+    anderen filamentdb_id wird nie ueber Filamente oder Namen genommen. Bei
+    Treffern ueber Filamente/Name wird die ID nachgetragen.
+    """
+    if manufacturers is None:
+        manufacturers = list((await db.execute(select(Manufacturer).order_by(Manufacturer.id))).scalars().all())
+    if fdb_mfr_id:
+        by_id = [m for m in manufacturers if _fdb_id_of(m) == fdb_mfr_id]
+        if by_id:
+            if len(by_id) > 1 and warnings is not None:
+                ids = ", ".join(str(m.id) for m in by_id)
+                warnings.append(
+                    f"FilamentDB-Hersteller {fdb_mfr_id} ist mehreren lokalen Herstellern zugeordnet ({ids}); "
+                    f"nutze {by_id[0].id}."
+                )
+            return by_id[0]
+
+    def _usable(m: Manufacturer) -> bool:
+        other = _fdb_id_of(m)
+        return other is None or other == fdb_mfr_id
+
+    found: Manufacturer | None = None
+    if linked_mfr_ids and len(linked_mfr_ids) == 1:
+        only = next(iter(linked_mfr_ids))
+        found = next((m for m in manufacturers if m.id == only and _usable(m)), None)
+    if found is None and name:
+        found = next((m for m in manufacturers if m.name.lower() == name.lower() and _usable(m)), None)
+    if found is not None:
+        stamp_filamentdb_id(found, fdb_mfr_id)
+    return found
+
+
 @dataclass
 class ImportPreview:
     """Vorschau der zu importierenden Daten."""
@@ -697,8 +760,12 @@ class FilamentDBImportService:
                 if fid is None or fid not in fdb_fils:
                     continue
                 # Match the manufacturer scope used by preview and execution.
-                mfr_name = fdb_mfr_map.get(_resolve_mfr_id(fdb_fils[fid]), "").lower()
-                if fil.manufacturer and fil.manufacturer.name.lower() == mfr_name:
+                fdb_mfr_id = _resolve_mfr_id(fdb_fils[fid])
+                mfr_name = fdb_mfr_map.get(fdb_mfr_id, "").lower()
+                if fil.manufacturer and (
+                    fil.manufacturer.name.lower() == mfr_name
+                    or (fdb_mfr_id and _fdb_id_of(fil.manufacturer) == fdb_mfr_id)
+                ):
                     local_by_fdb_id[fid] = fil
 
         # Fallback: Filamente ueber Name+Hersteller+Material matchen
@@ -1289,7 +1356,10 @@ class FilamentDBImportService:
             fdb_mfr_id = _resolve_mfr_id(fil_data)
             if not fdb_mfr_id:
                 continue
-            group = groups.setdefault(fdb_mfr_id, {"filaments": []})
+            group = groups.setdefault(fdb_mfr_id, {"filaments": [], "local_mfr_ids": set()})
+            local_fil = linked.get(r["fdb_id"])
+            if local_fil is not None and local_fil.manufacturer_id:
+                group["local_mfr_ids"].add(local_fil.manufacturer_id)
             changes = list(r["changes"])
             fdb_hex = self._fdb_color_hexes(fil_data)
             if fdb_hex and fdb_hex != local_colors.get(r["local_id"], []):
@@ -1313,15 +1383,14 @@ class FilamentDBImportService:
         warnings: list[str] = []
         logo_cache: dict[tuple[int, str], bytes] = {}
         logo_ts: dict[tuple[int, str], str] = {}
+        all_mfrs = list((await self.db.execute(select(Manufacturer).order_by(Manufacturer.id))).scalars().all())
         for fdb_mfr_id, group in groups.items():
             name = fdb_mfr_names.get(fdb_mfr_id, "")
             mfr_changes: list[dict[str, Any]] = []
             fdb_mfr: dict[str, Any] = {}
-            mfr = (
-                await self.db.execute(
-                    select(Manufacturer).where(func.lower(Manufacturer.name) == name.lower())
-                )
-            ).scalars().first() if name else None
+            mfr = await find_local_manufacturer(
+                self.db, fdb_mfr_id, name, group["local_mfr_ids"], warnings, manufacturers=all_mfrs
+            )
             if mfr is not None:
                 fdb_mfr = next((m for m in data.get("manufacturers", []) if m.get("id") == fdb_mfr_id), {})
                 website = (fdb_mfr.get("website") or "").strip() or None
@@ -1810,13 +1879,8 @@ class FilamentDBImportService:
             if not name:
                 continue
 
-            # Pruefen ob Manufacturer mit gleichem Namen existiert
-            existing = await self.db.execute(
-                select(Manufacturer).where(
-                    func.lower(Manufacturer.name) == name.lower()
-                )
-            )
-            existing_mfr = existing.scalar_one_or_none()
+            # Zuerst ueber filamentdb_id, dann ueber den Namen suchen
+            existing_mfr = await find_local_manufacturer(self.db, fdb_id, name)
 
             if existing_mfr:
                 if fdb_id:

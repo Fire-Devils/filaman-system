@@ -83,6 +83,7 @@ type CatalogFilament = Record<string, unknown> & {
   designation?: string | null
   colors?: Array<{ hex_code?: string | null; color_name?: string | null; name?: string | null; position?: number }> | null
   manufacturer?: {
+    id?: number | null
     name?: string | null
     website?: string | null
     slug?: string | null
@@ -804,6 +805,7 @@ export function createFilamentFormController(options: {
               signal: getAbortSignal(),
               body: JSON.stringify({
                 manufacturer_name: item.manufacturer?.name || selectedManufacturerName(),
+                manufacturer_fdb_id: (typeof item.manufacturer_id === 'number' ? item.manufacturer_id : null) || item.manufacturer?.id || null,
                 manufacturer_website: item.manufacturer?.website || null,
                 manufacturer_slug: item.manufacturer?.slug || null,
                 manufacturer_has_web_logo: item.manufacturer?.has_web_logo || false,

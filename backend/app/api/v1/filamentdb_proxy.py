@@ -21,6 +21,7 @@ from app.core.config import MANUFACTURER_LOGO_DIR, settings
 from app.models import Color, Manufacturer
 from app.models.plugin import InstalledPlugin
 from app.services.extra_field_validation import normalize_numeric_range
+from app.services.filamentdb_import_service import find_local_manufacturer
 from app.services.filamentdb_field_mapping import standard_filamentdb_fields
 from app.utils.search import (
     FUZZY_MATCH_THRESHOLD,
@@ -539,6 +540,7 @@ class PrepareFilamentRequest(BaseModel):
 
     # Manufacturer info
     manufacturer_name: str
+    manufacturer_fdb_id: int | None = None
     manufacturer_website: str | None = None
     manufacturer_slug: str | None = None
     manufacturer_has_web_logo: bool = False
@@ -631,15 +633,16 @@ async def prepare_filament(
 
     # ── 1. Manufacturer ─────────────────────────────────────────────
     manufacturer_created = False
-    stmt = select(Manufacturer).where(
-        func.lower(Manufacturer.name) == data.manufacturer_name.lower()
+    manufacturer = await find_local_manufacturer(
+        db, data.manufacturer_fdb_id, data.manufacturer_name
     )
-    result = await db.execute(stmt)
-    manufacturer = result.scalar_one_or_none()
 
     if manufacturer is None:
         manufacturer = Manufacturer(
             name=data.manufacturer_name,
+            custom_fields=(
+                {"filamentdb_id": data.manufacturer_fdb_id} if data.manufacturer_fdb_id else None
+            ),
             url=data.manufacturer_website,
             empty_spool_weight_g=data.spool_profile_empty_weight_g,
             spool_outer_diameter_mm=data.spool_profile_outer_diameter_mm,
