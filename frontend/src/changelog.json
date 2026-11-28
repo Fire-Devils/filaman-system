@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "fix", "text": "Druckerliste zeigt bei Moonraker-Druckern die Toolheads als Slots (z. B. Snapmaker U1 mit 4 Toolheads statt \"—\")." }
+        ],
+        "en": [
+          { "type": "fix", "text": "Printer list shows toolheads as slots for Moonraker printers (e.g. Snapmaker U1 with 4 toolheads instead of \"—\")." }
+        ]
+      }
+    },
+    {
       "version": "2.14.0",
       "date": "",
       "changes": {

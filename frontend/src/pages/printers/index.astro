@@ -130,10 +130,10 @@ import Layout from '../../layouts/Layout.astro'
     const formState = bindFormState(modalForm, document.getElementById('modal-submit') as HTMLButtonElement)
     const formDialog = bindFormDialog(document.getElementById('modal-container') as HTMLDialogElement, { canClose: () => !formState.busy })
 
-    interface SlotSummary { external_spool?: boolean; ams_type?: string; ams_units?: { ams_id: number; tray_count: number }[] }
+    interface SlotSummary { ams_count?: number; slot_count?: number; external_spool?: boolean; ams_type?: string; ams_units?: { ams_id: number; tray_count: number }[] }
     interface PrinterRecord { id: number; name: string; driver_key: string; is_active: boolean; driver_config?: Record<string, unknown> | null; nozzle_diameter_mm?: number | null; nozzle_hardened?: boolean | null; filamentdb_printer_model_id?: number | null; printer_manufacturer?: string | null; printer_model?: string | null; custom_fields?: (Record<string, unknown> & { slot_summary?: SlotSummary | null }) | null }
     interface DriverPlugin { driver_key?: string | null; name: string; is_active: boolean; config_schema?: DriverSchema | null }
-    interface DriverHealth extends SlotSummary { running?: boolean; connected?: boolean; ams_count?: number; slot_count?: number }
+    interface DriverHealth extends SlotSummary { running?: boolean; connected?: boolean; ams_info?: SlotSummary | null }
     const dialogs = window as unknown as AppDialogs
     let printers: PrinterRecord[] = []
     let allPlugins: DriverPlugin[] = []
@@ -174,6 +174,15 @@ import Layout from '../../layouts/Layout.astro'
       if (!summary) return '\u2014'
       const tags: string[] = []
       const tagStyle = 'display:inline-block;padding:2px 8px;font-size:0.7rem;border-radius:999px;background:var(--bg-soft);color:var(--text-muted);margin-right:4px;white-space:nowrap;'
+      // Toolheads (e.g. Moonraker): slots not accounted for by AMS trays or the external spool
+      if (typeof summary.slot_count === 'number') {
+        const trays = (summary.ams_units || []).reduce((sum, u) => sum + (u.tray_count || 0), 0)
+        const toolheadCount = Math.max(0, summary.slot_count - trays - (summary.external_spool ? 1 : 0))
+        const hasOther = !!summary.external_spool || trays > 0
+        if (toolheadCount >= 2 || (toolheadCount >= 1 && !hasOther)) {
+          tags.push(`<span style="${tagStyle}">${toolheadCount === 1 ? 'Toolhead: 1' : `Toolheads: ${toolheadCount}`}</span>`)
+        }
+      }
       if (summary.external_spool) {
         tags.push(`<span style="${tagStyle}">Ext: 1 Slot</span>`)
       }
@@ -208,7 +217,7 @@ import Layout from '../../layouts/Layout.astro'
           }
           // Slot info from driver — render as tag cards
           if (slotsEl && health.running && health.connected) {
-            const slotSummary = {
+            const slotSummary = (health.ams_info && typeof health.ams_info === 'object') ? health.ams_info : {
               ams_count: health.ams_count,
               ams_type: health.ams_type || 'AMS',
               slot_count: health.slot_count,
