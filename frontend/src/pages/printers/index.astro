@@ -175,16 +175,19 @@ import Layout from '../../layouts/Layout.astro'
       const tags: string[] = []
       const tagStyle = 'display:inline-block;padding:2px 8px;font-size:0.7rem;border-radius:999px;background:var(--bg-soft);color:var(--text-muted);margin-right:4px;white-space:nowrap;'
       // Toolheads (e.g. Moonraker): slots not accounted for by AMS trays or the external spool
-      if (typeof summary.slot_count === 'number') {
-        const trays = (summary.ams_units || []).reduce((sum, u) => sum + (u.tray_count || 0), 0)
-        const toolheadCount = Math.max(0, summary.slot_count - trays - (summary.external_spool ? 1 : 0))
-        const hasOther = !!summary.external_spool || trays > 0
-        if (toolheadCount >= 2 || (toolheadCount >= 1 && !hasOther)) {
-          tags.push(`<span style="${tagStyle}">${toolheadCount === 1 ? 'Toolhead: 1' : `Toolheads: ${toolheadCount}`}</span>`)
-        }
+      const trays = (summary.ams_units || []).reduce((sum, u) => sum + (u.tray_count || 0), 0)
+      // Bambu drivers count AMS slots and all external slots in slot_count (e.g. H2D: 2 external)
+      const extCount = summary.external_spool
+        ? (typeof summary.slot_count === 'number' ? Math.max(1, summary.slot_count - trays) : 1)
+        : 0
+      const toolheadCount = !summary.external_spool && typeof summary.slot_count === 'number'
+        ? Math.max(0, summary.slot_count - trays)
+        : 0
+      if (toolheadCount >= 2 || (toolheadCount >= 1 && trays === 0)) {
+        tags.push(`<span style="${tagStyle}">${toolheadCount === 1 ? 'Toolhead: 1' : `Toolheads: ${toolheadCount}`}</span>`)
       }
-      if (summary.external_spool) {
-        tags.push(`<span style="${tagStyle}">Ext: 1 Slot</span>`)
+      if (extCount > 0) {
+        tags.push(`<span style="${tagStyle}">${extCount === 1 ? 'Ext: 1 Slot' : `Ext: ${extCount} Slots`}</span>`)
       }
       if (summary.ams_units && summary.ams_units.length > 0) {
         for (const unit of summary.ams_units) {

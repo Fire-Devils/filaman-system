@@ -6,11 +6,13 @@
       "changes": {
         "de": [
           { "type": "improvement", "text": "FilaMan-DB-Abgleich: Hersteller werden jetzt über eine feste FilaMan-DB-ID zugeordnet statt nur über den Namen. Auch ein lokal umbenannter Hersteller wird weiter aktualisiert (Website, Spulenwerte, Logos). Die ID wird beim Abgleich, Import und beim Übernehmen eines Filaments automatisch nachgetragen; der Name Deines Herstellers wird nie geändert." },
-          { "type": "fix", "text": "Druckerliste zeigt bei Moonraker-Druckern die Toolheads als Slots (z. B. Snapmaker U1 mit 4 Toolheads statt \"—\")." }
+          { "type": "fix", "text": "Druckerliste zeigt bei Moonraker-Druckern die Toolheads als Slots (z. B. Snapmaker U1 mit 4 Toolheads statt \"—\")." },
+          { "type": "fix", "text": "Druckerliste zeigt bei Druckern mit zwei externen Spulen (z. B. Bambu H2D) \"Ext: 2 Slots\" statt \"Ext: 1 Slot\"." }
         ],
         "en": [
           { "type": "improvement", "text": "FilaMan-DB matching: manufacturers are now matched through a fixed FilaMan-DB ID instead of by name only. A manufacturer you renamed locally keeps being updated (website, spool values, logos). The ID is added automatically during matching, import and when adopting a filament; your manufacturer's name is never changed." },
-          { "type": "fix", "text": "Printer list shows toolheads as slots for Moonraker printers (e.g. Snapmaker U1 with 4 toolheads instead of \"—\")." }
+          { "type": "fix", "text": "Printer list shows toolheads as slots for Moonraker printers (e.g. Snapmaker U1 with 4 toolheads instead of \"—\")." },
+          { "type": "fix", "text": "Printer list shows \"Ext: 2 Slots\" for printers with two external spools (e.g. Bambu H2D) instead of \"Ext: 1 Slot\"." }
         ]
       }
     },
