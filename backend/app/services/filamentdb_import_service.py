@@ -152,13 +152,15 @@ async def find_local_manufacturer(
     linked_mfr_ids: set[int] | None = None,
     warnings: list[str] | None = None,
     manufacturers: list[Manufacturer] | None = None,
+    stamp: bool = True,
 ) -> Manufacturer | None:
     """Lokalen Hersteller zu einer FDB-Hersteller-ID finden.
 
     Reihenfolge: gespeicherte filamentdb_id, eindeutiger Hersteller der
     verknuepften Filamente, Name (case-insensitiv). Ein Hersteller mit einer
     anderen filamentdb_id wird nie ueber Filamente oder Namen genommen. Bei
-    Treffern ueber Filamente/Name wird die ID nachgetragen.
+    Treffern ueber Filamente/Name wird die ID nachgetragen (nur mit
+    ``stamp=True``; Aufrufer ohne Hersteller-Schreibrecht uebergeben False).
     """
     if manufacturers is None:
         manufacturers = list((await db.execute(select(Manufacturer).order_by(Manufacturer.id))).scalars().all())
@@ -183,7 +185,7 @@ async def find_local_manufacturer(
         found = next((m for m in manufacturers if m.id == only and _usable(m)), None)
     if found is None and name:
         found = next((m for m in manufacturers if m.name.lower() == name.lower() and _usable(m)), None)
-    if found is not None:
+    if found is not None and stamp:
         stamp_filamentdb_id(found, fdb_mfr_id)
     return found
 

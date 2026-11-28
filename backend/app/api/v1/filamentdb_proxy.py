@@ -540,7 +540,7 @@ class PrepareFilamentRequest(BaseModel):
 
     # Manufacturer info
     manufacturer_name: str
-    manufacturer_fdb_id: int | None = None
+    manufacturer_fdb_id: int | None = Field(default=None, gt=0)
     manufacturer_website: str | None = None
     manufacturer_slug: str | None = None
     manufacturer_has_web_logo: bool = False
@@ -633,8 +633,11 @@ async def prepare_filament(
 
     # ── 1. Manufacturer ─────────────────────────────────────────────
     manufacturer_created = False
+    # Nur suchen: dieser Endpunkt braucht kein manufacturers:update, darf
+    # bestehende Hersteller also nicht veraendern. Die ID wird beim Abgleich
+    # bzw. Import (Admin) nachgetragen.
     manufacturer = await find_local_manufacturer(
-        db, data.manufacturer_fdb_id, data.manufacturer_name
+        db, data.manufacturer_fdb_id, data.manufacturer_name, stamp=False
     )
 
     if manufacturer is None:

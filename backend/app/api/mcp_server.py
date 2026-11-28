@@ -455,7 +455,7 @@ TOOLS: tuple[Tool, ...] = (
         "with create_spool or create_spools_bulk. Check list_filaments first to avoid duplicates.",
         _schema({
             "manufacturer_name": {"type": "string", "minLength": 1},
-            "manufacturer_fdb_id": {"type": "integer"},
+            "manufacturer_fdb_id": {"type": "integer", "minimum": 1},
             "manufacturer_website": {"type": "string"},
             "designation": {"type": "string", "minLength": 1},
             "material_key": {"type": "string"},

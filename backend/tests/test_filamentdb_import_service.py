@@ -1634,3 +1634,12 @@ async def test_import_manufacturers_backfills_id_on_existing(db_session):
     assert result.manufacturers_skipped == 1
     assert mfr.custom_fields == {"filamentdb_id": 12}
     assert mfr.name == "Existing Mfr"
+
+
+@pytest.mark.asyncio
+async def test_find_without_stamp_leaves_manufacturer_untouched(db_session):
+    mfr = Manufacturer(name="Lookup Only")
+    db_session.add(mfr)
+    await db_session.flush()
+    assert await find_local_manufacturer(db_session, 8, "lookup only", stamp=False) is mfr
+    assert mfr.custom_fields is None
