@@ -66,7 +66,7 @@ as an official Bambu RFID spool.
 - **Print Jobs, Projects and Slicer Link:** Log prints with projects and costs and deduct filament from spools; a script for PrusaSlicer, OrcaSlicer, BambuStudio and Cura reports sliced jobs, and consumption is only booked after you confirm.
 - **Analytics:** Consumption and costs by month, material and manufacturer, plus purchases, print statistics and top projects.
 - **Printable Labels and Label Designer:** Print and export spool or filament labels with QR codes, a freeform millimetre-accurate designer, grouped and searchable field tokens, and label-paper sheet output.
-- **AMS View:** Live overview of the AMS units and slots per printer with color, material and remaining amount; kiosk mode for a wall display.
+- **Slot View:** Live overview of the AMS units, toolheads and slots per printer with color, material and remaining amount; kiosk mode for a wall display.
 
 **Integrations and Extensibility**
 - **Printer Integration:** Plugin system to connect with 3D printers and AMS units. Plugin authors can supply [custom icon assets](docs/plugin-icons.md).

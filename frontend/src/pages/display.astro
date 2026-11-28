@@ -8,9 +8,9 @@ import Layout from '../layouts/Layout.astro'
   starting point for your own dashboard / digital swatch board.
   Optional query: ?printer={id} focuses one printer; ?kiosk=1 hides chrome.
 -->
-<Layout panel="display" title="FilaMan - AMS View">
+<Layout panel="display" title="FilaMan - Slot View">
   <style is:global>
-    /* ── AMS View ─────────────────────────────────────────────────────
+    /* ── Slot View ─────────────────────────────────────────────────────
        The layout mirrors the hardware: printer → AMS unit → bay.
        Each printer opens with a machine strip (state, job, temperatures,
        alerts, the bay that is loaded). A line in the loaded spool's colour
@@ -521,6 +521,7 @@ import Layout from '../layouts/Layout.astro'
     .ams-unit[data-kind='ams_ht'] .ams-bays {
       grid-template-columns: 1fr;
     }
+    .ams-unit[data-kind='toolhead'] .ams-bays,
     .ams-unit[data-kind='external'] .ams-bays {
       grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
     }
@@ -1191,7 +1192,7 @@ import Layout from '../layouts/Layout.astro'
 
   <header class="ams-head">
     <div>
-      <h1 class="ams-title" data-i18n="display.title">AMS View</h1>
+      <h1 class="ams-title" data-i18n="display.title">Slot View</h1>
       <p class="ams-subtitle" data-i18n="display.subtitle">Live filament in every printer bay</p>
     </div>
     <div class="ams-actions" data-help-slot>
@@ -1526,12 +1527,17 @@ import Layout from '../layouts/Layout.astro'
       return `<span class="ams-chip ams-drying">${esc(parts.join(' · '))}</span>`
     }
 
+    /** The feed labels a toolhead unit "Toolheads"; show it in the user's language. */
+    function unitTitle(u: DisplayUnit): string {
+      return u.kind === 'toolhead' ? t('display.toolheads') : u.label
+    }
+
     function renderUnitHead(u: DisplayUnit, slots: DisplaySlot[]) {
       const filled = slots.filter((s: DisplaySlot) => !s.empty).length
       const name = u.model ? MODEL_NAMES[u.model] : ''
       const model = name && name !== u.label ? name : ''
       return `
-        <h3 class="ams-unit-name">${esc(u.label)}</h3>
+        <h3 class="ams-unit-name">${esc(unitTitle(u))}</h3>
         ${model ? `<span class="ams-unit-model">${esc(model)}</span>` : ''}
         <span class="ams-climate">
           ${dryingChip(u)}
@@ -1878,7 +1884,7 @@ import Layout from '../layouts/Layout.astro'
       if (s.rfid) facts.push(['RFID', t('display.rfidRead')])
       if (s.backup_of) facts.push([t('display.backup'), t('display.backupOf', { slot: s.backup_of })])
       if (s.last_used) facts.push([t('display.lastUsed'), fmtAgo(s.last_used)])
-      facts.push([t('display.location'), `${p.name} · ${u.label}`])
+      facts.push([t('display.location'), `${p.name} · ${unitTitle(u)}`])
 
       return `
         <div class="ams-detail-swatch"${style} data-finish="${decor.finish}" data-unknown="${m.unknownColor ? '1' : '0'}">

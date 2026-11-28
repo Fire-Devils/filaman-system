@@ -7,7 +7,7 @@ a wall display, an e-paper swatch panel, a tablet kiosk or a Home Assistant card
 without knowing anything about FilaMan's internals or the printer driver.
 
 FilaMan ships a reference client at `/display`, listed in the sidebar as
-**AMS View** (a full-screen swatch board that runs in any browser). Read its
+**Slot View** (a full-screen swatch board that runs in any browser). Read its
 source in `frontend/src/pages/display.astro` — it uses nothing but this
 endpoint.
 
@@ -92,8 +92,8 @@ Authorization: Device 12.34.abcdef…
       ],
       "ams": [
         {
-          "ams_id": 0,                // as the printer numbers it (AMS-HT start at 128)
-          "kind": "ams",              // "ams" | "ams_ht" | "external" (spool holder, id 254/255)
+          "ams_id": 0,                // as the printer numbers it (AMS-HT start at 128; -1 = toolheads)
+          "kind": "ams",              // "ams" | "ams_ht" | "external" (spool holder, id 254/255) | "toolhead" (Moonraker toolheads, id -1, slots "T1".."TN")
           "model": "ams_2_pro",       // "ams" | "ams_lite" | "ams_2_pro" | "ams_ht", null when the driver does not say
           "label": "AMS A",           // "AMS A".."AMS D", "HT1".. — use it or make your own
           "temperature": 25.4, "humidity": 3,
@@ -135,7 +135,7 @@ Authorization: Device 12.34.abcdef…
 Rules you can rely on:
 
 - Numbers are raw. No pre-formatted strings, no thresholds — decide "low" yourself.
-- `color` is always a 7-char `#RRGGBB`. Alpha is stripped. `colors` is that same list in filament order: one entry unless the filament's color mode is multi. `color_style` is `striped` or `gradient` only then. `finish` is the filament finish type. AMS View paints `translucent` and `glow` from that field, and also when `material_subgroup` is exactly `translucent` or `glow` and finish is unset. `galaxy`, `sparkle`, and `glitter` get specks. `cf` or `gf` on the subgroup or the material type (`PA6-CF`) gets a fiber tick. `fields=slots` does not include these extra keys.
+- `color` is always a 7-char `#RRGGBB`. Alpha is stripped. `colors` is that same list in filament order: one entry unless the filament's color mode is multi. `color_style` is `striped` or `gradient` only then. `finish` is the filament finish type. Slot View paints `translucent` and `glow` from that field, and also when `material_subgroup` is exactly `translucent` or `glow` and finish is unset. `galaxy`, `sparkle`, and `glitter` get specks. `cf` or `gf` on the subgroup or the material type (`PA6-CF`) gets a fiber tick. `fields=slots` does not include these extra keys.
 - `profile_base_name` is the Bambuddy slicer profile base name, without the printer or nozzle suffix. It is the assigned spool's extra field `bambu_profile_base_name`, or the parent filament's field when the spool has none. It is `""` when neither is set, and when the bay has no FilaMan spool. `fields=slots` omits it.
 - `job.eta` is UTC (`YYYY-MM-DDTHH:MM:SS+00:00`). Format it in the viewer's timezone. `job.filament_grams` is the job's filament weight when the queue knows it, not a live scale reading. `job.elapsed_seconds` is set when that queue item recorded a start time.
 - `nozzle_2` / `nozzle_2_target` are null when the printer has one nozzle or is not reporting the second hotend.

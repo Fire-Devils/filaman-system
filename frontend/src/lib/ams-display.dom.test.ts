@@ -288,3 +288,23 @@ it('runs the feed line to the bay row that holds the loaded bay when a unit wrap
   expect(path().endsWith('L 100 120')).toBe(true)
   measure.mockRestore()
 })
+
+it('renders a toolhead unit with a translated title and one bay per toolhead', async () => {
+  i18n.setLang('en')
+  const slot = (n: number) => ({ ams_id: -1, slot: n, label: `T${n + 1}`, empty: true, color: '#202020', remaining_percent: null })
+  const printer = {
+    id: 1, name: 'Snapmaker U1', connected: true, state: 'idle', active: null,
+    ams: [{ ams_id: -1, kind: 'toolhead', label: 'Toolheads', slots: [slot(0), slot(1), slot(2)] }],
+  }
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ printers: [printer] })))
+  await bootAstroPage('display', {
+    ...i18n, ...swatch, renderSpoolReel, initI18n: async () => {},
+    getAbortSignal: () => undefined, isAbortError: () => false,
+    setInterval: () => {},
+  })
+
+  const unit = document.querySelector('.ams-unit[data-kind="toolhead"]')
+  expect(unit).not.toBeNull()
+  expect(unit?.querySelector('.ams-unit-name')?.textContent).toBe('Toolheads')
+  expect(unit?.querySelectorAll('.ams-bay')).toHaveLength(3)
+})

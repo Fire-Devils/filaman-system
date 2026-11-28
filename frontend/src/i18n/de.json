@@ -19,7 +19,7 @@
     "spoolLog": "Protokoll",
     "printJobs": "Druckjobs",
     "analytics": "Analyse",
-    "display": "AMS-Ansicht",
+    "display": "Slot-Ansicht",
     "admin": "Admin",
     "adminPanel": "Admin-Bereich",
     "settings": "Benutzereinstellungen",
@@ -1741,8 +1741,9 @@
     "viewAll": "Alle \u00c4nderungen"
   },
   "display": {
-    "title": "AMS-Ansicht",
-    "subtitle": "Live-Filament in jedem Druckerfach",
+    "title": "Slot-Ansicht",
+    "subtitle": "Live-Filament in jedem Slot",
+    "toolheads": "Toolheads",
     "feeding": "Druckt",
     "drying": "Trocknet",
     "slotsFilled": "{filled}/{total} belegt",

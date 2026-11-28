@@ -17,7 +17,7 @@
     "locations": "Emplacements",
     "printers": "Imprimantes",
     "spoolLog": "Journal",
-    "display": "Vue AMS",
+    "display": "Vue des emplacements",
     "admin": "Admin",
     "adminPanel": "Espace admin",
     "settings": "Paramètres utilisateur",
@@ -1740,8 +1740,9 @@
     "viewAll": "Toutes les modifications"
   },
   "display": {
-    "title": "Vue AMS",
-    "subtitle": "Filament en direct dans chaque emplacement d'imprimante",
+    "title": "Vue des emplacements",
+    "subtitle": "Filament en direct dans chaque emplacement",
+    "toolheads": "Toolheads",
     "feeding": "Impression",
     "drying": "Séchage",
     "slotsFilled": "{filled}/{total} occupés",

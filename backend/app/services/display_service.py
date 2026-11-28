@@ -50,6 +50,10 @@ DEFAULT_EMPTY_COLOR = "#202020"
 AMS_HT_ID_BASE = 128  # Bambu numbers AMS-HT units from 128
 EXTERNAL_IDS = {254, 255}  # Bambu: external spool holder / virtual tray
 SLOTS_PER_AMS = 4
+# Klipper-style printers (Moonraker plugin) report one slot per toolhead
+# (slot_kind "toolhead", slot_index "0-N"). They form one unit of their own;
+# the negative id keeps it apart from AMS A (id 0) and sorts it first.
+TOOLHEAD_UNIT_ID = -1
 # Dual-nozzle printers (H2D, H2C) number their hotends 0 = right, 1 = left.
 EXTRUDER_SIDES = {0: "right", 1: "left"}
 # BambuStudio DryStatus (bits 4–7 of ams info / dry_status on AMS 2 Pro / HT).
@@ -318,7 +322,9 @@ def canonicalize_slot_key(ams_id: int, tray: int) -> tuple[int, int]:
 
 
 def ams_kind(ams_id: int, unit: dict[str, Any] | None = None) -> str:
-    """``ams`` (4 slots) | ``ams_ht`` (1 slot) | ``external`` (spool holder)."""
+    """``ams`` (4 slots) | ``ams_ht`` (1 slot) | ``external`` (spool holder) | ``toolhead`` (one slot per reported toolhead)."""
+    if ams_id == TOOLHEAD_UNIT_ID:
+        return "toolhead"
     if ams_id in EXTERNAL_IDS or (unit and unit.get("is_external")):
         return "external"
     if unit and unit.get("is_ams_ht"):
@@ -353,6 +359,8 @@ def ams_model(unit: dict[str, Any] | None) -> str | None:
 
 
 def ams_label(ams_id: int, kind: str) -> str:
+    if kind == "toolhead":
+        return "Toolheads"
     if kind == "external":
         return "External"
     if kind == "ams_ht":
@@ -362,6 +370,8 @@ def ams_label(ams_id: int, kind: str) -> str:
 
 
 def slot_label(ams_id: int, slot: int, kind: str) -> str:
+    if kind == "toolhead":
+        return f"T{slot + 1}"
     if kind == "ams_ht":
         return ams_label(ams_id, kind)
     if kind == "external":
@@ -1088,6 +1098,8 @@ async def load_slot_spools(db: AsyncSession, printer_id: int) -> dict[tuple[int,
     rows = _drop_stale_legacy_external(list(result.scalars().all()))
     for slot in rows:
         key = parse_slot_index(slot)
+        if (slot.custom_fields or {}).get("slot_kind") == "toolhead":
+            key = (TOOLHEAD_UNIT_ID, key[1])
         assignment = slot.assignment
         entry: dict[str, Any] = {"present": bool(assignment and assignment.present)}
         if assignment and assignment.spool:

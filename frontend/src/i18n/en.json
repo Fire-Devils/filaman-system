@@ -17,7 +17,7 @@
     "locations": "Locations",
     "printers": "Printers",
     "spoolLog": "Spool Log",
-    "display": "AMS View",
+    "display": "Slot View",
     "admin": "Admin",
     "adminPanel": "Admin Panel",
     "settings": "User Settings",
@@ -1740,8 +1740,9 @@
     "viewAll": "All Changes"
   },
   "display": {
-    "title": "AMS View",
-    "subtitle": "Live filament in every printer bay",
+    "title": "Slot View",
+    "subtitle": "Live filament in every slot",
+    "toolheads": "Toolheads",
     "feeding": "Printing",
     "drying": "Drying",
     "slotsFilled": "{filled}/{total} filled",

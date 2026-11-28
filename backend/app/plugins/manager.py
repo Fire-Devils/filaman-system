@@ -378,6 +378,10 @@ class PluginManager:
                         )
                         slot_no = self._slot_index_to_no(slot_index)
                         slot_name = slot_data.get("slot_name", f"Slot {slot_no}")
+                        reported_kind = slot_data.get("slot_kind")
+                        slot_fields: dict = {"slot_index": slot_index}
+                        if isinstance(reported_kind, str) and reported_kind:
+                            slot_fields["slot_kind"] = reported_kind
                         active = slot_data.get("is_active") is not False
                         present = active and slot_data.get("present", False)
                         if active:
@@ -403,7 +407,7 @@ class PluginManager:
                                 slot_no=slot_no,
                                 name=slot_name,
                                 is_active=True,
-                                custom_fields={"slot_index": slot_index},
+                                custom_fields=slot_fields,
                             )
                             db.add(printer_slot)
                             await db.flush()
@@ -413,7 +417,7 @@ class PluginManager:
                             printer_slot.is_active = active
                             printer_slot.custom_fields = {
                                 **(printer_slot.custom_fields or {}),
-                                "slot_index": slot_index,
+                                **slot_fields,
                             }
 
                         # Build meta dict from driver-specific fields

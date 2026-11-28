@@ -209,6 +209,19 @@ class TestPerSlotSpoolAssignment:
         assert assignment.present is False
 
     @pytest.mark.asyncio
+    async def test_slot_kind_is_stored_and_kept_on_update(self, db_session, slots_env):
+        printer, _ = slots_env
+        manager = PluginManager()
+
+        await manager._handle_slots_update(printer.id, [_toolhead("0-0", "Toolhead 1")])
+        await manager._handle_slots_update(
+            printer.id, [{"slot_index": "0-0", "slot_name": "Toolhead 1", "present": False}]
+        )
+        slot = (await db_session.scalars(select(PrinterSlot).where(PrinterSlot.printer_id == printer.id))).one()
+        await db_session.refresh(slot)
+        assert slot.custom_fields == {"slot_index": "0-0", "slot_kind": "toolhead"}
+
+    @pytest.mark.asyncio
     async def test_spool_lands_on_reporting_toolhead(self, db_session, slots_env):
         """A spool reported for toolhead 2 must not be recorded on toolhead 1."""
         printer, spools = slots_env

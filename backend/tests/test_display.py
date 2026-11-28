@@ -1637,3 +1637,36 @@ def test_external_tray_transition_waits_for_consistent_source_reports(holder, sc
         assert out["active"] is None
         assert slots_only(out)["active"] is None
         assert not any(slot["active"] for unit in out["ams"] for slot in unit["slots"])
+
+
+@pytest.mark.asyncio
+async def test_toolhead_slots_form_their_own_unit_before_ams(db_session):
+    from app.services.display_service import load_slot_spools
+
+    printer = await _create_printer(db_session, name="U1", driver_key="moonraker_filaman")
+    for n in range(4):
+        await _create_slot(
+            db_session, printer.id, slot_no=n, name=f"Toolhead {n + 1}",
+            custom_fields={"slot_index": f"0-{n}", "slot_kind": "toolhead"},
+        )
+    fm = await load_slot_spools(db_session, printer.id)
+    assert set(fm) == {(-1, 0), (-1, 1), (-1, 2), (-1, 3)}
+
+    out = build_printer_display(_P(driver_key="moonraker_filaman"), fm, None)
+    assert [u["kind"] for u in out["ams"]] == ["toolhead"]
+    unit = out["ams"][0]
+    assert unit["label"] == "Toolheads"
+    assert [s["label"] for s in unit["slots"]] == ["T1", "T2", "T3", "T4"]
+    assert slots_only(out)["ams"][0]["kind"] == "toolhead"
+
+
+def test_toolhead_count_follows_reported_slots_and_sorts_first():
+    fm = {
+        (-1, 0): {"present": True, "material": "PLA", "color": "#111111"},
+        (-1, 1): {"present": False},
+        (1, 0): {"present": True, "material": "PETG", "color": "#222222"},
+    }
+    out = build_printer_display(_P(driver_key="moonraker_filaman"), fm, None)
+    assert [u["kind"] for u in out["ams"]] == ["toolhead", "ams"]
+    assert [s["label"] for s in out["ams"][0]["slots"]] == ["T1", "T2"]
+    assert out["ams"][1]["label"] == "AMS B"
