@@ -223,27 +223,42 @@ async def test_auto_empty_leaves_archive(db_session):
 
 
 @pytest.mark.asyncio
-async def test_spoolman_api_service_transitions(db_session):
-    from app.plugins.spoolmanapi import schemas
-    from app.plugins.spoolmanapi.service import SpoolmanService
-
+async def test_plain_status_assignment_maintains_the_date(db_session):
+    """Plugins (e.g. the Spoolman API) assign status_id directly."""
     spool = await _make(db_session)
-    service = SpoolmanService(db_session)
-    await service.update_spool(spool.id, schemas.SpoolUpdateParameters(archived=True))
+    arch, opened = await _status(db_session, "archived"), await _status(db_session, "opened")
+    empty = await _status(db_session, "empty")
+
+    spool.status_id = arch.id
+    await db_session.commit()
     await _reload(db_session, spool)
     first = spool.archived_at
     assert first is not None
-    await service.update_spool(spool.id, schemas.SpoolUpdateParameters(archived=True))
-    await service.delete_spool(spool.id)
+
+    spool.lot_number = "changed"
+    await db_session.commit()
     await _reload(db_session, spool)
     assert spool.archived_at == first
-    events = await _events(db_session, spool.id)
-    assert [e.event_type for e in events] == ["archived"]
-    assert events[0].source == "spoolman_api"
-    await service.update_spool(spool.id, schemas.SpoolUpdateParameters(archived=False))
+
+    spool.status_id = opened.id
+    await db_session.commit()
     await _reload(db_session, spool)
     assert spool.archived_at is None
-    assert len(await _events(db_session, spool.id)) == 2
+
+    spool.status_id = empty.id
+    await db_session.commit()
+    await _reload(db_session, spool)
+    assert spool.archived_at is None
+
+
+@pytest.mark.asyncio
+async def test_explicit_date_wins_over_plain_status_assignment(db_session):
+    spool = await _make(db_session)
+    spool.status_id = (await _status(db_session, "archived")).id
+    spool.archived_at = STAMP
+    await db_session.commit()
+    await _reload(db_session, spool)
+    assert spool.archived_at == STAMP
 
 
 @pytest.mark.asyncio

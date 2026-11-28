@@ -7,12 +7,12 @@
         "de": [
           { "type": "feature", "text": "Neue Archiv-Seite in der Seitenleiste (ausblendbar und verschiebbar): alle archivierten Spulen mit Suche, Filtern nach Hersteller, Material und Zeitraum, Summen zu Verbrauch und Ausgaben, Gruppierung nach Hersteller, Material, Jahr oder Filament und den meistverbrauchten Filamenten samt Lagerbestand. Spulen lassen sich dort wiederherstellen, endgültig löschen oder nochmal kaufen (#311, danke an RainerBavaria)." },
           { "type": "improvement", "text": "Spulen merken sich jetzt ihr Archivierungsdatum. Für bereits archivierte Spulen wird es aus dem Protokoll übernommen, sonst bleibt es unbekannt." },
-          { "type": "fix", "text": "Beim Archivieren über Löschen, Bearbeiten oder die Spoolman-API fehlte der Eintrag im Protokoll." }
+          { "type": "fix", "text": "Beim Archivieren über Löschen oder Bearbeiten fehlte der Eintrag im Protokoll." }
         ],
         "en": [
           { "type": "feature", "text": "New Archive page in the sidebar (can be hidden and reordered): all archived spools with search, filters for manufacturer, material and period, totals for consumption and spending, grouping by manufacturer, material, year or filament, and the most used filaments with current stock. Spools can be restored, permanently deleted or bought again from there (#311, thanks to RainerBavaria)." },
           { "type": "improvement", "text": "Spools now remember the date they were archived. For spools already archived it is taken from the log, otherwise it stays unknown." },
-          { "type": "fix", "text": "Archiving through delete, edit or the Spoolman API did not write a log entry." }
+          { "type": "fix", "text": "Archiving through delete or edit did not write a log entry." }
         ]
       }
     },

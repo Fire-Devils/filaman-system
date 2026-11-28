@@ -13,7 +13,9 @@ def test_archived_at_backfill_and_downgrade(tmp_path, monkeypatch):
 
     url = f"sqlite:///{tmp_path / 'archive.db'}"
     monkeypatch.setattr(settings, "database_url", url)
-    config = Config(str(Path(__file__).parents[1] / "alembic.ini"))
+    # No ini file: its logging setup would disable the app loggers for later tests.
+    config = Config()
+    config.set_main_option("script_location", str(Path(__file__).parents[1] / "alembic"))
     command.upgrade(config, PREVIOUS)
     engine = sa.create_engine(url)
     now = "CURRENT_TIMESTAMP"
