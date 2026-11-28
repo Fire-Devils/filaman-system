@@ -1164,7 +1164,8 @@ import FormSection from '../../../components/FormSection.astro'
           html += `<details style="margin-top: 12px;"><summary style="cursor: pointer; font-size: 0.85rem; color: var(--text-muted);">${escapeHtml(t('filamentdb.syncLinkedMissing'))} (${data.missing_in_db.length})</summary>
             <ul style="padding-left: 20px; font-size: 0.85rem; color: var(--text-muted);">
               ${data.missing_in_db.map(m => `<li>${escapeHtml(m.designation)} <span style="opacity: 0.7;">${escapeHtml(m.manufacturer_name)} (#${m.fdb_id})</span></li>`).join('')}
-            </ul></details>`
+            </ul>
+            <p style="font-size: 0.85rem; color: var(--text-muted);">${escapeHtml(t('filamentdb.syncLinkedMissingHint'))} <a href="/manufacturers">${escapeHtml(t('filamentdb.syncLinkedMissingHintLink'))}</a></p></details>`
         }
         out.innerHTML = html
         document.getElementById('btn-unlinked-check')?.addEventListener('click', () => loadUnlinked())

@@ -42,6 +42,8 @@ from app.services.bambu_idx import clear_bambu_idx_for_filament
 from app.core.config import MANUFACTURER_LOGO_DIR, settings
 from app.core.db_utils import get_next_available_id
 from app.core.event_bus import event_bus
+from app.api.v1.filamentdb_proxy import fetch_fdb_manufacturer
+from app.services.filamentdb_import_service import _fdb_id_of
 from app.services.material_presets import apply_defaults_to_new_filament
 from app.models import (
     Color,
@@ -414,6 +416,93 @@ async def update_manufacturer(
     await db.refresh(manufacturer)
     await event_bus.publish({"event": "manufacturers_changed"})
     return manufacturer
+
+
+class FilamentDBLinkRequest(BaseModel):
+    fdb_manufacturer_id: int = Field(gt=0, strict=True)
+
+
+async def _get_manufacturer_or_404(db: DBSession, manufacturer_id: int) -> Manufacturer:
+    manufacturer = (
+        await db.execute(select(Manufacturer).where(Manufacturer.id == manufacturer_id))
+    ).scalar_one_or_none()
+    if not manufacturer:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "not_found", "message": "Manufacturer not found"},
+        )
+    return manufacturer
+
+
+@router.put("/{manufacturer_id}/filamentdb-link")
+async def link_manufacturer_to_filamentdb(
+    manufacturer_id: int,
+    data: FilamentDBLinkRequest,
+    db: DBSession,
+    principal=RequirePermission("manufacturers:update"),
+):
+    """Manually link a local manufacturer to a FilamentDB manufacturer by ID.
+
+    Deliberately overwrites an existing link. The local name is never changed.
+    """
+    manufacturer = await _get_manufacturer_or_404(db, manufacturer_id)
+    fdb_id = data.fdb_manufacturer_id
+
+    fdb_mfr = await fetch_fdb_manufacturer(fdb_id)
+    if fdb_mfr is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "code": "filamentdb_manufacturer_not_found",
+                "message": f"Manufacturer #{fdb_id} does not exist in the FilamentDB",
+            },
+        )
+
+    for other in (
+        await db.execute(select(Manufacturer).where(Manufacturer.id != manufacturer_id))
+    ).scalars():
+        if _fdb_id_of(other) == fdb_id:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "code": "conflict",
+                    "message": f"FilamentDB manufacturer #{fdb_id} is already linked to \"{other.name}\"",
+                },
+            )
+
+    custom_fields = dict(manufacturer.custom_fields or {})
+    custom_fields["filamentdb_id"] = fdb_id
+    # The manufacturer dialog prefers catalog_sources.filamentdb over filamentdb_id.
+    sources = custom_fields.get("catalog_sources")
+    if isinstance(sources, dict) and isinstance(sources.get("filamentdb"), dict):
+        custom_fields["catalog_sources"] = {**sources, "filamentdb": {"id": fdb_id}}
+    manufacturer.custom_fields = custom_fields
+    await db.commit()
+    await db.refresh(manufacturer)
+    await event_bus.publish({"event": "manufacturers_changed"})
+    return {
+        "fdb_manufacturer_id": fdb_id,
+        "fdb_name": fdb_mfr.get("name"),
+        "custom_fields": manufacturer.custom_fields,
+    }
+
+
+@router.delete("/{manufacturer_id}/filamentdb-link", status_code=status.HTTP_204_NO_CONTENT)
+async def unlink_manufacturer_from_filamentdb(
+    manufacturer_id: int,
+    db: DBSession,
+    principal=RequirePermission("manufacturers:update"),
+):
+    manufacturer = await _get_manufacturer_or_404(db, manufacturer_id)
+    custom_fields = dict(manufacturer.custom_fields or {})
+    custom_fields.pop("filamentdb_id", None)
+    sources = custom_fields.get("catalog_sources")
+    if isinstance(sources, dict) and "filamentdb" in sources:
+        custom_fields["catalog_sources"] = {k: v for k, v in sources.items() if k != "filamentdb"}
+    manufacturer.custom_fields = custom_fields
+    await db.commit()
+    await event_bus.publish({"event": "manufacturers_changed"})
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.delete("/{manufacturer_id}", status_code=status.HTTP_204_NO_CONTENT)

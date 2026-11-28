@@ -7,6 +7,7 @@ import { CACHE_KEYS, invalidateCachePrefix } from './cache'
 import { escapeHtml } from './extra-fields'
 import { createFilamentDbLookup, fuzzyTokenScore, type LookupInstance } from './filamentdb-lookup'
 import { t } from './i18n'
+import { getMe, hasPermission } from './auth'
 
 export type Manufacturer = {
   id: number
@@ -94,7 +95,7 @@ export function createManufacturerDialog(options: {
     <div class="manufacturer-body">
       <div class="manufacturer-columns"><section class="manufacturer-section"><h3>${label('manufacturers.profile')}</h3><div class="manufacturer-section-body">${[1, 2, 3].map(field).join('')}</div></section>
       <section class="manufacturer-section"><h3>${label('common.spoolDefaultSettings')}<small>${label('manufacturers.fallbackValues')}</small></h3><div class="manufacturer-section-body">${[4, 5, 6, 7].map(field).join('')}</div></section></div>
-      <div data-manufacturer-sources></div><div class="fm-alert-error hidden" data-manufacturer-error role="alert"></div>
+      <div data-manufacturer-fdb></div><div data-manufacturer-sources></div><div class="fm-alert-error hidden" data-manufacturer-error role="alert"></div>
     </div></form>`
   document.body.append(overlay)
   type Input = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
@@ -103,6 +104,10 @@ export function createManufacturerDialog(options: {
   const submit = overlay.querySelector<HTMLButtonElement>('[data-manufacturer-submit]')!
   const error = overlay.querySelector<HTMLElement>('[data-manufacturer-error]')!
   const sourceContainer = overlay.querySelector<HTMLElement>('[data-manufacturer-sources]')!
+  const fdbContainer = overlay.querySelector<HTMLElement>('[data-manufacturer-fdb]')!
+  const fdbSource = sources.find(source => source.key === 'filamentdb')
+  let canLinkFdb: Promise<boolean> | null = null
+  let fdbLookup: LookupInstance | null = null
   let current: Manufacturer | null = null
   let links: CatalogLinks = {}
   let entries: Record<string, CatalogEntry> = {}
@@ -263,11 +268,97 @@ export function createManufacturerDialog(options: {
       })
     }
   }
+  const fdbLinkId = () => {
+    const id = Number(catalogLinks(current?.custom_fields).filamentdb?.id)
+    return Number.isInteger(id) && id > 0 ? id : null
+  }
+  const applyFdbLink = (customFields: Record<string, unknown>) => {
+    const wasDirty = signature() !== baseline
+    if (current) current.custom_fields = customFields
+    const next = catalogLinks(customFields).filamentdb
+    const { filamentdb: _old, ...rest } = links
+    links = next ? { ...rest, filamentdb: next } : rest
+    delete entries.filamentdb; delete committedEntries.filamentdb
+    pendingLogos.clear(); selectedLogos.clear()
+    if (!wasDirty) baseline = signature()
+    renderSources(); renderFdb(); logo(); update()
+    const id = fdbLinkId()
+    if (fdbSource && id) void fdbSource.load(id, controller.signal).then(entry => {
+      if (fdbLinkId() !== id) return
+      committedEntries.filamentdb = entry; entries.filamentdb = entry
+      renderSources(); logo()
+    }).catch(() => undefined)
+  }
+  const renderFdb = () => {
+    fdbLookup?.destroy(); fdbLookup = null
+    fdbContainer.replaceChildren()
+    if (!fdbSource || !current) return
+    const manufacturer = current
+    const activeSession = session
+    canLinkFdb ??= getMe().then(user => !!user && hasPermission(user, 'manufacturers:update')).catch(() => false)
+    void canLinkFdb.then(allowed => {
+      if (!allowed || activeSession !== session || current !== manufacturer || !overlay.open) return
+      const id = fdbLinkId()
+      const host = document.createElement('section')
+      host.className = 'manufacturer-section manufacturer-source'
+      host.innerHTML = `<h3><span class="manufacturer-source-summary"><span>${label('manufacturers.fdbSection')}</span></span><span class="manufacturer-source-actions"><small data-fdb-status>${id ? e(t('manufacturers.fdbLinkedId', { id })) : label('manufacturers.notLinked')}</small></span></h3><div class="manufacturer-section-body">
+        <div class="manufacturer-fdb-buttons"><button type="button" class="fm-btn fm-btn-fdb" data-fdb-change>${label(id ? 'manufacturers.fdbChangeLink' : 'manufacturers.fdbLink')}</button>${id ? ` <button type="button" class="fm-btn fm-btn-fdb" data-fdb-unlink>${label('manufacturers.fdbUnlink')}</button>` : ''}</div>
+        <div data-fdb-search hidden></div><p class="manufacturer-source-error" role="status" data-fdb-error></p></div>`
+      fdbContainer.replaceChildren(host)
+      const errorLine = host.querySelector<HTMLElement>('[data-fdb-error]')!
+      const fail = (err: unknown) => { if (!isAbortError(err)) errorLine.textContent = err instanceof Error ? err.message : t('manufacturers.fdbLinkFailed') }
+      if (id) void request<{ name?: string }>(`/filamentdb/manufacturers/${id}`, { signal: controller.signal }).then(fdb => {
+        if (activeSession !== session || fdbLinkId() !== id || !fdb.name) return
+        const status = host.querySelector('[data-fdb-status]')
+        if (status) status.textContent = t('manufacturers.fdbLinkedTo', { name: fdb.name, id })
+      }).catch(() => undefined)
+      host.querySelector('[data-fdb-change]')!.addEventListener('click', () => {
+        if (busy) return
+        const area = host.querySelector<HTMLElement>('[data-fdb-search]')!
+        if (!area.hidden) { area.hidden = true; fdbLookup?.destroy(); fdbLookup = null; return }
+        area.hidden = false; errorLine.textContent = ''
+        fdbLookup = createFilamentDbLookup<Record<string, unknown>>({
+          container: area, endpoint: fdbSource.endpoint, placeholder: t('filamentdbLookup.searchManufacturer'), initialQuery: manufacturer.name,
+          fuzzyScore: item => fuzzyTokenScore(String(item.name || ''), manufacturer.name),
+          renderItem: item => `<span>${e(String(item.name || ''))} <small>#${e(String(item.id ?? ''))}</small></span>`,
+          onSelect: item => {
+            const fdbId = Number(item.id)
+            if (busy || !Number.isInteger(fdbId) || fdbId <= 0) return
+            busy = true; update(); errorLine.textContent = ''
+            void request<{ custom_fields: Record<string, unknown> }>(`/manufacturers/${manufacturer.id}/filamentdb-link`, { method: 'PUT', body: JSON.stringify({ fdb_manufacturer_id: fdbId }), signal: controller.signal }).then(async res => {
+              invalidateCachePrefix(CACHE_KEYS.MANUFACTURERS)
+              busy = false
+              if (activeSession === session && current === manufacturer) applyFdbLink(res.custom_fields)
+              await options.onSaved({ ...manufacturer, custom_fields: res.custom_fields }, activeSession === session)
+            }).catch(fail).finally(() => { busy = false; update() })
+          },
+        })
+      })
+      host.querySelector('[data-fdb-unlink]')?.addEventListener('click', async () => {
+        if (busy) return
+        const confirmFn = (window as unknown as { __fmConfirm?: (m: string, o?: { isDanger?: boolean }) => Promise<boolean> }).__fmConfirm
+        const ok = confirmFn ? await confirmFn(t('manufacturers.fdbUnlinkConfirm', { name: manufacturer.name }), { isDanger: true }) : window.confirm(t('manufacturers.fdbUnlinkConfirm', { name: manufacturer.name }))
+        if (!ok || busy || activeSession !== session) return
+        busy = true; update(); errorLine.textContent = ''
+        try {
+          await request<void>(`/manufacturers/${manufacturer.id}/filamentdb-link`, { method: 'DELETE', signal: controller.signal })
+          invalidateCachePrefix(CACHE_KEYS.MANUFACTURERS)
+          const { filamentdb_id: _id, catalog_sources: sourcesField, ...restFields } = (manufacturer.custom_fields ?? {}) as Record<string, unknown>
+          const { filamentdb: _link, ...otherSources } = (sourcesField && typeof sourcesField === 'object' ? sourcesField : {}) as Record<string, unknown>
+          const cleaned = { ...restFields, ...(sourcesField ? { catalog_sources: otherSources } : {}) }
+          busy = false
+          if (activeSession === session && current === manufacturer) applyFdbLink(cleaned)
+          await options.onSaved({ ...manufacturer, custom_fields: cleaned }, activeSession === session)
+        } catch (err) { fail(err) } finally { busy = false; update() }
+      })
+    })
+  }
   const close = () => {
     if (busy) return
     session++
     controller.abort()
     for (const lookup of lookups.splice(0)) lookup.destroy()
+    fdbLookup?.destroy(); fdbLookup = null
     if (overlay.open) overlay.close()
     overlay.classList.remove('open')
     restoreFocus?.focus()
@@ -292,7 +383,7 @@ export function createManufacturerDialog(options: {
     baseline = signature()
     overlay.querySelector<HTMLElement>('#manufacturer-dialog-title')!.textContent = current ? t('manufacturers.manufacturerNumber', { id: current.id }) : t('manufacturers.addManufacturer')
     setMode(!manufacturer || mode?.mode !== 'view')
-    renderStats(); renderSources(); logo()
+    renderStats(); renderSources(); renderFdb(); logo()
     overlay.showModal()
     if (current && !current.valuation && mode?.mode === 'view') {
       const id = current.id

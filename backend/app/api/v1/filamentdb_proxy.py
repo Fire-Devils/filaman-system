@@ -388,6 +388,20 @@ async def search_manufacturers(
     return await _proxy_get("/manufacturers", params)
 
 
+async def fetch_fdb_manufacturer(manufacturer_id: int) -> dict[str, Any] | None:
+    """Read one FilamentDB manufacturer; None if it does not exist there.
+
+    Other errors (timeout, unreachable, 5xx) propagate unchanged, like in the proxy routes.
+    """
+    try:
+        data = await _proxy_get(f"/manufacturers/{manufacturer_id}")
+    except HTTPException as exc:
+        if exc.status_code == status.HTTP_404_NOT_FOUND:
+            return None
+        raise
+    return data if isinstance(data, dict) else None
+
+
 @router.get("/manufacturers/{manufacturer_id}")
 async def get_manufacturer(manufacturer_id: int, _principal: PrincipalDep):
     """Read one catalog record without fetching the catalog sync snapshot."""
