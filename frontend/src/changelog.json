@@ -7,12 +7,14 @@
         "de": [
           { "type": "improvement", "text": "FilaMan-DB-Abgleich: Hersteller werden jetzt über eine feste FilaMan-DB-ID zugeordnet statt nur über den Namen. Auch ein lokal umbenannter Hersteller wird weiter aktualisiert (Website, Spulenwerte, Logos). Die ID wird beim Abgleich, Import und beim Übernehmen eines Filaments automatisch nachgetragen; der Name Deines Herstellers wird nie geändert. Im Hersteller-Dialog lässt sich ein Hersteller jetzt auch von Hand mit der FilaMan-DB verknüpfen oder die Verknüpfung lösen." },
           { "type": "fix", "text": "Druckerliste zeigt bei Moonraker-Druckern die Toolheads als Slots (z. B. Snapmaker U1 mit 4 Toolheads statt \"—\")." },
-          { "type": "fix", "text": "Druckerliste zeigt bei Druckern mit zwei externen Spulen (z. B. Bambu H2D) \"Ext: 2 Slots\" statt \"Ext: 1 Slot\"." }
+          { "type": "fix", "text": "Druckerliste zeigt bei Druckern mit zwei externen Spulen (z. B. Bambu H2D) \"Ext: 2 Slots\" statt \"Ext: 1 Slot\"." },
+          { "type": "fix", "text": "Moonraker-Drucker: Toolheads wurden bei jeder Meldung des Druckers wieder deaktiviert und fehlten deshalb auf der Druckerseite und in der AMS-Ansicht (z. B. Snapmaker U1)." }
         ],
         "en": [
           { "type": "improvement", "text": "FilaMan-DB matching: manufacturers are now matched through a fixed FilaMan-DB ID instead of by name only. A manufacturer you renamed locally keeps being updated (website, spool values, logos). The ID is added automatically during matching, import and when adopting a filament; your manufacturer's name is never changed. In the manufacturer dialog you can now also link a manufacturer to the FilaMan-DB by hand or remove the link." },
           { "type": "fix", "text": "Printer list shows toolheads as slots for Moonraker printers (e.g. Snapmaker U1 with 4 toolheads instead of \"—\")." },
-          { "type": "fix", "text": "Printer list shows \"Ext: 2 Slots\" for printers with two external spools (e.g. Bambu H2D) instead of \"Ext: 1 Slot\"." }
+          { "type": "fix", "text": "Printer list shows \"Ext: 2 Slots\" for printers with two external spools (e.g. Bambu H2D) instead of \"Ext: 1 Slot\"." },
+          { "type": "fix", "text": "Moonraker printers: toolheads were deactivated again on every printer update and were missing from the printer page and AMS View (e.g. Snapmaker U1)." }
         ]
       }
     },

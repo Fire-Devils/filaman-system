@@ -317,6 +317,24 @@ class TestPerSlotSpoolAssignment:
         assert await _active_indexes(db_session, printer.id) == {"0-0", "128-0", "255-0"}
 
     @pytest.mark.asyncio
+    async def test_toolheads_survive_empty_ams_unit_list(self, db_session, slots_env):
+        printer, _spools = slots_env
+        manager = PluginManager()
+        heads = [_tray(f"0-{i}", f"T{i}", present=True) for i in range(4)]
+        await manager._handle_slots_update(printer.id, heads, ams_info={"ams_units": []})
+        assert await _active_indexes(db_session, printer.id) == {f"0-{i}" for i in range(4)}
+
+    @pytest.mark.asyncio
+    async def test_toolheads_replace_stale_trays_with_empty_ams_unit_list(self, db_session, slots_env):
+        printer, _spools = slots_env
+        manager = PluginManager()
+        trays = [_tray(f"1-{i}", f"A{i}", present=True) for i in range(4)]
+        await manager._handle_slots_update(printer.id, trays)
+        heads = [_tray(f"0-{i}", f"T{i}", present=True) for i in range(4)]
+        await manager._handle_slots_update(printer.id, heads, ams_info={"ams_units": []})
+        assert await _active_indexes(db_session, printer.id) == {f"0-{i}" for i in range(4)}
+
+    @pytest.mark.asyncio
     async def test_retiring_a_slot_does_not_mask_the_remaining_legacy_link(self, db_session, slots_env):
         printer, spools = slots_env
         manager = PluginManager()

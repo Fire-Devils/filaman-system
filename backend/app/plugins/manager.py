@@ -230,9 +230,11 @@ class PluginManager:
     def _reported_ams_unit_ids(ams_info: dict | None) -> set[int] | None:
         """Unit ids in this snapshot.
 
-        ``None`` means the driver did not send a unit list (Moonraker, and
-        the empty refresh path). An empty set means the snapshot listed no
-        AMS or AMS-HT units.
+        ``None`` means the driver did not send a unit list (the empty
+        refresh path). An empty set means the snapshot listed no AMS or
+        AMS-HT units. Moonraker always sends a list (empty without an AMS);
+        its toolheads are not AMS units, but the snapshot rule keeps them
+        active because they are reported in the same snapshot.
         """
         if not isinstance(ams_info, dict) or "ams_units" not in ams_info:
             return None
@@ -369,6 +371,7 @@ class PluginManager:
                 # refresh and must not retire bays.
                 if slots_data:
                     reported_ams_units = self._reported_ams_unit_ids(ams_info)
+                    reported_active_indexes: set[str] = set()
                     for slot_data in slots_data:
                         slot_index = self._canonicalize_slot_index(
                             slot_data.get("slot_index", "") or ""
@@ -377,6 +380,8 @@ class PluginManager:
                         slot_name = slot_data.get("slot_name", f"Slot {slot_no}")
                         active = slot_data.get("is_active") is not False
                         present = active and slot_data.get("present", False)
+                        if active:
+                            reported_active_indexes.add(slot_index)
 
                         # Upsert PrinterSlot — eager-load assignment to avoid MissingGreenlet
                         result = await db.execute(
@@ -518,9 +523,12 @@ class PluginManager:
                             )
                             continue
                         # A snapshot that names AMS units drops bays it no
-                        # longer lists. Otherwise an unplugged AMS-HT stays
+                        # longer lists, unless this snapshot reported the slot
+                        # active itself (e.g. Moonraker toolheads). Otherwise an unplugged AMS-HT stays
                         # active and the Display API keeps drawing an empty HT.
                         if reported_ams_units is None or not slot.is_active:
+                            continue
+                        if canon in reported_active_indexes:
                             continue
                         unit_id = self._ams_unit_id(raw)
                         if unit_id is not None and unit_id not in reported_ams_units:
