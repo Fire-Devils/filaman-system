@@ -701,6 +701,8 @@ def normalize_driver_state(raw: dict[str, Any] | None) -> dict[str, Any]:
         queue                {depth, next:{name, filament_grams, print_time_seconds}}
         temperatures.*       temperatures.{nozzle,nozzle_2,bed,chamber,*_target} | nozzle_temper ...
         speed_level          speed_level | spd_lvl
+        active_toolhead      0-based toolhead index (Moonraker); wins over active_tray,
+                             reported as active_slot (-1, n)
         active_tray          extruder_slots[active_extruder] | active_tray | tray_now
                              (ams*4+slot; AMS-HT 128–135 = that unit, slot 0; 254/255 = none)
         extruders            extruder_slots{0: right, 1: left}: (ams_id, slot) -> side
@@ -772,7 +774,18 @@ def normalize_driver_state(raw: dict[str, Any] | None) -> dict[str, Any]:
     if active_slot_conflict:
         # Partial pushes retain the other source; neither report proves which one is newer.
         active_slot = None
-    active_tray = _encode_active_tray(active_slot)
+    active_toolhead = raw.get("active_toolhead")
+    if isinstance(active_toolhead, bool) or not isinstance(active_toolhead, (int, float, str)):
+        active_toolhead = None
+    else:
+        active_toolhead = _as_int(active_toolhead)
+    if active_toolhead is not None and active_toolhead >= 0:
+        # Toolhead unit (-1) cannot be encoded as a Bambu tray integer.
+        active_slot = (TOOLHEAD_UNIT_ID, active_toolhead)
+        active_slot_conflict = False
+        active_tray = None
+    else:
+        active_tray = _encode_active_tray(active_slot)
 
     hms_raw = raw.get("hms") or raw.get("hms_errors") or []
     hms: list[dict[str, Any]] = []

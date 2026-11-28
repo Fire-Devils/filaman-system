@@ -1670,3 +1670,34 @@ def test_toolhead_count_follows_reported_slots_and_sorts_first():
     assert [u["kind"] for u in out["ams"]] == ["toolhead", "ams"]
     assert [s["label"] for s in out["ams"][0]["slots"]] == ["T1", "T2"]
     assert out["ams"][1]["label"] == "AMS B"
+
+
+def test_normalize_active_toolhead():
+    assert normalize_driver_state({"active_toolhead": 2})["active_slot"] == (-1, 2)
+    assert normalize_driver_state({"active_toolhead": True})["active_slot"] is None
+    assert normalize_driver_state({"active_toolhead": None})["active_slot"] is None
+    assert normalize_driver_state({"active_toolhead": 1, "active_tray": 0})["active_slot"] == (-1, 1)
+
+
+def _toolhead_fm(present):
+    return {
+        (-1, n): ({"present": True, "material": "PLA", "color": "#111111"} if n in present else {"present": False})
+        for n in range(4)
+    }
+
+
+def test_active_toolhead_marks_toolhead_slot():
+    out = build_printer_display(
+        _P(driver_key="moonraker_filaman"), _toolhead_fm({0, 1, 2, 3}), {"active_toolhead": 1}
+    )
+    slots = out["ams"][0]["slots"]
+    assert [s["label"] for s in slots if s["active"]] == ["T2"]
+    assert out["active"] == {"ams_id": -1, "slot": 1}
+
+
+def test_active_toolhead_on_empty_toolhead_is_not_active():
+    out = build_printer_display(
+        _P(driver_key="moonraker_filaman"), _toolhead_fm({0, 2}), {"active_toolhead": 1}
+    )
+    assert out["active"] is None
+    assert not any(s["active"] for u in out["ams"] for s in u["slots"])

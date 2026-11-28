@@ -153,6 +153,10 @@ Rules you can rely on:
 2. **The driver's live state (optional)** — a driver may implement
    `get_display_state()` on its `BaseDriver` subclass to add tray contents as the
    printer sees them, job progress, temperatures, drying and the active slot.
+   Drivers for printers with toolheads (e.g. Moonraker) may return
+   `active_toolhead`, the 0-based toolhead index. It takes precedence over
+   `active_tray`, and `active` is then `{ "ams_id": -1, "slot": n }` (the
+   toolhead unit); an empty toolhead is never marked active.
 3. **The driver's health, as a fallback** — a driver without that hook still
    reports `health()`, and `connected` plus the AMS `ams_units` it carries are
    enough for the online badge and for per-unit temperature, humidity and
