@@ -7,10 +7,11 @@ import { tableAction } from './table-actions'
 import { escapeHtml } from './extra-fields'
 import { setLang, t, translatePage } from './i18n'
 import { copyText } from './clipboard'
+import * as changelogViewLib from './changelog-view'
 
 async function boot(language: 'en' | 'de' | 'fr' = 'en') {
   setLang(language)
-  const device = { id: 9, name: 'Scale "A" <printer>', is_active: true, is_online: true, registration_pending: false, ip_address: '::1', auto_assign_enabled: false, auto_assign_timeout: 60, last_used_at: null }
+  const device = { id: 9, name: 'Scale "A" <printer>', is_active: true, is_online: true, registration_pending: false, ip_address: '::1', firmware_version: '4.2.0', auto_assign_enabled: false, auto_assign_timeout: 60, last_used_at: null }
   const api = {
     put: vi.fn(async (_path: string, data: unknown) => Object.assign(device, data)),
     post: vi.fn(async () => ({ device_code: 'test-one-time-code' })),
@@ -18,7 +19,7 @@ async function boot(language: 'en' | 'de' | 'fr' = 'en') {
   }
   const fetchAllPages = vi.fn(async () => ({ items: [device, { ...device, id: 10, name: 'Other reader' }] }))
   Object.assign(window, { __fmConfirm: vi.fn(async () => true), __fmAlert: vi.fn(async () => true) })
-  const dependencies = { t, translatePage, initI18n: async () => {}, isAbortError: () => false, copyText, escapeHtml, api, fetchAllPages, bindFormDialog, bindFormState, tableAction }
+  const dependencies = { ...changelogViewLib, getLang: () => language, loadFirmwareChangelog: async () => ({ versions: [], stale: false }), t, translatePage, initI18n: async () => {}, isAbortError: () => false, copyText, escapeHtml, api, fetchAllPages, bindFormDialog, bindFormState, tableAction }
   await bootAstroPage('admin/devices', dependencies)
   await vi.waitFor(() => expect(document.querySelector('.btn-edit')).not.toBeNull())
   return { ...api, fetchAllPages }
@@ -219,4 +220,12 @@ it.each(['de', 'fr'] as const)('translates dynamically inserted device controls 
   expect(document.querySelector('#edit-submit')!.textContent).toBe(t('common.save'))
   expect(document.querySelector('#edit-cancel')!.textContent).toBe(t('common.cancel'))
   expect(document.querySelector('#device-editor-row [data-i18n="admin.autoAssignEnabled"]')!.textContent).toBe(t('admin.autoAssignEnabled'))
+})
+
+it('opens firmware notes from the device version link and offers the releases link when none exist', async () => {
+  await boot()
+  document.querySelector<HTMLButtonElement>('.fw-version-link')!.click()
+  await vi.waitFor(() => expect(document.querySelector('#fw-notes-body a[target="_blank"]')).not.toBeNull())
+  expect(document.querySelector('#fw-notes-body a')!.getAttribute('rel')).toBe('noopener')
+  expect(document.querySelector<HTMLDialogElement>('#fw-notes-modal')!.open).toBe(true)
 })

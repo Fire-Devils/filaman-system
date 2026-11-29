@@ -135,6 +135,12 @@ import FormDialog from '../components/FormDialog.astro'
     <a href="/admin/system/changelog" class="fm-btn fm-btn-outline" data-i18n="changelog.viewAll">All Changes</a>
   </FormDialog>
 
+  <FormDialog id="fm-firmware-overlay" noHelp titleId="fm-firmware-title" titleKey="changelog.firmwarePopupTitle" title="Scale updated">
+    <Fragment slot="actions"><button type="button" id="fm-firmware-close" class="fm-btn fm-btn-primary" data-dialog-close data-i18n="changelog.dismiss">Got it</button></Fragment>
+    <div id="fm-firmware-list" class="dashboard-stack"></div>
+    <a href="/admin/system/changelog#firmware" class="fm-btn fm-btn-outline" data-i18n="changelog.firmwareViewAll">All firmware changes</a>
+  </FormDialog>
+
   <style>
     .dashboard-page { --dash-grid-cols: 4; --dashboard-columns: repeat(2, minmax(0, 1.2fr)) minmax(0, 1fr) minmax(0, 1.1fr); width: 100%; max-width: var(--content-max-width); }
     .dashboard-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 0 0 20px; }
@@ -318,6 +324,7 @@ import FormDialog from '../components/FormDialog.astro'
     import { escapeHtml } from '../lib/extra-fields'
     import { isMoistureLevel, moistureBadgeClass, moistureLabelKey } from '../lib/moisture'
     import { mountPanel } from '../lib/panel-navigation'
+    import { compareVersions, hasNotes, loadFirmwareChangelog, planFirmwareNotice, readSeenVersions, renderVersionNotes, versionsBetween, writeSeenVersions, type FirmwareDevice } from '../lib/changelog-view'
     import { mountSpoolLinkBanner } from '../lib/spool-link-banner'
     import {
       applyCardSizes, applyWidgetOrder, gridColumnCount, isWidgetHeight, isWidgetWidth, layoutItems, normalizeWidgetSizes,
@@ -362,7 +369,12 @@ import FormDialog from '../components/FormDialog.astro'
     })
     panelSignal.addEventListener('abort', () => drilldownRequest?.abort(), { once: true })
     const changelogElement = document.getElementById('fm-changelog-overlay') as HTMLDialogElement
-    const changelogDialog = bindFormDialog(changelogElement)
+    let changelogClosed: (() => void) | undefined
+    const changelogDialog = bindFormDialog(changelogElement, { onClose: () => changelogClosed?.() })
+    const firmwareElement = document.getElementById('fm-firmware-overlay') as HTMLDialogElement
+    let firmwareClosed: (() => void) | undefined
+    const firmwareDialog = bindFormDialog(firmwareElement, { onClose: () => firmwareClosed?.() })
+    firmwareElement.addEventListener('click', event => { if (event.target === firmwareElement) firmwareDialog.close() })
     spoolElement.addEventListener('click', event => { if (event.target === spoolElement) spoolDialog.close() })
     changelogElement.addEventListener('click', event => { if (event.target === changelogElement) changelogDialog.close() })
     problemButton.addEventListener('click', () => { void openSpoolModal() })
@@ -1497,20 +1509,56 @@ import FormDialog from '../components/FormDialog.astro'
       startLocationPolling()
       void preferencesReady.then(() => { void loadHistory(); loadWidgets() })
       await Promise.all([loadDashboardData(), preferencesReady])
-      if (!panelSignal.aborted) showChangelogIfNeeded()
+      if (panelSignal.aborted) return
+      const changelogShown = showChangelogIfNeeded()
+      // Never delays the dashboard: runs detached, failures stay silent.
+      void showFirmwareNoticeIfNeeded(changelogShown).catch(() => {})
     }
 
-    function showChangelogIfNeeded() {
+    /** Dialog for scales whose firmware changed since the last visit; once per device and version. */
+    async function showFirmwareNoticeIfNeeded(changelogShown: Promise<void> | null) {
+      const user = await api.get<User>('/me', { signal: panelSignal })
+      if (panelSignal.aborted || !hasPermission(user, 'admin:devices_manage')) return
+      const devices = (await fetchAllPages<FirmwareDevice>('/api/v1/admin/devices', panelSignal)).items
+      if (panelSignal.aborted) return
+      const plan = planFirmwareNotice(devices, readSeenVersions())
+      writeSeenVersions(plan.silent)
+      if (!plan.groups.length) return
+      const lang = getLang() || 'en'
+      let notes: Awaited<ReturnType<typeof loadFirmwareChangelog>>['versions'] = []
+      try {
+        notes = (await loadFirmwareChangelog(plan.groups.map(group => group.to).sort(compareVersions).pop(), panelSignal)).versions
+      } catch { /* the "updated" lines are still shown without notes */ }
+      if (panelSignal.aborted) return
+      if (changelogShown) await Promise.race([changelogShown, new Promise<void>(resolve => panelSignal.addEventListener('abort', () => resolve(), { once: true }))])
+      if (panelSignal.aborted) return
+      document.getElementById('fm-firmware-list')!.innerHTML = plan.groups.map(group => {
+        const text = t(group.names.length > 1 ? 'changelog.firmwareUpdatedMany' : 'changelog.firmwareUpdated')
+          .replace('{name}', group.names.join(', ')).replace('{version}', `v${group.to}`)
+        const found = versionsBetween(notes, group.from, group.to).filter(version => hasNotes(version, lang))
+        return `<div style="padding:8px 12px;background:var(--bg-soft);border-radius:8px;border:1px solid var(--border);">
+          <strong>${escapeHtml(text)}</strong>
+          ${found.map(version => `<div style="margin-top:8px"><small style="color:var(--text-muted)">v${escapeHtml(version.version)}</small>${renderVersionNotes(version, lang)}</div>`).join('')}
+        </div>`
+      }).join('')
+      firmwareClosed = () => {
+        firmwareClosed = undefined
+        writeSeenVersions(Object.fromEntries(plan.groups.flatMap(group => group.ids.map(id => [String(id), group.to] as const))))
+      }
+      firmwareDialog.open()
+    }
+
+    function showChangelogIfNeeded(): Promise<void> | null {
       const seenVersion = localStorage.getItem('changelog-seen-version')
-      if (!VERSION || seenVersion === VERSION) return
+      if (!VERSION || seenVersion === VERSION) return null
 
       const currentVersion = changelogData.versions.find(v => v.version === VERSION)
-      if (!currentVersion) return
+      if (!currentVersion) return null
 
       const lang = getLang() || 'en'
       const localizedChanges = currentVersion.changes as Record<string, { type: string; text: string }[]>
       const changes = localizedChanges[lang] || localizedChanges['en'] || []
-      if (changes.length === 0) return
+      if (changes.length === 0) return null
 
       const versionEl = document.getElementById('fm-changelog-version')!
       const listEl = document.getElementById('fm-changelog-list')!
@@ -1538,7 +1586,9 @@ import FormDialog from '../components/FormDialog.astro'
         localStorage.setItem('changelog-seen-version', VERSION)
       })
 
+      const closed = new Promise<void>(resolve => { changelogClosed = resolve })
       changelogDialog.open()
+      return closed
     }
     init()
     void mountSpoolLinkBanner(document.getElementById('spool-link-banner')!, panelSignal, () => loadDashboardData())

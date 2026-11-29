@@ -1,13 +1,16 @@
+import logging
 from datetime import datetime
 
-from fastapi import APIRouter, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, File, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel
 from sqlalchemy import select, update
 
-from app.api.deps import DBSession, RequirePermission
-from app.models import DeviceFirmware
-from app.services import firmware_github
+from app.api.deps import DBSession, PrincipalDep, RequirePermission
+from app.models import Device, DeviceFirmware
+from app.services import firmware_changelog, firmware_github
 from app.services import firmware_service as fw
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/admin/firmware", tags=["admin"])
 
@@ -25,6 +28,18 @@ class FirmwareResponse(BaseModel):
         from_attributes = True
 
 
+class FirmwareChangelogEntry(BaseModel):
+    version: str
+    date: str | None = None
+    changes: dict[str, list[dict[str, str]]]
+    body: str | None = None
+
+
+class FirmwareChangelogResponse(BaseModel):
+    versions: list[FirmwareChangelogEntry]
+    stale: bool
+
+
 def _not_found() -> HTTPException:
     return HTTPException(
         status_code=status.HTTP_404_NOT_FOUND,
@@ -37,6 +52,35 @@ async def _sha_in_use(db, sha256: str, exclude_id: int | None = None) -> bool:
     if exclude_id is not None:
         query = query.where(DeviceFirmware.id != exclude_id)
     return (await db.execute(query)).first() is not None
+
+
+@router.get("/changelog", response_model=FirmwareChangelogResponse)
+async def firmware_changelog_notes(
+    db: DBSession,
+    principal: PrincipalDep,
+    version: str | None = Query(None, max_length=32, pattern=firmware_changelog.VERSION_RE.pattern),
+):
+    """Release notes of the scale firmware (any authenticated user; cached, never a 5xx)."""
+    required = {version} if version else set()
+    try:
+        required.update((await db.scalars(select(DeviceFirmware.version))).all())
+        required.update(
+            (
+                await db.scalars(
+                    select(Device.firmware_version)
+                    .where(Device.deleted_at.is_(None), Device.firmware_version.is_not(None))
+                    .distinct()
+                )
+            ).all()
+        )
+    except Exception:  # noqa: BLE001 - the version hints are optional
+        logger.warning("Could not read known firmware versions", exc_info=True)
+    try:
+        versions, stale = await firmware_changelog.get_changelog(required)
+        return FirmwareChangelogResponse(versions=versions, stale=stale)
+    except Exception:  # noqa: BLE001 - GitHub or cache trouble must never surface as 5xx
+        logger.exception("Firmware changelog could not be loaded")
+        return FirmwareChangelogResponse(versions=[], stale=True)
 
 
 @router.get("", response_model=list[FirmwareResponse])

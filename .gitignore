@@ -95,5 +95,9 @@ data/locks/
 data/slicer_link_contacts.json
 data/print_jobs/
 
+# Cached ESP firmware release notes (created automatically)
+data/firmware_changelog.json
+data/firmware_changelog.json.*.tmp
+
 # Impeccable design hook (local config/cache)
 .impeccable/

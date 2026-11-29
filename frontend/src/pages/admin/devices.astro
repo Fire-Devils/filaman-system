@@ -76,6 +76,11 @@ import FormDialog from '../../components/FormDialog.astro'
     <div id="token-copy-error" class="fm-alert-error hidden" role="alert"></div>
     <button type="button" id="token-copy" class="fm-btn fm-btn-primary" data-i18n="admin.copyToClipboard">Copy to Clipboard</button>
   </FormDialog>
+  <FormDialog id="fw-notes-modal" noHelp wide titleId="fw-notes-title" titleKey="admin.firmwareChanges" title="Changes">
+    <Fragment slot="actions"><button type="button" id="fw-notes-close" class="fm-btn fm-btn-outline" data-dialog-close data-i18n="common.close">Close</button></Fragment>
+    <p id="fw-notes-heading" class="fm-field-hint"></p>
+    <div id="fw-notes-body" style="display:grid;gap:16px" aria-live="polite"></div>
+  </FormDialog>
   <style>
     .device-edit-heading { justify-content: flex-end; }
     .device-edit-heading strong { margin-right: auto; }
@@ -90,11 +95,14 @@ import FormDialog from '../../components/FormDialog.astro'
     .fm-firmware-option > .fm-toggle { flex-shrink: 0; }
     #firmware-auto-row { margin-top: 8px; }
     #firmware-prune-row { margin-bottom: 12px; }
+    :global(.fw-version-link) { background: none; border: 0; padding: 6px 4px; margin: -6px -4px; font: inherit; color: var(--accent); text-decoration: underline; cursor: pointer; border-radius: 4px; }
+    :global(.fw-version-link:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+    #fw-notes-body :global(h3) { margin: 0 0 4px; font-size: 1rem; }
     .fm-devices-table :global(td) { overflow-wrap: normal; white-space: nowrap; }
     .fm-devices-table :global(.fm-ota-error) { display: block; margin-top: 2px; max-width: 22rem; color: var(--error-text); white-space: normal; overflow-wrap: anywhere; }
   </style>
   <script>
-    import { t, initI18n, translatePage } from '../../lib/i18n'
+    import { t, initI18n, translatePage, getLang } from '../../lib/i18n'
     import { isAbortError } from '../../lib/abort'
     import { copyText } from '../../lib/clipboard'
     import { escapeHtml } from '../../lib/extra-fields'
@@ -102,6 +110,7 @@ import FormDialog from '../../components/FormDialog.astro'
     import { bindFormDialog } from '../../lib/form-dialog'
     import { bindFormState } from '../../lib/form-state'
     import { tableAction } from '../../lib/table-actions'
+import { FIRMWARE_RELEASES_URL, hasNotes, loadFirmwareChangelog, renderVersionNotes, versionsBetween } from '../../lib/changelog-view'
     await initI18n()
 
     interface DeviceRecord {
@@ -160,7 +169,7 @@ import FormDialog from '../../components/FormDialog.astro'
              ${device.last_ota_error && (device.last_ota_result === 'failed' || device.last_ota_result === 'rolled_back') ? `<small class="fm-ota-error">${escapeHtml(device.last_ota_error)}</small>` : ''}`
           : '—'
         const firmwareCell = device.firmware_version
-          ? `${escapeHtml(device.firmware_version)}${device.firmware_project ? `<br><small style="color:var(--text-muted)">${escapeHtml(device.firmware_project)}</small>` : ''}`
+          ? `<button type="button" class="fw-version-link" data-fw-version="${escapeHtml(device.firmware_version)}">${escapeHtml(device.firmware_version)}</button>${device.firmware_project ? `<br><small style="color:var(--text-muted)">${escapeHtml(device.firmware_project)}</small>` : ''}`
           : '—'
         return `<tr data-device-id="${device.id}">
           <td>${escapeHtml(device.name)}</td>
@@ -173,6 +182,9 @@ import FormDialog from '../../components/FormDialog.astro'
           <td style="text-align:right"><span class="fm-row-actions">${tableAction('edit', { id: device.id })}${tableAction('delete', { id: device.id })}</span></td>
         </tr>`
       }).join('') : `<tr><td colspan="8">${escapeHtml(t('admin.noDevices'))}</td></tr>`
+      tbody.querySelectorAll<HTMLButtonElement>('.fw-version-link').forEach(button => button.addEventListener('click', () => {
+        void showFirmwareNotes(t('admin.firmwareChangesTitle').replace('{version}', button.dataset.fwVersion!), null, button.dataset.fwVersion!)
+      }))
       tbody.querySelectorAll<HTMLButtonElement>('.btn-edit').forEach(button => button.addEventListener('click', () => {
         const device = devices.find(item => item.id === Number(button.dataset.id))
         if (device && !editor && !pendingAction) openEditor(device, button)
@@ -208,6 +220,33 @@ import FormDialog from '../../components/FormDialog.astro'
         document.getElementById('firmware-table')!.innerHTML = `<tr><td colspan="5" role="alert" style="color:var(--error-text)">${escapeHtml(t('admin.firmwareFailedLoad'))}</td></tr>`
       }
     }
+    const notesDialog = bindFormDialog(document.getElementById('fw-notes-modal') as HTMLDialogElement, { onClose: () => { notesRequest++ } })
+    const notesHeading = document.getElementById('fw-notes-heading')!
+    const notesBody = document.getElementById('fw-notes-body')!
+    let notesRequest = 0
+    function releasesLink() {
+      return `<a href="${FIRMWARE_RELEASES_URL}" target="_blank" rel="noopener">${escapeHtml(t('changelog.firmwareReleasesLink'))}</a>`
+    }
+    /** Notes of the versions in (from, to]; from null shows only `to`. */
+    async function showFirmwareNotes(heading: string, from: string | null, to: string) {
+      const current = ++notesRequest
+      notesHeading.textContent = heading
+      notesBody.textContent = t('changelog.firmwareLoading')
+      notesDialog.open()
+      try {
+        const data = await loadFirmwareChangelog(to)
+        if (current !== notesRequest) return
+        const lang = getLang() || 'en'
+        const found = versionsBetween(data.versions, from, to).filter(version => hasNotes(version, lang))
+        const stale = data.stale ? `<p class="fm-field-hint">${escapeHtml(t('changelog.firmwareStale'))}</p>` : ''
+        notesBody.innerHTML = stale + (found.length
+          ? found.map(version => `<section><h3>v${escapeHtml(version.version)}${version.date ? ` <small style="color:var(--text-muted);font-weight:400">${escapeHtml(version.date)}</small>` : ''}</h3>${renderVersionNotes(version, lang)}</section>`).join('')
+          : `<p>${escapeHtml(t('changelog.firmwareNoNotes'))}</p><p>${releasesLink()}</p>`)
+      } catch (error) {
+        if (current !== notesRequest || isAbortError(error)) return
+        notesBody.innerHTML = `<p role="alert">${escapeHtml(t('changelog.firmwareError'))}</p><p>${releasesLink()}</p>`
+      }
+    }
     function renderFirmware() {
       const tbody = document.getElementById('firmware-table')!
       tbody.innerHTML = firmware.length ? firmware.map(item => `<tr>
@@ -216,9 +255,13 @@ import FormDialog from '../../components/FormDialog.astro'
           <td>${escapeHtml(formatSize(item.size))}</td>
           <td>${item.created_at ? escapeHtml(new Date(item.created_at).toLocaleString()) : '—'}</td>
           <td style="text-align:right"><span class="fm-row-actions">
+            <button type="button" class="fm-btn fm-btn-outline fw-changes" data-version="${escapeHtml(item.version)}">${escapeHtml(t('admin.firmwareChanges'))}</button>
             ${item.is_current ? '' : `<button type="button" class="fm-btn fm-btn-outline fw-current" data-id="${item.id}">${escapeHtml(t('admin.firmwareSetCurrent'))}</button>${tableAction('delete', { id: item.id })}`}
           </span></td>
         </tr>`).join('') : `<tr><td colspan="5">${escapeHtml(t('admin.firmwareNone'))}</td></tr>`
+      tbody.querySelectorAll<HTMLButtonElement>('.fw-changes').forEach(button => button.addEventListener('click', () => {
+        void showFirmwareNotes(t('admin.firmwareChangesTitle').replace('{version}', button.dataset.version!), null, button.dataset.version!)
+      }))
       tbody.querySelectorAll<HTMLButtonElement>('.fw-current').forEach(button => button.addEventListener('click', async () => {
         showFirmwareError(null)
         try { await api.post(`/admin/firmware/${button.dataset.id}/current`); await loadFirmware() }
@@ -286,7 +329,7 @@ import FormDialog from '../../components/FormDialog.astro'
         hintBox.innerHTML = updates.map(u => {
           const current = u.current_version ? `v${u.current_version}` : t('admin.firmwareUpdateNone')
           const text = t('admin.firmwareUpdateBanner').replace('{latest}', u.latest_version).replace('{current}', current)
-          return `<div class="fm-alert-info" style="margin:8px 0;display:flex;justify-content:space-between;align-items:center;gap:12px"><span>${escapeHtml(u.project)}: ${escapeHtml(text)}</span><button type="button" class="fm-btn fm-btn-primary firmware-hint-import">${escapeHtml(t('admin.firmwareUpdateImport'))}</button></div>`
+          return `<div class="fm-alert-info" style="margin:8px 0;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px"><span>${escapeHtml(u.project)}: ${escapeHtml(text)}</span><span class="fm-row-actions"><button type="button" class="fm-btn fm-btn-outline firmware-hint-changes" data-from="${escapeHtml(u.current_version || '')}" data-to="${escapeHtml(u.latest_version)}">${escapeHtml(t('admin.firmwareChanges'))}</button><button type="button" class="fm-btn fm-btn-primary firmware-hint-import">${escapeHtml(t('admin.firmwareUpdateImport'))}</button></span></div>`
         }).join('')
         hintBox.classList.remove('hidden')
       } catch {
@@ -294,7 +337,10 @@ import FormDialog from '../../components/FormDialog.astro'
       }
     }
     hintBox.addEventListener('click', event => {
-      if ((event.target as HTMLElement).closest('.firmware-hint-import')) githubButton.click()
+      const target = event.target as HTMLElement
+      if (target.closest('.firmware-hint-import')) githubButton.click()
+      const changes = target.closest<HTMLElement>('.firmware-hint-changes')
+      if (changes) void showFirmwareNotes(t('admin.firmwareChangesRangeTitle').replace('{version}', changes.dataset.to!), changes.dataset.from || null, changes.dataset.to!)
     })
     void loadFirmwareHint()
     const autoToggle = document.getElementById('firmware-auto') as HTMLInputElement

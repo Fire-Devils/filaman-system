@@ -6,37 +6,37 @@ import AdminHeader from '../../../components/AdminHeader.astro'
 <Layout title="FilaMan - Changelog">
   <div class="fm-admin-page fm-admin-page-compact">
   <AdminHeader titleKey="changelog.title" title="Changelog" />
-  <p style="color: var(--text-muted); margin-bottom: 24px;" data-i18n="changelog.subtitle">All changes and updates to FilaMan.</p>
 
-  <div id="changelog-container" style="display: grid; gap: 24px;"></div>
+  <div class="filter-bar" role="tablist" id="changelog-tabs" data-i18n-aria-label="changelog.tablistLabel" aria-label="Changelog section" style="margin-bottom: 12px;">
+    <button id="tab-filaman" class="fm-btn fm-btn-primary" type="button" role="tab" aria-selected="true" aria-controls="panel-filaman" tabindex="0" data-i18n="changelog.tabFilaman">FilaMan</button>
+    <button id="tab-firmware" class="fm-btn fm-btn-outline" type="button" role="tab" aria-selected="false" aria-controls="panel-firmware" tabindex="-1" data-i18n="changelog.tabFirmware">Scale (ESP32)</button>
+  </div>
+
+  <div id="panel-filaman" role="tabpanel" aria-labelledby="tab-filaman">
+    <p style="color: var(--text-muted); margin-bottom: 24px;" data-i18n="changelog.subtitle">All changes and updates to FilaMan.</p>
+    <div id="changelog-container" style="display: grid; gap: 24px;"></div>
+  </div>
+
+  <div id="panel-firmware" role="tabpanel" aria-labelledby="tab-firmware" hidden>
+    <p style="color: var(--text-muted); margin-bottom: 24px;" data-i18n="changelog.firmwareSubtitle">Changes to the scale firmware.</p>
+    <p id="firmware-status" class="fm-field-hint" role="status"></p>
+    <div id="firmware-container" style="display: grid; gap: 24px;"></div>
+  </div>
 
   </div>
   <script>
-    import { initI18n, getLang } from '../../../lib/i18n'
+    import { initI18n, getLang, t } from '../../../lib/i18n'
     import changelogData from '../../../changelog.json'
+    import { escapeHtml } from '../../../lib/extra-fields'
+    import { FIRMWARE_RELEASES_URL, loadFirmwareChangelog, renderChangeRows, renderVersionNotes, pickChanges } from '../../../lib/changelog-view'
 
     await initI18n()
 
     const lang = getLang() || 'en'
     const container = document.getElementById('changelog-container')!
 
-    const typeLabels: Record<string, { icon: string; color: string; de: string; en: string }> = {
-      feature: { icon: '✦', color: 'var(--success-text, #22c55e)', de: 'Neu', en: 'New' },
-      fix: { icon: '✓', color: 'var(--info-text, #3b82f6)', de: 'Behoben', en: 'Fixed' },
-      change: { icon: '↻', color: 'var(--warning-text, #f59e0b)', de: 'Geändert', en: 'Changed' },
-      breaking: { icon: '!', color: 'var(--error-text, #ef4444)', de: 'Breaking', en: 'Breaking' },
-      security: { icon: '⚠', color: 'var(--error-text, #ef4444)', de: 'Sicherheit', en: 'Security' },
-      improved: { icon: '↑', color: 'var(--accent, #6366f1)', de: 'Verbessert', en: 'Improved' },
-      removed: { icon: '−', color: 'var(--text-muted, #6b7280)', de: 'Entfernt', en: 'Removed' },
-      warning: { icon: '⚠', color: 'var(--warning-text, #f59e0b)', de: 'Hinweis', en: 'Notice' },
-    }
-
-    // Synonyme, die in aelteren Changelog-Eintraegen vorkommen
-    typeLabels.added = typeLabels.feature
-    typeLabels.improvement = typeLabels.improved
-
     for (const version of changelogData.versions) {
-      const changes = version.changes[lang as keyof typeof version.changes] || version.changes['en'] || []
+      const changes = pickChanges(version.changes as Record<string, { type: string; text: string }[]>, lang)
 
       const card = document.createElement('div')
       card.className = 'fm-card fm-section'
@@ -44,30 +44,73 @@ import AdminHeader from '../../../components/AdminHeader.astro'
       const header = document.createElement('header')
       header.className = 'fm-section-header'
       header.innerHTML = `
-        <h2>v${version.version}</h2>
-        <span style="font-size: 0.85rem; color: var(--text-muted);">${version.date}</span>
+        <h2>v${escapeHtml(version.version)}</h2>
+        <span style="font-size: 0.85rem; color: var(--text-muted);">${escapeHtml(version.date)}</span>
       `
 
       const list = document.createElement('div')
       list.className = 'fm-section-body'
-
-      for (const change of changes as Array<{ type: string; text: string }>) {
-        const style = typeLabels[change.type] || typeLabels.change
-        const label = style[lang as keyof typeof style] || style.en
-
-        const item = document.createElement('div')
-        item.style.cssText = 'display: flex; align-items: start; gap: 10px; padding: 4px 0;'
-        item.innerHTML = `
-          <span style="color: ${style.color}; font-weight: 700; font-size: 1rem; line-height: 1.4; flex-shrink: 0;">${style.icon}</span>
-          <span style="font-size: 0.75rem; font-weight: 600; color: ${style.color}; padding: 1px 6px; border-radius: 4px; background: color-mix(in srgb, ${style.color} 12%, transparent); flex-shrink: 0; line-height: 1.6;">${label}</span>
-          <span style="font-size: 0.85rem; line-height: 1.4;">${change.text}</span>
-        `
-        list.appendChild(item)
-      }
+      list.innerHTML = renderChangeRows(changes, lang)
 
       card.appendChild(header)
       card.appendChild(list)
       container.appendChild(card)
     }
+
+    // Tabs: roving tabindex, arrow keys, deep link #firmware
+    const tabs = ['filaman', 'firmware'] as const
+    type Tab = (typeof tabs)[number]
+    let firmwareRequested = false
+
+    function showTab(tab: Tab, focus = false) {
+      for (const name of tabs) {
+        const button = document.getElementById(`tab-${name}`) as HTMLButtonElement
+        const active = name === tab
+        button.setAttribute('aria-selected', String(active))
+        button.tabIndex = active ? 0 : -1
+        button.className = `fm-btn ${active ? 'fm-btn-primary' : 'fm-btn-outline'}`
+        document.getElementById(`panel-${name}`)!.hidden = !active
+        if (active && focus) button.focus()
+      }
+      history.replaceState(null, '', tab === 'firmware' ? '#firmware' : location.pathname + location.search)
+      if (tab === 'firmware' && !firmwareRequested) { firmwareRequested = true; void loadFirmware() }
+    }
+
+    async function loadFirmware() {
+      const status = document.getElementById('firmware-status')!
+      const target = document.getElementById('firmware-container')!
+      status.textContent = t('changelog.firmwareLoading')
+      try {
+        const data = await loadFirmwareChangelog()
+        const versions = data.versions.filter(version => pickChanges(version.changes, lang).length || version.body)
+        status.textContent = ''
+        if (data.stale) status.textContent = t('changelog.firmwareStale')
+        if (!versions.length) {
+          status.textContent = [t('changelog.firmwareEmpty'), data.stale ? t('changelog.firmwareStale') : ''].filter(Boolean).join(' ')
+          target.innerHTML = `<a href="${FIRMWARE_RELEASES_URL}" target="_blank" rel="noopener">${escapeHtml(t('changelog.firmwareReleasesLink'))}</a>`
+          return
+        }
+        target.innerHTML = versions.map(version => `<div class="fm-card fm-section">
+          <header class="fm-section-header"><h2>v${escapeHtml(version.version)}</h2><span style="font-size: 0.85rem; color: var(--text-muted);">${escapeHtml(version.date)}</span></header>
+          <div class="fm-section-body">${renderVersionNotes(version, lang)}</div>
+        </div>`).join('')
+      } catch {
+        firmwareRequested = false
+        status.textContent = t('changelog.firmwareError')
+        status.setAttribute('role', 'alert')
+      }
+    }
+
+    for (const name of tabs) {
+      document.getElementById(`tab-${name}`)!.addEventListener('click', () => showTab(name))
+    }
+    document.getElementById('changelog-tabs')!.addEventListener('keydown', event => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+      event.preventDefault()
+      const current = tabs.findIndex(name => document.getElementById(`tab-${name}`)!.getAttribute('aria-selected') === 'true')
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (current + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length
+      showTab(tabs[next], true)
+    })
+    if (location.hash === '#firmware') showTab('firmware')
   </script>
 </Layout>

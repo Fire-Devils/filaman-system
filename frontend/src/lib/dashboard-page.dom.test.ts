@@ -7,6 +7,7 @@ import { hasPermission } from './auth'
 import * as layoutLib from './dashboard-layout'
 import * as chartsLib from './dashboard-charts'
 import * as widgetsLib from './dashboard-widgets'
+import * as changelogViewLib from './changelog-view'
 
 async function openDrilldown() {
   document.querySelector<HTMLButtonElement>('#problem-spools')!.click()
@@ -58,6 +59,8 @@ const widgetFixtures: Record<string, unknown> = {
   },
 }
 
+let extraDeps: Record<string, unknown> = {}
+
 async function boot(canArchive = false, poll = async () => Response.json([
   { location_id: 9, location_name: "Dry <box>", spool_count: 5, total_weight_g: 3000 },
 ]), summaryReady?: Promise<void>, currencyReady?: Promise<void>, valuation: { remaining_value: number | null; unknown_spool_count: number } = { remaining_value: 1.2, unknown_spool_count: 0 }, prefs: Record<string, unknown> = { dashboard_hidden_widgets: [] }) {
@@ -88,7 +91,7 @@ async function boot(canArchive = false, poll = async () => Response.json([
     patch: vi.fn(async (_path: string, _body: unknown) => {}),
   }
   const dependencies = {
-    ...layoutLib, ...chartsLib, ...widgetsLib,
+    ...layoutLib, ...chartsLib, ...widgetsLib, ...changelogViewLib,
     t: (key: string) => key, initI18n: async () => {}, getLang: () => 'en',
     formatPrice: (value: number) => `€${value}`, getCurrency: () => 'EUR', initCurrency: async () => currencyReady,
     VERSION: '', changelogData: { versions: [] },
@@ -98,6 +101,7 @@ async function boot(canArchive = false, poll = async () => Response.json([
     mountSpoolLinkBanner: async () => ({ refresh: async () => {} }),
     bindFormDialog, escapeHtml, fetch,
     api,
+    ...extraDeps,
   }
   await bootAstroPage('index', dependencies)
   if (!summaryReady) await vi.waitFor(() => expect(document.querySelector('#stat-total-spools')!.textContent).toBe('1'))
@@ -109,6 +113,7 @@ afterEach(() => {
   vi.restoreAllMocks()
   document.body.replaceChildren()
   localStorage.clear()
+  extraDeps = {}
 })
 
 it('renders safe material statistics and scope controls, and opens a read-only drilldown without archive permission', async () => {
@@ -628,4 +633,36 @@ it('shows an error text when the first load of a card fails', async () => {
   document.querySelector<HTMLButtonElement>('#widget-arrange-btn')!.click()
   document.querySelector<HTMLButtonElement>('[data-widget="topConsumers"] .dashboard-eye-btn')!.click()
   await vi.waitFor(() => expect(document.querySelector('#top-consumers')!.textContent).toBe('dashboard.widgetLoadError'))
+})
+
+it('announces a firmware update once, stores first sightings silently and marks it seen only after closing', async () => {
+  localStorage.setItem('firmware-seen-versions', JSON.stringify({ 1: '4.0.0', 2: '4.2.0' }))
+  const devices = [
+    { id: 1, name: 'Scale <A>', is_active: true, firmware_version: '4.2.0' },
+    { id: 2, name: 'Scale B', is_active: true, firmware_version: '4.2.0' },
+    { id: 3, name: 'Scale C', is_active: true, firmware_version: '4.1.0' },
+  ]
+  const get = vi.fn(async (path: string) => path === '/me' ? { is_superadmin: false, permissions: ['admin:devices_manage'] }
+    : path.startsWith('/admin/firmware/changelog') ? { stale: false, versions: [
+      { version: '4.2.0', date: '2026-11-27', changes: { en: [{ type: 'fix', text: '<b>Fixed</b>' }] }, body: null },
+      { version: '4.1.0', date: '2026-11-01', changes: {}, body: null },
+    ] }
+    : path.startsWith('/dashboard/history') ? { months: historyMonths } : path in widgetFixtures ? widgetFixtures[path] : { dashboard_hidden_widgets: [] })
+  extraDeps = { api: { get, patch: vi.fn(async () => {}) }, loadFirmwareChangelog: () => get('/admin/firmware/changelog'), fetchAllPages: vi.fn(async () => ({ items: devices, total: 3 })) }
+  await boot()
+  const dialog = document.querySelector<HTMLDialogElement>('#fm-firmware-overlay')!
+  await vi.waitFor(() => expect(dialog.open).toBe(true))
+  const text = document.querySelector('#fm-firmware-list')!.textContent!
+  expect(text).toContain('changelog.firmwareUpdated')
+  expect(document.querySelector('#fm-firmware-list b')).toBeNull()
+  expect(text).toContain('<b>Fixed</b>')
+  expect(JSON.parse(localStorage.getItem('firmware-seen-versions')!)).toEqual({ 1: '4.0.0', 2: '4.2.0', 3: '4.1.0' })
+  document.querySelector<HTMLButtonElement>('#fm-firmware-close')!.click()
+  expect(JSON.parse(localStorage.getItem('firmware-seen-versions')!)).toEqual({ 1: '4.2.0', 2: '4.2.0', 3: '4.1.0' })
+})
+
+it('shows no firmware notice without the device permission', async () => {
+  await boot()
+  await new Promise(resolve => setTimeout(resolve, 20))
+  expect(document.querySelector<HTMLDialogElement>('#fm-firmware-overlay')!.open).toBe(false)
 })
