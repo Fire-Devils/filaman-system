@@ -10,12 +10,12 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
     #spool-log-table th { border-inline-end: 1px solid var(--border); }
     #spool-log-table th:last-child { border-inline-end: 0; }
     #spool-log-table td.col-event-type .fm-pill { white-space: nowrap; overflow-wrap: normal; }
-    #spool-log-table td.col-event-at { font-variant-numeric: tabular-nums; }
+    #spool-log-table td.col-event-at { font-variant-numeric: tabular-nums; white-space: nowrap; }
     .fm-inventory-table[data-compact] #spool-log-table th.col-filament { min-inline-size: 9rem; }
     .fm-inventory-table[data-compact] #spool-log-table th.col-manufacturer { min-inline-size: 8.5rem; }
     .fm-inventory-table[data-compact] #spool-log-table th.col-material { min-inline-size: 5.5rem; }
     .fm-inventory-table[data-compact] #spool-log-table th.col-event-type { min-inline-size: 6.5rem; }
-    .fm-inventory-table[data-compact] #spool-log-table td.col-event-at { min-inline-size: 6.75rem; overflow-wrap: normal; }
+    .fm-inventory-table[data-compact] #spool-log-table td.col-event-at { min-inline-size: 6.75rem; }
     #spool-log-table td.col-mfr-color { min-inline-size: 7rem; }
   </style>
   <div class="fm-list-toolbar">
@@ -143,7 +143,7 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
             <span class="fm-pill" style="${getEventTypeStyle(e.event_type)}">${escapeHtml(eventTypeLabel(e.event_type, t))}</span>
           </td>
           <td class="col-event-at" style="color: var(--text-muted);">
-            ${new Date(e.event_at).toLocaleString()}
+            <time datetime="${escapeHtml(e.event_at)}">${new Date(e.event_at).toLocaleDateString()}<br />${new Date(e.event_at).toLocaleTimeString()}</time>
           </td>
           <td class="col-weight" style="font-variant-numeric: tabular-nums;">
             ${e.measured_weight_g !== null ? e.measured_weight_g + ' g' : ''}
