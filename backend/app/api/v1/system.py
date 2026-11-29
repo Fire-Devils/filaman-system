@@ -652,9 +652,10 @@ async def install_from_registry(
 ):
     """Install the exact approved catalog release."""
     if _plugin_change_needs_proxy():
+        # Update All can resume an install that the worker never received.
         return await _proxy_to_primary(
             request, "POST", request.url.path, body.model_dump(),
-            timeout=120.0,
+            timeout=120.0, report_handoff=True,
         )
 
     release = (await _catalog_for_admin()).get(body.plugin_key)

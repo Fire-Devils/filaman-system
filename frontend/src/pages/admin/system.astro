@@ -649,7 +649,7 @@ import FormDialog from '../../components/FormDialog.astro'
           showUpdateMessage(key, '')
           try {
             const startedAt = installedListRequest
-            const result = await installRelease(release)
+            const result = await installRelease(release, bulk)
             installedAny = true
             applyInstalledPlugin(result.plugin, startedAt)
             if (fromCatalog) {
@@ -1014,11 +1014,22 @@ import FormDialog from '../../components/FormDialog.astro'
       })
     }
 
-    function installRelease({ plugin_key, version, release_id, update_available }: RegistryPlugin) {
-      panelSignal.throwIfAborted()
-      return api.post<InstallResult>('/admin/system/plugins/install-from-registry', {
-        plugin_key, version, release_id, ...(update_available ? { update_only: true } : {}),
-      })
+    async function installRelease({ plugin_key, version, release_id, update_available }: RegistryPlugin, waitForHandoff = false) {
+      const deadline = performance.now() + 90_000
+      for (;;) {
+        panelSignal.throwIfAborted()
+        try {
+          return await api.post<InstallResult>('/admin/system/plugins/install-from-registry', {
+            plugin_key, version, release_id, ...(update_available ? { update_only: true } : {}),
+          })
+        } catch (err) {
+          // Only replay if the proxy confirms the install never reached a worker.
+          if (!waitForHandoff || !(err instanceof ApiError) || err.status !== 503 || err.retryAfter !== '1'
+            || !['primary_worker_draining', 'primary_proxy_failed'].includes(err.code)
+            || performance.now() + 1000 > deadline) throw err
+        }
+        await new Promise(resolve => setTimeout(resolve, 1000))
+      }
     }
 
     function applyInstalledPlugin(plugin: Plugin, startedAt: number) {

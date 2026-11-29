@@ -189,6 +189,31 @@ it('asks once for Update All, installs sequentially, and leaves a failed update 
   expect(document.querySelector('.btn-update[data-key="example"]')).toBeNull()
 })
 
+it('resumes the same batch item after a long handoff and stops retrying an ambiguous 503', async () => {
+  const second = stageTwoUpdates()
+  const postedKeys = () => calls.filter(call => call.init?.method === 'POST').map(call => JSON.parse(String(call.init?.body)).plugin_key)
+  installResults = [
+    ...Array.from({ length: 31 }, (_, index) => Response.json({
+      detail: { code: index ? 'primary_proxy_failed' : 'primary_worker_draining' },
+    }, { status: 503, headers: { 'Retry-After': '1' } })),
+    Response.json({ plugin: { ...plugin, version: '2.0.0' } }),
+    Response.json({ detail: { code: 'primary_proxy_failed', message: 'Response lost' } }, { status: 503 }),
+  ]
+  await boot()
+  const all = await checkForUpdateAction('#btn-update-all')
+  vi.useFakeTimers()
+  try {
+    all.click()
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(postedKeys()).toEqual(Array(31).fill(plugin.plugin_key))
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(postedKeys()).toEqual([...Array(32).fill(plugin.plugin_key), second.plugin_key])
+    expect(document.querySelector('#plugins-table [role="alert"]')?.textContent).toBe('Response lost')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it('updates eligible installed plugins from the Browse Plugins header regardless of search', async () => {
   const second = stageTwoUpdates()
   const [firstRelease, secondRelease] = updates as Record<string, unknown>[]

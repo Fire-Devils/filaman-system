@@ -17,7 +17,7 @@ export class ApiError extends Error {
   /** The `detail` object of the response, for codes that send extra fields (e.g. `preset_names`). */
   detail?: Record<string, unknown>
 
-  constructor(status: number, code: string, message: string, detail?: Record<string, unknown>) {
+  constructor(status: number, code: string, message: string, detail?: Record<string, unknown>, readonly retryAfter: string | null = null) {
     super(message)
     this.name = 'ApiError'
     this.status = status
@@ -71,7 +71,8 @@ export async function request<T>(path: string, options: ApiRequestOptions = {}):
       (typeof detail === 'string' ? detail : '') ||
       errorBody?.message ||
       `HTTP ${response.status}`
-    throw new ApiError(response.status, code, message, typeof detail === 'object' && detail ? detail : undefined)
+    throw new ApiError(response.status, code, message, typeof detail === 'object' && detail ? detail : undefined,
+      response.headers.get('Retry-After'))
   }
 
   if (response.status === 204) {
