@@ -2,7 +2,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import case, func, or_, select
+from sqlalchemy import and_, case, func, or_, select
 
 from app.api.deps import DBSession, PrincipalDep
 from app.api.v1.analytics import _add_months, _month_key, _month_start, get_analytics_summary
@@ -404,7 +404,8 @@ async def get_dashboard_stats(
     )
 
     # Filament-Anzahl nach Scope:
-    # active = mindestens eine nicht-archivierte, nicht-leere Spule
+    # active = mindestens eine nicht-archivierte Spule mit Restgewicht > 0
+    # oder mit unbekanntem Restgewicht (NULL), sofern ihr Status nicht "empty" ist
     filament_count_active_stmt = select(
         func.count(func.distinct(Filament.id))
     ).where(
@@ -412,8 +413,15 @@ async def get_dashboard_stats(
             select(Spool.filament_id)
             .join(SpoolStatus, Spool.status_id == SpoolStatus.id)
             .where(SpoolStatus.key != "archived")
-            .where(Spool.remaining_weight_g.isnot(None))
-            .where(Spool.remaining_weight_g > 0)
+            .where(
+                or_(
+                    Spool.remaining_weight_g > 0,
+                    and_(
+                        Spool.remaining_weight_g.is_(None),
+                        SpoolStatus.key != "empty",
+                    ),
+                )
+            )
         )
     )
 

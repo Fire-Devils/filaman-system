@@ -5,10 +5,12 @@
       "date": "",
       "changes": {
         "de": [
-          { "type": "fix", "text": "Farben aufräumen: Im Reiter „Ohne Namen“ gibt es keinen Fehler mehr, wenn die Farbe mit diesem Namen schon vorhanden ist. Die vorhandene Farbe wird übernommen." }
+          { "type": "fix", "text": "Farben aufräumen: Im Reiter „Ohne Namen“ gibt es keinen Fehler mehr, wenn die Farbe mit diesem Namen schon vorhanden ist. Die vorhandene Farbe wird übernommen." },
+          { "type": "fix", "text": "Dashboard: Filamente, deren Spulen noch kein Restgewicht haben, zählen jetzt als aktiv." }
         ],
         "en": [
-          { "type": "fix", "text": "Color cleanup: the \"Unnamed\" tab no longer shows an error when a color with that name already exists. The existing color is used instead." }
+          { "type": "fix", "text": "Color cleanup: the \"Unnamed\" tab no longer shows an error when a color with that name already exists. The existing color is used instead." },
+          { "type": "fix", "text": "Dashboard: filaments whose spools have no remaining weight yet now count as active." }
         ]
       }
     },
