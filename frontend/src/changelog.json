@@ -1,6 +1,20 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "feature", "text": "FilaMan-DB-Abgleich: Neuer Bereich „Verknüpfung prüfen“ listet lokale Filamente und Hersteller, deren verknüpfte ID es in der FilaMan-DB nicht mehr gibt, inaktiv ist oder bei einer Zusammenführung mit einem anderen lokalen Hersteller kollidiert. Du kannst die Verknüpfung trennen oder neu setzen; es wird nichts automatisch getrennt." },
+          { "type": "fix", "text": "Wurden Hersteller in der FilaMan-DB zusammengeführt, stellt FilaMan die gespeicherte Hersteller-ID jetzt automatisch auf den Nachfolger um. Verknüpfte Filamente werden nur noch über ihre ID zugeordnet und gelten bei umbenannten Herstellern nicht mehr als fehlend; beim Import entstehen keine Duplikate und kein Namenskonflikt mehr. Inaktive Katalogeinträge werden nicht mehr als neu angeboten." }
+        ],
+        "en": [
+          { "type": "feature", "text": "FilaMan-DB comparison: a new \"Check links\" section lists local filaments and manufacturers whose linked ID no longer exists in the FilaMan-DB, is inactive, or clashes with another local manufacturer after a merge. You can unlink or relink them; nothing is unlinked automatically." },
+          { "type": "fix", "text": "When manufacturers were merged in the FilaMan-DB, FilaMan now switches the stored manufacturer ID to the successor automatically. Linked filaments are matched by their ID only and are no longer reported as missing under a renamed manufacturer; imports no longer create duplicates or hit a name conflict. Inactive catalog entries are no longer offered as new." }
+        ]
+      }
+    },
+    {
       "version": "2.15.1",
       "date": "",
       "changes": {

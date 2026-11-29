@@ -116,7 +116,7 @@ import FormSection from '../../../components/FormSection.astro'
   <script>
     import { t, initI18n } from '../../../lib/i18n'
     import { getAbortSignal, isAbortError } from '../../../lib/abort'
-    import { checkFilamentDbActive, FILAMENTDB_SITE_URL } from '../../../lib/filamentdb-lookup'
+    import { checkFilamentDbActive, createFilamentDbLookup, fuzzyTokenScore, FILAMENTDB_SITE_URL, type LookupInstance } from '../../../lib/filamentdb-lookup'
     import { toColorSwatchBackground } from '../../../lib/colors'
     import { mountPanel } from '../../../lib/panel-navigation'
 
@@ -179,12 +179,26 @@ import FormSection from '../../../components/FormSection.astro'
       changes: LinkedChange[]
       filaments: LinkedFilament[]
     }
+    interface LinkIssue {
+      entity: 'filament' | 'manufacturer'
+      local_id: number
+      name: string
+      manufacturer_name?: string
+      fdb_id: number
+      reason: 'missing' | 'inactive' | 'merge_conflict'
+      target_fdb_id?: number
+      target_name?: string | null
+      conflict_local_id?: number
+      conflict_local_name?: string
+    }
     interface LinkedDiff {
       snapshot_id?: string | null
       linked_count: number
       unlinked_count: number
       identical_count: number
-      missing_in_db: { fdb_id: number; designation: string; manufacturer_name: string }[]
+      missing_in_db?: { fdb_id: number; designation: string; manufacturer_name: string }[]
+      link_issues?: LinkIssue[]
+      relinked?: { local_id: number; name: string; from_id: number; to_id: number }[]
       manufacturers: LinkedManufacturer[]
       warnings?: string[]
     }
@@ -1150,8 +1164,17 @@ import FormSection from '../../../components/FormSection.astro'
           html += `<div style="padding-bottom: 8px; font-size: 0.85rem; color: var(--text-muted);">${escapeHtml(t('filamentdb.syncLinkedUnlinkedHint'))}
             <button id="btn-unlinked-check" class="fdb-mini-btn" style="margin-left: 6px;">${escapeHtml(t('filamentdb.unlinkedCheck'))}</button></div>`
         }
+        const linkIssues = data.link_issues ?? []
+        if (data.relinked?.length) {
+          html += `<div style="padding-bottom: 8px; font-size: 0.85rem; color: var(--text-muted);">${escapeHtml(
+            t('filamentdb.linkCheckRelinked', {
+              count: data.relinked.length,
+              list: data.relinked.map(r => `${r.name} (#${r.from_id} -> #${r.to_id})`).join(', '),
+            }),
+          )}</div>`
+        }
         if (data.manufacturers.length === 0) {
-          html += linkedMsg(t('filamentdb.syncLinkedUpToDate'))
+          html += linkedMsg(t(linkIssues.length > 0 ? 'filamentdb.syncLinkedNoDiffIssues' : 'filamentdb.syncLinkedUpToDate'))
         } else {
           html += `<div style="display: flex; gap: 6px; margin-bottom: 8px;">
             <button class="fdb-mini-btn" id="linked-sel-all">${escapeHtml(t('filamentdb.selectAll'))}</button>
@@ -1160,15 +1183,10 @@ import FormSection from '../../../components/FormSection.astro'
           <button id="btn-sync-linked-apply" class="fm-btn fm-btn-fdb" style="margin-top: 12px;">${escapeHtml(t('filamentdb.syncLinkedUpdateSelected'))}</button>
           <div id="sync-linked-done" style="margin-top: 12px;"></div>`
         }
-        if (data.missing_in_db.length > 0) {
-          html += `<details style="margin-top: 12px;"><summary style="cursor: pointer; font-size: 0.85rem; color: var(--text-muted);">${escapeHtml(t('filamentdb.syncLinkedMissing'))} (${data.missing_in_db.length})</summary>
-            <ul style="padding-left: 20px; font-size: 0.85rem; color: var(--text-muted);">
-              ${data.missing_in_db.map(m => `<li>${escapeHtml(m.designation)} <span style="opacity: 0.7;">${escapeHtml(m.manufacturer_name)} (#${m.fdb_id})</span></li>`).join('')}
-            </ul>
-            <p style="font-size: 0.85rem; color: var(--text-muted);">${escapeHtml(t('filamentdb.syncLinkedMissingHint'))} <a href="/manufacturers">${escapeHtml(t('filamentdb.syncLinkedMissingHintLink'))}</a></p></details>`
-        }
+        if (linkIssues.length > 0) html += renderLinkIssues(linkIssues)
         out.innerHTML = html
         document.getElementById('btn-unlinked-check')?.addEventListener('click', () => loadUnlinked())
+        wireLinkIssues()
         const tree = document.getElementById('sync-linked-tree')
         if (tree) {
           wireLinkedTree(tree)
@@ -1181,6 +1199,133 @@ import FormSection from '../../../components/FormSection.astro'
         btn.disabled = false
       }
     })
+
+    // ---- Verknuepfung pruefen (tote, inaktive, zusammengefuehrte IDs) ----
+    function linkIssueText(i: LinkIssue): string {
+      const params = {
+        name: i.name, id: i.fdb_id, target: i.target_name || '', targetId: i.target_fdb_id ?? '',
+        conflict: i.conflict_local_name || '', conflictId: i.conflict_local_id ?? '',
+      }
+      if (i.reason === 'merge_conflict') return t('filamentdb.linkIssueMergeConflict', params)
+      return t(i.reason === 'inactive' ? 'filamentdb.linkIssueInactive' : 'filamentdb.linkIssueMissing', params)
+    }
+
+    function renderLinkIssues(issues: LinkIssue[]): string {
+      const rows = issues.map(i => {
+        const label = i.entity === 'filament' ? t('filamentdb.linkIssueFilament') : t('filamentdb.linkIssueManufacturer')
+        const href = i.entity === 'filament' ? `/filaments/${Number(i.local_id)}` : '/manufacturers'
+        const context = i.entity === 'filament' && i.manufacturer_name ? ` <span style="opacity: 0.7;">${escapeHtml(i.manufacturer_name)}</span>` : ''
+        return `<div class="link-issue-row" data-entity="${escapeHtml(i.entity)}" data-local-id="${Number(i.local_id)}" data-name="${escapeHtml(i.name)}"
+            style="padding: 8px 0; border-top: 1px solid var(--border); font-size: 0.85rem;">
+          <div><span style="font-size: 0.75rem; color: var(--text-muted);">${escapeHtml(label)}</span>
+            <a href="${href}" style="font-weight: 500;">${escapeHtml(i.name)}</a>${context}</div>
+          <div style="color: var(--text-muted);">${escapeHtml(linkIssueText(i))}</div>
+          <div style="margin-top: 4px; display: flex; gap: 6px; flex-wrap: wrap;">
+            <button type="button" class="fm-btn fm-btn-fdb" data-link-action="unlink">${escapeHtml(t('filamentdb.linkIssueUnlink'))}</button>
+            <button type="button" class="fm-btn fm-btn-fdb" data-link-action="relink">${escapeHtml(t('filamentdb.linkIssueRelink'))}</button>
+          </div>
+          <div class="link-issue-search" hidden style="margin-top: 6px;"></div>
+          <div class="link-issue-error" role="status" style="color: var(--error-text); margin-top: 4px;"></div>
+        </div>`
+      }).join('')
+      return `<section id="link-issues" style="margin-top: 16px;">
+        <h3 style="font-size: 0.95rem; margin: 0 0 4px;">${escapeHtml(t('filamentdb.linkCheckTitle'))}
+          (<span id="link-issues-count">${issues.length}</span>)</h3>
+        <p style="font-size: 0.85rem; color: var(--text-muted); margin: 0 0 6px;">${escapeHtml(t('filamentdb.linkCheckDesc'))}</p>
+        ${rows}</section>`
+    }
+
+    async function linkApi(method: string, path: string, body?: unknown): Promise<Record<string, unknown>> {
+      const response = await fetch(`/api/v1${path}`, {
+        method,
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfToken() },
+        credentials: 'include',
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: getAbortSignal(),
+      })
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}))
+        throw new Error(data.detail?.message || data.message || t('filamentdb.linkIssueFailed'))
+      }
+      return response.status === 204 ? {} : await response.json().catch(() => ({}))
+    }
+
+    function wireLinkIssues() {
+      const section = document.getElementById('link-issues')
+      if (!section) return
+      const lookups = new Map<HTMLElement, LookupInstance>()
+      const resolveRow = (row: HTMLElement) => {
+        lookups.get(row)?.destroy()
+        lookups.delete(row)
+        row.remove()
+        const left = section.querySelectorAll('.link-issue-row').length
+        const counter = document.getElementById('link-issues-count')
+        if (counter) counter.textContent = String(left)
+        if (left === 0) section.innerHTML = linkedMsg(t('filamentdb.linkCheckAllResolved'))
+      }
+      section.querySelectorAll<HTMLElement>('.link-issue-row').forEach(row => {
+        const entity = row.dataset.entity as 'filament' | 'manufacturer'
+        const localId = Number(row.dataset.localId)
+        const name = row.dataset.name || ''
+        const errorLine = row.querySelector<HTMLElement>('.link-issue-error')!
+        const area = row.querySelector<HTMLElement>('.link-issue-search')!
+        const buttons = [...row.querySelectorAll<HTMLButtonElement>('button[data-link-action]')]
+        const setBusy = (busy: boolean) => buttons.forEach(b => { b.disabled = busy })
+        const fail = (err: unknown) => {
+          if (isAbortError(err)) return
+          errorLine.textContent = err instanceof Error ? err.message : t('filamentdb.linkIssueFailed')
+        }
+        row.querySelector('[data-link-action="unlink"]')?.addEventListener('click', async () => {
+          setBusy(true); errorLine.textContent = ''
+          try {
+            // Hersteller: eigener Endpunkt (entfernt auch catalog_sources.filamentdb)
+            if (entity === 'manufacturer') await linkApi('DELETE', `/manufacturers/${localId}/filamentdb-link`)
+            else await linkApi('POST', '/filamentdb/contributions/unlink', { type: 'filament', local_id: localId })
+            resolveRow(row)
+          } catch (err) { fail(err); setBusy(false) }
+        })
+        row.querySelector('[data-link-action="relink"]')?.addEventListener('click', () => {
+          if (!area.hidden) { area.hidden = true; lookups.get(row)?.destroy(); lookups.delete(row); return }
+          area.hidden = false; errorLine.textContent = ''
+          const select = async (fdbId: number) => {
+            if (!Number.isInteger(fdbId) || fdbId <= 0) return
+            setBusy(true); errorLine.textContent = ''
+            try {
+              if (entity === 'manufacturer') {
+                await linkApi('PUT', `/manufacturers/${localId}/filamentdb-link`, { fdb_manufacturer_id: fdbId })
+              } else {
+                const res = await linkApi('POST', '/admin/system/filamentdb-import/link', {
+                  snapshot_id: linkedSnapshotId, items: [{ local_id: localId, fdb_id: fdbId }], replace: true,
+                })
+                if (!Number(res.linked)) {
+                  const warnings = Array.isArray(res.warnings) ? res.warnings.map(String) : []
+                  throw new Error(warnings[0] || t('filamentdb.linkIssueFailed'))
+                }
+              }
+              resolveRow(row)
+            } catch (err) { fail(err); setBusy(false) }
+          }
+          if (entity === 'manufacturer') {
+            lookups.set(row, createFilamentDbLookup<Record<string, unknown>>({
+              container: area, endpoint: '/filamentdb/manufacturers', placeholder: t('filamentdbLookup.searchManufacturer'),
+              initialQuery: name, fuzzyScore: item => fuzzyTokenScore(String(item.name || ''), name),
+              renderItem: item => `<span>${escapeHtml(String(item.name || ''))} <small>#${escapeHtml(String(item.id ?? ''))}</small></span>`,
+              onSelect: item => { void select(Number(item.id)) },
+            }))
+          } else {
+            lookups.set(row, createFilamentDbLookup<Record<string, unknown>>({
+              container: area, endpoint: '/filamentdb/filaments', placeholder: t('filamentdbLookup.searchFilament'),
+              initialQuery: name, fuzzyScore: item => fuzzyTokenScore(String(item.designation || item.name || ''), name),
+              renderItem: item => {
+                const mfr = (item.manufacturer as { name?: string } | undefined)?.name || ''
+                return `<span>${escapeHtml(String(item.designation || item.name || ''))} <small>${escapeHtml(mfr)} #${escapeHtml(String(item.id ?? ''))}</small></span>`
+              },
+              onSelect: item => { void select(Number(item.id)) },
+            }))
+          }
+        })
+      })
+    }
 
     // ---- Nicht verknuepfte Filamente pruefen und verknuepfen ----
     interface UnlinkedSuggestion {

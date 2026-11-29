@@ -16,12 +16,16 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
-from app.api.deps import DBSession, PrincipalDep, RequirePermission
+from app.api.deps import DBSession, PrincipalDep, RequirePermission, ensure_any_permission
 from app.core.config import MANUFACTURER_LOGO_DIR, settings
 from app.models import Color, Manufacturer
 from app.models.plugin import InstalledPlugin
 from app.services.extra_field_validation import normalize_numeric_range
-from app.services.filamentdb_import_service import find_local_manufacturer
+from app.services.filamentdb_import_service import (
+    _fdb_id_of,
+    apply_manufacturer_redirects,
+    find_local_manufacturer,
+)
 from app.services.filamentdb_field_mapping import standard_filamentdb_fields
 from app.utils.search import (
     FUZZY_MATCH_THRESHOLD,
@@ -607,6 +611,34 @@ class PrepareFilamentRequest(BaseModel):
     spool_profile_material: str | None = None
 
 
+async def _manufacturer_via_merged_ids(db: DBSession, principal: Any, fdb_id: int) -> Manufacturer | None:
+    """Local manufacturer still linked to an ID that was merged into ``fdb_id``.
+
+    Rewrites the stored ID only if the principal may update manufacturers.
+    Every error of this lookup is swallowed: prepare must not fail because of it.
+    """
+    try:
+        fdb_mfr = await fetch_fdb_manufacturer(fdb_id)
+        merged = {int(i) for i in ((fdb_mfr or {}).get("merged_ids") or [])}
+        if not merged:
+            return None
+        manufacturers = list((await db.execute(select(Manufacturer).order_by(Manufacturer.id))).scalars().all())
+        found = next((m for m in manufacturers if _fdb_id_of(m) in merged), None)
+        if found is None:
+            return None
+        try:
+            await ensure_any_permission(db, principal, "manufacturers:update")
+            may_update = True
+        except HTTPException:
+            may_update = False
+        if may_update:
+            await apply_manufacturer_redirects(db, dict.fromkeys(merged, fdb_id), manufacturers)
+        return found
+    except Exception as exc:  # noqa: BLE001 - optional lookup, never fails prepare
+        logger.warning("Merged-manufacturer lookup for FilamentDB #%s failed: %s", fdb_id, exc)
+        return None
+
+
 class PrepareFilamentResponse(BaseModel):
     """Result of prepare-filament: local IDs + pre-filled form data."""
 
@@ -653,6 +685,26 @@ async def prepare_filament(
     manufacturer = await find_local_manufacturer(
         db, data.manufacturer_fdb_id, data.manufacturer_name, stamp=False
     )
+
+    if manufacturer is None and data.manufacturer_fdb_id:
+        manufacturer = await _manufacturer_via_merged_ids(db, principal, data.manufacturer_fdb_id)
+
+    if manufacturer is None:
+        # Same name (case-insensitive) but another FilamentDB ID: reuse it, keep its
+        # link; an INSERT would hit the unique-name constraint.
+        manufacturer = (
+            await db.execute(
+                select(Manufacturer)
+                .where(func.lower(Manufacturer.name) == (data.manufacturer_name or "").lower())
+                .order_by(Manufacturer.id)
+            )
+        ).scalars().first()
+        if manufacturer is not None:
+            logger.warning(
+                "Manufacturer '%s' exists locally (id=%s) with another FilamentDB id; reusing it, link unchanged",
+                manufacturer.name,
+                manufacturer.id,
+            )
 
     if manufacturer is None:
         manufacturer = Manufacturer(

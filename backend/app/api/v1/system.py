@@ -1036,6 +1036,7 @@ class FilamentDBLinkItem(BaseModel):
 class FilamentDBLinkRequest(BaseModel):
     snapshot_id: str | None = None
     items: list[FilamentDBLinkItem] = []
+    replace: bool = False
 
 
 class FilamentDBLinkedFilamentSelection(BaseModel):
@@ -1317,7 +1318,9 @@ async def filamentdb_link_filaments(
     try:
         return JSONResponse(
             await service.link_filaments(
-                [i.model_dump() for i in body.items], snapshot_id=body.snapshot_id
+                [i.model_dump() for i in body.items],
+                snapshot_id=body.snapshot_id,
+                replace=body.replace,
             )
         )
     except FilamentDBImportError as e:
