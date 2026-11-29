@@ -8,10 +8,10 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, JsonValue, field_validator, model_validator
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
-from app.api.deps import DBSession, PrincipalDep, RequirePermission
+from app.api.deps import DBSession, PrincipalDep, RequirePermission, ensure_any_permission
 from app.core.event_bus import event_bus
 from app.models import Color, Filament, FilamentColor
 from app.services.filamentdb_contribution_service import is_hex_only_name
@@ -306,6 +306,19 @@ async def combine_colors(data: CombineRequest, db: DBSession):
     return await _merge_reviewed_colors(data, db, hex_code=data.hex_code)
 
 
+def _merge_custom_fields(sources: list[dict | None]) -> dict:
+    fields: dict = {}
+    for source in sources:
+        for key, value in (source or {}).items():
+            if key in fields and json.dumps(fields[key], sort_keys=True, allow_nan=False) != json.dumps(value, sort_keys=True, allow_nan=False):
+                raise HTTPException(422, detail={
+                    "code": "color_metadata_conflict",
+                    "message": "These colors contain conflicting stored data. No colors were changed. Leave them separate or resolve the data in the integration that created it.",
+                })
+            fields[key] = value
+    return fields
+
+
 async def _merge_reviewed_colors(data: MergeRequest, db, *, hex_code: str | None = None) -> CleanupResult:
     name = data.name.strip()
     async with reviewed_transaction(db, data.records) as colors:
@@ -320,15 +333,7 @@ async def _merge_reviewed_colors(data: MergeRequest, db, *, hex_code: str | None
         ).limit(1))
         if collision is not None:
             raise name_collision()
-        fields = {}
-        for color in colors:
-            for key, value in (color.custom_fields or {}).items():
-                if key in fields and json.dumps(fields[key], sort_keys=True, allow_nan=False) != json.dumps(value, sort_keys=True, allow_nan=False):
-                    raise HTTPException(422, detail={
-                        "code": "color_metadata_conflict",
-                        "message": "These colors contain conflicting stored data. No colors were changed. Leave them separate or resolve the data in the integration that created it.",
-                    })
-                fields[key] = value
+        fields = _merge_custom_fields([color.custom_fields for color in colors])
         source_ids = [color.id for color in colors if color.id != data.survivor_id]
         affected = select(FilamentColor.filament_id).where(FilamentColor.color_id.in_(list(by_id)))
         # shortcut: MySQL retains whole-second precision; use DATETIME(6) if sub-second sync is required.
@@ -346,29 +351,52 @@ async def _merge_reviewed_colors(data: MergeRequest, db, *, hex_code: str | None
 
 
 @router.post("/rename-unnamed", response_model=CleanupResult, dependencies=[RequirePermission("colors:update")])
-async def rename_unnamed_colors(data: RenameUnnamedRequest, db: DBSession):
+async def rename_unnamed_colors(data: RenameUnnamedRequest, db: DBSession, principal: PrincipalDep):
     records = [ReviewedColor(id=item.id, token=item.token) for item in data.items]
+    merged = False
     async with reviewed_transaction(db, records) as colors:
         by_id = {color.id: color for color in colors}
         if any(not _is_unnamed(by_id[item.id].name) for item in data.items):
             raise conflict()
-        targets = [(item.name, by_id[item.id].hex_code) for item in data.items]
-        if len(set(targets)) != len(targets):
-            raise name_collision()
-        for item in data.items:
-            collision = await db.scalar(select(Color.id).where(
-                Color.name == item.name, Color.hex_code == by_id[item.id].hex_code, Color.id != item.id,
-            ).limit(1))
-            if collision is not None:
-                raise name_collision()
         try:
             for item in data.items:
-                await db.execute(update(Color).where(Color.id == item.id).values(name=item.name))
+                source = by_id[item.id]
+                source_key = duplicate_key(source.hex_code)
+                candidates = (await db.execute(
+                    select(Color).where(
+                        or_(Color.name == item.name, func.lower(Color.name) == item.name.lower()),
+                        Color.id != item.id,
+                    ).order_by(Color.id).with_for_update().execution_options(populate_existing=True)
+                )).scalars().all()
+                matching = [
+                    c for c in candidates
+                    if c.hex_code == source.hex_code or (source_key is not None and duplicate_key(c.hex_code) == source_key)
+                ]
+                if not matching:
+                    await db.execute(update(Color).where(Color.id == item.id).values(name=item.name))
+                    continue
+                target = min(matching, key=lambda c: (
+                    not (c.name == item.name and c.hex_code == source.hex_code), c.name != item.name, c.id,
+                ))
+                if not merged:
+                    for key in ("colors:delete", "filaments:update"):
+                        await ensure_any_permission(db, principal, key)
+                    merged = True
+                fields = _merge_custom_fields([target.custom_fields, source.custom_fields])
+                affected = select(FilamentColor.filament_id).where(FilamentColor.color_id == source.id)
+                await db.execute(update(Filament).where(Filament.id.in_(affected)).values(updated_at=datetime.now(UTC)))
+                await db.execute(update(FilamentColor).where(FilamentColor.color_id == source.id).values(color_id=target.id))
+                await db.execute(delete(Color).where(Color.id == source.id))
+                if fields != (target.custom_fields or {}):
+                    await db.execute(update(Color).where(Color.id == target.id).values(custom_fields=fields or None))
         except IntegrityError as exc:
             if _is_name_collision(exc):
                 raise name_collision() from exc
             raise
-    await event_bus.publish({"event": "colors_changed"})
+    events = [{"event": "colors_changed"}]
+    if merged:
+        events.append({"event": "filaments_changed"})
+    await event_bus.publish(*events)
     return CleanupResult(changed=len(data.items))
 
 

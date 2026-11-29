@@ -873,7 +873,7 @@
       "all": "Alle",
       "none": "Keine",
       "deleteN": "{count} löschen",
-      "unnamedHint": "Diese Farben haben keinen eigenen Namen. Trage einen Namen ein oder übernimm den Vorschlag.",
+      "unnamedHint": "Diese Farben haben keinen eigenen Namen. Trage einen Namen ein oder übernimm den Vorschlag. Gibt es den Namen mit dieser Farbe schon, wird die vorhandene Farbe übernommen.",
       "noUnnamed": "Keine Farben ohne Namen.",
       "renameN": "{count} umbenennen",
       "nameFor": "Name für {hex}",

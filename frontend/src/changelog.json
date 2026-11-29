@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "fix", "text": "Farben aufräumen: Im Reiter „Ohne Namen“ gibt es keinen Fehler mehr, wenn die Farbe mit diesem Namen schon vorhanden ist. Die vorhandene Farbe wird übernommen." }
+        ],
+        "en": [
+          { "type": "fix", "text": "Color cleanup: the \"Unnamed\" tab no longer shows an error when a color with that name already exists. The existing color is used instead." }
+        ]
+      }
+    },
+    {
       "version": "2.17.0",
       "date": "",
       "changes": {

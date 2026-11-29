@@ -726,22 +726,127 @@ async def test_rename_unnamed_applies_all_or_nothing(auth_client, db_session):
     assert stale.status_code == 409
 
 
+async def rename_post(client, csrf, tokens, pairs):
+    return await client.post('/api/v1/colors/rename-unnamed', headers={'X-CSRF-Token': csrf}, json={'items': [
+        {'id': cid, 'token': tokens[cid], 'name': name} for cid, name in pairs]})
+
+
+async def tokens_for(client):
+    return {i['id']: i['token'] for i in (await preview(client))['items']}
+
+
 @pytest.mark.asyncio
-async def test_rename_unnamed_name_collision(auth_client, db_session):
+async def test_rename_unnamed_reuses_existing_color(auth_client, db_session):
     client, csrf = auth_client
     hexonly, empty, solo, named = await hints_setup(db_session)
-    hexonly_id, empty_id, taken_hex = hexonly.id, empty.id, hexonly.hex_code
-    db_session.add(Color(name='Taken', hex_code=taken_hex))
+    existing = Color(name='Taken', hex_code=hexonly.hex_code, custom_fields={'a': 1})
+    db_session.add(existing)
     await db_session.commit()
-    data = await preview(client)
-    tokens = {i['id']: i['token'] for i in data['items']}
-    response = await client.post('/api/v1/colors/rename-unnamed', headers={'X-CSRF-Token': csrf}, json={'items': [
-        {'id': empty_id, 'token': tokens[empty_id], 'name': 'Fine'}, {'id': hexonly_id, 'token': tokens[hexonly_id], 'name': 'Taken'},
-    ]})
-    assert response.status_code == 409
-    assert response.json()['detail']['code'] == 'color_name_collision'
+    hexonly_id, empty_id, existing_id = hexonly.id, empty.id, existing.id
+    links = (await db_session.execute(select(FilamentColor.id, FilamentColor.filament_id, FilamentColor.position,
+                                              FilamentColor.display_name_override).where(FilamentColor.color_id == hexonly_id))).all()
+    assert links
+    tokens = await tokens_for(client)
+    response = await rename_post(client, csrf, tokens, [(empty_id, 'Fine'), (hexonly_id, 'Taken')])
+    assert response.status_code == 200, response.text
+    assert response.json() == {'changed': 2}
+    db_session.expire_all()
+    assert await db_session.get(Color, hexonly_id) is None
+    assert (await db_session.get(Color, empty_id)).name == 'Fine'
+    moved = (await db_session.execute(select(FilamentColor.id, FilamentColor.filament_id, FilamentColor.position,
+                                             FilamentColor.display_name_override).where(FilamentColor.color_id == existing_id))).all()
+    assert sorted(moved) == sorted(links)
+
+
+@pytest.mark.asyncio
+async def test_rename_unnamed_reuse_is_case_insensitive_and_alpha_equivalent(auth_client, db_session):
+    client, csrf = auth_client
+    hexonly, empty, solo, named = await hints_setup(db_session)
+    existing = Color(name='Black', hex_code='#AABBCCFF')
+    db_session.add(existing)
+    unnamed = Color(name='', hex_code='#AABBCC')
+    db_session.add(unnamed)
+    await db_session.commit()
+    existing_id, unnamed_id = existing.id, unnamed.id
+    tokens = await tokens_for(client)
+    response = await rename_post(client, csrf, tokens, [(unnamed_id, 'bLACK')])
+    assert response.status_code == 200, response.text
+    db_session.expire_all()
+    assert await db_session.get(Color, unnamed_id) is None
+    kept = await db_session.get(Color, existing_id)
+    assert (kept.name, kept.hex_code) == ('Black', '#AABBCCFF')
+
+
+@pytest.mark.asyncio
+async def test_rename_unnamed_two_same_hex_in_one_request_merge(auth_client, db_session):
+    client, csrf = auth_client
+    await hints_setup(db_session)
+    first, second, third = Color(name='', hex_code='#010203'), Color(name='#010203', hex_code='#010203'), Color(name='', hex_code='#010203FF')
+    db_session.add_all([first, second, third])
+    await db_session.commit()
+    ids = [first.id, second.id, third.id]
+    tokens = await tokens_for(client)
+    response = await rename_post(client, csrf, tokens, [(ids[0], 'Ink'), (ids[1], 'Ink'), (ids[2], 'INK')])
+    assert response.status_code == 200, response.text
+    assert response.json() == {'changed': 3}
+    db_session.expire_all()
+    rows = (await db_session.execute(select(Color.id, Color.name).where(Color.id.in_(ids)))).all()
+    assert rows == [(ids[0], 'Ink')]
+
+
+@pytest.mark.asyncio
+async def test_rename_unnamed_conflicting_custom_fields_changes_nothing(auth_client, db_session):
+    client, csrf = auth_client
+    hexonly, empty, solo, named = await hints_setup(db_session)
+    hexonly.custom_fields = {'k': 1}
+    db_session.add(Color(name='Taken', hex_code=hexonly.hex_code, custom_fields={'k': 2}))
+    await db_session.commit()
+    hexonly_id, empty_id = hexonly.id, empty.id
+    tokens = await tokens_for(client)
+    response = await rename_post(client, csrf, tokens, [(empty_id, 'Fine'), (hexonly_id, 'Taken')])
+    assert response.status_code == 422
+    assert response.json()['detail']['code'] == 'color_metadata_conflict'
     db_session.expire_all()
     assert (await db_session.get(Color, empty_id)).name == ''
+    assert (await db_session.get(Color, hexonly_id)).name == '#112233'
+
+
+@pytest.mark.asyncio
+async def test_rename_unnamed_merge_needs_delete_and_filament_permissions(auth_client, db_session):
+    from app.core.middleware import invalidate_auth_caches
+    from app.core.security import generate_token_secret, hash_token
+    from app.models import Permission, Role, User, UserRole, UserSession
+
+    client, csrf = auth_client
+    hexonly, empty, solo, named = await hints_setup(db_session)
+    db_session.add(Color(name='Taken', hex_code=hexonly.hex_code))
+    await db_session.commit()
+    hexonly_id, empty_id = hexonly.id, empty.id
+    tokens = await tokens_for(client)
+    perm = (await db_session.execute(select(Permission).where(Permission.key == 'colors:update'))).scalar_one_or_none()
+    if perm is None:
+        perm = Permission(key='colors:update')
+    role = Role(key='color_updater', name='Color updater', is_system=False)
+    role.permissions = [perm]
+    user = User(email='updater@example.test', display_name='Updater', is_active=True, is_superadmin=False)
+    db_session.add_all([role, user])
+    await db_session.flush()
+    db_session.add(UserRole(user_id=user.id, role_id=role.id))
+    secret = generate_token_secret()
+    session = UserSession(user_id=user.id, session_token_hash=hash_token(secret))
+    db_session.add(session)
+    await db_session.commit()
+    client.cookies.set('session_id', f'sess.{session.id}.{secret}')
+    invalidate_auth_caches()
+    denied = await rename_post(client, csrf, tokens, [(empty_id, 'Fine'), (hexonly_id, 'Taken')])
+    assert denied.status_code == 403
+    db_session.expire_all()
+    assert (await db_session.get(Color, empty_id)).name == ''
+    assert (await db_session.get(Color, hexonly_id)).name == '#112233'
+    plain = await rename_post(client, csrf, tokens, [(empty_id, 'Fine')])
+    assert plain.status_code == 200, plain.text
+    db_session.expire_all()
+    assert (await db_session.get(Color, empty_id)).name == 'Fine'
 
 
 async def act_as_reader(client, db_session):

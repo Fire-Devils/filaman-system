@@ -872,7 +872,7 @@
       "all": "All",
       "none": "None",
       "deleteN": "Delete {count}",
-      "unnamedHint": "These colors have no name of their own. Enter a name or accept the suggestion.",
+      "unnamedHint": "These colors have no name of their own. Enter a name or accept the suggestion. If a color with that name and hex already exists, the existing color is used.",
       "noUnnamed": "No unnamed colors.",
       "renameN": "Rename {count}",
       "nameFor": "Name for {hex}",
