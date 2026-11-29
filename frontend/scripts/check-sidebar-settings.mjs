@@ -282,9 +282,10 @@ try {
     assert.ok(Math.abs(checkboxCenter - showColumn) < 1 && Math.abs(showCenter - showColumn) < 1,
       'Header checkboxes and Show switches align across rows')
   }
+  assert.equal(await nav.locator('#admin-nav hr:visible').count(), 2, 'Dividers frame the Admin Panel')
   await adminHeader.uncheck()
   await pluginsHeader.uncheck()
-  assert.equal(await nav.locator('#admin-nav hr').isVisible(), false)
+  assert.equal(await nav.locator('#admin-nav hr:visible').count(), 0)
   assert.equal(await adminPreview.locator('[data-i18n="nav.admin"]').isVisible(), false)
   assert.equal(await nav.locator('#plugin-nav hr').isVisible(), false)
   assert.equal(await pluginsPreview.locator('.sidebar-plugin-heading').isVisible(), false)
