@@ -62,6 +62,8 @@ nahezu denselben nahtlosen Ablauf wie eine originale Bambu RFID-Spule.
 - **FilaMan-DB Community:** Hersteller, Filamente und Druckprofile nach einer Vorschau an die Community-Datenbank senden, eigene Einträge gesammelt abgleichen und mit „Auf Aktualisierungen prüfen“ verknüpfte Filamente mit den aktuellen Daten vergleichen.
 - **Druckprofile:** Je Filament und Druckermodell: Temperaturen, Geschwindigkeit, Flow/Pressure Advance, Retraction und Lüfter, dazu Community-Druckprofile zum Übernehmen.
 
+**Daten an die FilaMan-DB:** Anfragen an die FilaMan-DB (db.filaman.app) enthalten die installierte FilaMan-Version und eine zufällige Installations-ID, die beim ersten Start einmalig erzeugt und in deiner Datenbank gespeichert wird. Sie dient ausschließlich dazu, Installationen zu zählen, enthält keine personenbezogenen Daten und ist weder aus einem Token noch aus anderen Nutzerdaten abgeleitet. Neu wird sie nur nach einer Neuinstallation oder wenn die Datenbank gelöscht wird.
+
 **Druck und Auswertung**
 - **Druckjobs, Projekte und Slicer-Link:** Drucke mit Projekten und Kosten erfassen und Filament von den Spulen abbuchen; ein Skript für PrusaSlicer, OrcaSlicer, BambuStudio und Cura meldet geslicte Jobs, der Verbrauch wird erst nach deiner Bestätigung gebucht.
 - **Analyse:** Verbrauch und Kosten nach Monat, Material und Hersteller, dazu Einkäufe, Druckstatistiken und Top-Projekte.

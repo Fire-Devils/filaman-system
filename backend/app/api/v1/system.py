@@ -45,6 +45,7 @@ from app.core.async_tasks import finish_on_cancel
 from app.core.cache import response_cache
 from app.core.config import settings
 from app.core.event_bus import event_bus
+from app.core.fdb_http import load_instance_id
 from app.core.file_lock import FileLockBusy
 from app.core.security import Principal
 from app.core.seeds import BUILTIN_PLUGINS, DEPRECATED_PLUGINS
@@ -2256,6 +2257,11 @@ async def import_backup(
             auto_backup_path = await _create_auto_backup(db)
             logger.info(f"Auto-backup created at: {auto_backup_path}")
 
+            # Remember this installation's ID: backups without one must not reset it.
+            previous_instance_id = await db.scalar(
+                select(AppSettings.instance_id).where(AppSettings.id == 1)
+            )
+
             # Drop ORM objects whose IDs the restore can replace.
             db.expunge_all()
 
@@ -2287,6 +2293,12 @@ async def import_backup(
             await db.commit()
 
             logger.info(f"Backup import completed successfully by user {principal.user_id}")
+
+            try:
+                await load_instance_id(db, preferred=previous_instance_id)
+            except Exception as exc:  # noqa: BLE001 — the backup is already committed.
+                await db.rollback()
+                logger.warning("Could not reload the instance ID (%s)", type(exc).__name__)
 
             response_cache.clear()
             _invalidate_version_cache()

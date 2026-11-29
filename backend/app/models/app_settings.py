@@ -53,3 +53,6 @@ class AppSettings(Base, TimestampMixin):
     firmware_auto_import: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     # Keep only the current and the latest other ESP firmware per project.
     firmware_keep_latest_only: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # Random installation ID sent to the FilaMan-DB (only to count installations).
+    # Never exposed through the API. Created once, not derived from any user data.
+    instance_id: Mapped[str | None] = mapped_column(String(32), nullable=True)

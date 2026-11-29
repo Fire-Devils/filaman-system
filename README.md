@@ -62,6 +62,8 @@ as an official Bambu RFID spool.
 - **FilaMan-DB Community:** Send manufacturers, filaments and print profiles to the community database after a preview, match your entries against it in bulk, and use "Check for updates" to compare linked filaments with the current data.
 - **Print Profiles:** Per filament and printer model: temperatures, speed, flow/pressure advance, retraction and fan, plus community print profiles you can adopt.
 
+**Data sent to the FilaMan-DB:** Requests to the FilaMan-DB (db.filaman.app) carry the installed FilaMan version and a random installation ID, created once on first start and stored in your database. It is only used to count installations. It contains no personal data and is not derived from a token or any other user data. It is new only after a reinstall or when the database is deleted.
+
 **Printing and Analysis**
 - **Print Jobs, Projects and Slicer Link:** Log prints with projects and costs and deduct filament from spools; a script for PrusaSlicer, OrcaSlicer, BambuStudio and Cura reports sliced jobs, and consumption is only booked after you confirm.
 - **Analytics:** Consumption and costs by month, material and manufacturer, plus purchases, print statistics and top projects.

@@ -27,6 +27,7 @@ from app.core.async_tasks import finish_on_cancel
 from app.core.config import MANUFACTURER_LOGO_DIR, settings
 from app.core.database import async_session_maker
 from app.core.event_bus import event_bus
+from app.core.fdb_http import load_instance_id
 from app.core.logging_config import setup_logging
 from app.core.middleware import AuthMiddleware, CsrfMiddleware, RequestIdMiddleware
 from app.core.primary_socket import serve_primary_socket
@@ -495,6 +496,14 @@ async def lifespan(app: FastAPI):
             await _start_primary_drivers(app, initial=True)
         else:
             logger.info("Secondary worker – skipping seeds and plugin start")
+
+        # Every worker loads the random installation ID sent to the FilaMan-DB.
+        # A failure only means that no ID header is sent.
+        try:
+            async with async_session_maker() as db:
+                await load_instance_id(db)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Could not load the instance ID (%s)", type(exc).__name__)
 
         # Start the driver watchdog in every worker (handles health checks
         # for the primary and automatic takeover for secondary workers).
