@@ -1858,3 +1858,34 @@ async def test_protected_filament_colors_untouched(db_session):
     result = await service.update_linked_filaments([{"fdb_id": 71, "fields": ["colors"]}], [], snapshot_id="linked")
     assert result.filaments_updated == 0
     assert await _lib(db_session) == [("Rot", "#FF0000")]
+
+
+@pytest.mark.asyncio
+async def test_filtered_linked_detail_matches_unfiltered_and_skips_logos(db_session, tmp_path, monkeypatch):
+    service, mfr = await _logo_fixture(db_session, tmp_path, monkeypatch, {"web/acme.png": (200, _PNG)})
+    downloads: list[str] = []
+    real_get = _FakeLogoClient.get
+
+    async def counting_get(self, url):
+        downloads.append(url)
+        return await real_get(self, url)
+
+    monkeypatch.setattr(_FakeLogoClient, "get", counting_get)
+    full = await service._linked_detail("linked")
+    assert downloads  # ungefiltert: Logo-Abgleich
+    downloads.clear()
+    part = await service._linked_detail("linked", only_fdb_fils={71}, only_fdb_mfrs={5}, with_logos=False)
+    assert downloads == []
+    strip = lambda d: [  # noqa: E731
+        {**g, "changes": [c for c in g["changes"] if "logo" not in c["field"]]} for g in d["manufacturers"]
+    ]
+    assert strip(part) == strip(full)
+    # Update ohne Logo-Feld laedt nichts herunter
+    result = await service.update_linked_filaments(
+        [{"fdb_id": 71, "fields": ["price"]}], [{"fdb_manufacturer_id": 5, "fields": ["url"]}], snapshot_id="linked"
+    )
+    assert result.filaments_updated == 1 and result.manufacturers_updated == 1
+    assert downloads == []
+    # Logo-Feld angefragt -> Download und Schreiben wie bisher
+    result = await service.update_linked_filaments([], [{"fdb_manufacturer_id": 5, "fields": ["logo"]}], snapshot_id="linked")
+    assert result.logos_downloaded == 1 and downloads

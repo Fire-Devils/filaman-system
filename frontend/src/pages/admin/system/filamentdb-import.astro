@@ -120,6 +120,7 @@ import FormSection from '../../../components/FormSection.astro'
     import { checkFilamentDbActive, createFilamentDbLookup, fuzzyTokenScore, FILAMENTDB_SITE_URL, type LookupInstance } from '../../../lib/filamentdb-lookup'
     import { toColorSwatchBackground } from '../../../lib/colors'
     import { mountPanel } from '../../../lib/panel-navigation'
+    import { progressBarHtml, updateProgressBar } from '../../../lib/progress-bar'
 
     mountPanel('filamentdb-import', async (panelSignal) => {
     await initI18n()
@@ -1188,7 +1189,7 @@ import FormSection from '../../../components/FormSection.astro'
       const out = document.getElementById('sync-linked-result')!
       btn.disabled = true
       out.style.display = 'block'
-      out.innerHTML = linkedMsg(t('filamentdb.syncLinkedLoading'))
+      out.innerHTML = progressBarHtml(0, 0, t('filamentdb.syncLinkedLoading'))
       try {
         const response = await fetch('/api/v1/admin/system/filamentdb-import/diff-linked', {
           method: 'POST',
@@ -1496,12 +1497,12 @@ import FormSection from '../../../components/FormSection.astro'
               throw new Error(d.detail?.message || t('filamentdb.unlinkedLinkFailed'))
             }
             const r: { linked: number; warnings: string[] } = await res.json()
-            let msg = `<div style="padding: 8px 0; font-size: 0.9rem;">${escapeHtml(t('filamentdb.unlinkedLinked', { count: r.linked }))}</div>`
-            if (r.warnings?.length) {
-              msg += `<ul style="padding-left: 20px; font-size: 0.85rem; color: var(--text-muted);">${r.warnings.map(w => `<li>${escapeHtml(w)}</li>`).join('')}</ul>`
-            }
-            area.innerHTML = msg
+            area.innerHTML = completionBoxHtml({
+              variant: r.linked > 0 ? 'success' : 'warning', title: t('filamentdb.unlinkedDoneTitle'),
+              lines: [t('filamentdb.unlinkedLinked', { count: r.linked })], warnings: r.warnings ?? [],
+            })
             document.getElementById('btn-sync-linked')?.click()
+            focusBox(area)
           } catch (err) {
             if (isAbortError(err)) return
             done.innerHTML = linkedMsg(err instanceof Error ? err.message : String(err), true)
@@ -1514,43 +1515,113 @@ import FormSection from '../../../components/FormSection.astro'
       }
     }
 
+    const LINKED_BATCH_SIZE = 10
+    const CHECK_ICON = '<svg class="fm-sync-done-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>'
+    const WARN_ICON = '<svg class="fm-sync-done-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 21h20L12 3z"/><path d="M12 10v5M12 18h.01"/></svg>'
+
+    /** Prominent completion box (success, warning or error); the caller places it, then call focusBox. */
+    function completionBoxHtml(opts: { variant: 'success' | 'warning' | 'error'; title: string; lines: string[]; warnings?: string[]; errors?: string[]; recheck?: boolean }): string {
+      const cls = opts.variant === 'success' ? 'fm-alert-success' : opts.variant === 'warning' ? 'fm-alert-warning' : 'fm-alert-error'
+      const list = (items: string[] | undefined, label: string) => items?.length
+        ? `<details open><summary>${escapeHtml(label)} (${items.length})</summary><ul>${items.map(i => `<li>${escapeHtml(i)}</li>`).join('')}</ul></details>` : ''
+      return `<div class="${cls} fm-sync-done" data-sync-done role="${opts.variant === 'success' ? 'status' : 'alert'}" tabindex="-1">
+        <div class="fm-sync-done-head">${opts.variant === 'success' ? CHECK_ICON : WARN_ICON}<strong>${escapeHtml(opts.title)}</strong></div>
+        ${opts.lines.map(l => `<p>${escapeHtml(l)}</p>`).join('')}
+        ${list(opts.warnings, t('filamentdb.warnings'))}${list(opts.errors, t('filamentdb.errors'))}
+        ${opts.recheck ? `<button type="button" class="fm-btn fm-btn-fdb" data-sync-recheck>${escapeHtml(t('filamentdb.syncRecheck'))}</button>` : ''}
+      </div>`
+    }
+
+    function focusBox(root: ParentNode) {
+      const box = root.querySelector<HTMLElement>('[data-sync-done]')
+      if (!box) return
+      box.querySelector('[data-sync-recheck]')?.addEventListener('click', () => document.getElementById('btn-sync-linked')?.click())
+      box.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
+      box.focus({ preventScroll: true })
+    }
+
+    /** Selection -> packages of at most `size` entries; manufacturers first, one entry never split. */
+    function linkedBatches(selection: ReturnType<typeof collectLinkedSelection>, size = LINKED_BATCH_SIZE) {
+      const out: { manufacturers: typeof selection.manufacturers; filaments: typeof selection.filaments }[] = []
+      for (let i = 0; i < selection.manufacturers.length; i += size) out.push({ manufacturers: selection.manufacturers.slice(i, i + size), filaments: [] })
+      for (let i = 0; i < selection.filaments.length; i += size) out.push({ manufacturers: [], filaments: selection.filaments.slice(i, i + size) })
+      return out
+    }
+
     async function applyLinkedUpdates(tree: HTMLElement) {
       const btn = document.getElementById('btn-sync-linked-apply') as HTMLButtonElement
       const done = document.getElementById('sync-linked-done')!
+      const out = document.getElementById('sync-linked-result')!
       const selection = collectLinkedSelection(tree)
-      if (selection.filaments.length === 0 && selection.manufacturers.length === 0) return
-      btn.disabled = true
+      const total = selection.filaments.length + selection.manufacturers.length
+      if (total === 0) return
+      const unselected = tree.querySelectorAll('.chg-cb:not(:checked)').length
+      const lockables = () => [
+        ...out.querySelectorAll<HTMLInputElement | HTMLButtonElement>('#sync-linked-tree input, #sync-linked-tree button, #linked-sel-all, #linked-sel-none, #btn-sync-linked-apply'),
+        document.getElementById('btn-sync-linked') as HTMLButtonElement,
+      ]
+      const setLocked = (locked: boolean) => lockables().forEach(el => { el.disabled = locked })
+      setLocked(true)
       btn.textContent = t('filamentdb.syncLinkedUpdating')
+      const sum = { filaments: 0, manufacturers: 0, logos: 0 }
+      const warnings: string[] = []
+      const errors: string[] = []
+      let processed = 0
+      let failure: string | null = null
+      const progress = () => {
+        const label = t('filamentdb.syncLinkedProgress', { done: processed, total })
+        if (!updateProgressBar(done, processed, total, label)) done.innerHTML = progressBarHtml(processed, total, label)
+      }
+      progress()
       try {
-        const response = await fetch('/api/v1/admin/system/filamentdb-import/update-linked', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfToken() },
-          credentials: 'include',
-          body: JSON.stringify({ snapshot_id: linkedSnapshotId, ...selection }),
-          signal: getAbortSignal(),
-        })
-        if (!response.ok) {
-          const data = await response.json().catch(() => ({}))
-          throw new Error(data.detail?.message || t('filamentdb.syncLinkedFailed'))
+        for (const batch of linkedBatches(selection)) {
+          const response = await fetch('/api/v1/admin/system/filamentdb-import/update-linked', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfToken() },
+            credentials: 'include',
+            body: JSON.stringify({ snapshot_id: linkedSnapshotId, ...batch }),
+            signal: getAbortSignal(),
+          })
+          if (!response.ok) {
+            const data = await response.json().catch(() => ({}))
+            failure = data.detail?.message || t('filamentdb.syncLinkedFailed')
+            break
+          }
+          const result: ImportResult = await response.json()
+          sum.filaments += result.filaments_updated ?? 0
+          sum.manufacturers += result.manufacturers_updated ?? 0
+          sum.logos += result.logos_downloaded ?? 0
+          warnings.push(...(result.warnings ?? []))
+          errors.push(...(result.errors ?? []))
+          processed += batch.manufacturers.length + batch.filaments.length
+          progress()
         }
-        const result: ImportResult = await response.json()
-        const errors = result.errors ?? []
-        const warnings = result.warnings ?? []
-        let html = `<div style="font-size: 0.9rem; color: ${errors.length ? 'var(--error-text)' : 'var(--accent-2)'};">${escapeHtml(t('filamentdb.syncLinkedDone', { count: result.filaments_updated, manufacturers: result.manufacturers_updated ?? 0 }))}</div>`
-        if (warnings.length) {
-          html += `<ul style="padding-left: 20px; font-size: 0.85rem; color: var(--text-muted);">${warnings.map(w => `<li>${escapeHtml(w)}</li>`).join('')}</ul>`
-        }
-        if (errors.length) {
-          html += `<ul style="padding-left: 20px; font-size: 0.85rem; color: var(--error-text);">${errors.map(e => `<li>${escapeHtml(e)}</li>`).join('')}</ul>`
-        }
-        done.innerHTML = html
       } catch (err) {
         if (isAbortError(err)) return
-        done.innerHTML = linkedMsg(err instanceof Error ? err.message : String(err), true)
-      } finally {
-        btn.disabled = false
-        btn.textContent = t('filamentdb.syncLinkedUpdateSelected')
+        failure = err instanceof Error ? err.message : String(err)
       }
+      // Replace the proposals: only the box (and the link check section) stay.
+      const issues = document.getElementById('link-issues')
+      issues?.remove()
+      const counts = t('filamentdb.syncDoneCounts', { filaments: sum.filaments, manufacturers: sum.manufacturers, logos: sum.logos })
+      let box: string
+      if (failure !== null) {
+        box = completionBoxHtml({
+          variant: 'error', title: t('filamentdb.syncPartialTitle'),
+          lines: [t('filamentdb.syncPartialText', { done: processed, total, rest: total - processed, error: failure }), counts],
+          warnings, errors, recheck: true,
+        })
+      } else {
+        const lines = [counts]
+        if (unselected > 0) lines.push(t('filamentdb.syncDoneUnselected', { count: unselected }))
+        box = completionBoxHtml({
+          variant: errors.length ? 'warning' : 'success', title: t('filamentdb.syncDoneTitle'), lines, warnings, errors, recheck: true,
+        })
+      }
+      out.innerHTML = box
+      if (issues) out.appendChild(issues)
+      document.getElementById('btn-sync-linked')?.removeAttribute('disabled')
+      focusBox(out)
     }
 
     document.getElementById('btn-import')?.addEventListener('click', async () => {

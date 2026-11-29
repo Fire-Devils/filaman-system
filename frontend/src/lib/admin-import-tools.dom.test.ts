@@ -4,9 +4,12 @@ import { bootAstroPage } from '../../tests/helpers/astro-page'
 import { initSpoolmanImportController } from './spoolman-import-controller'
 import { initSpoolmanRepairController } from './spoolman-repair-controller'
 import { fakeSpoolmanApi } from './spoolman-controller-test-support'
+import { progressBarHtml, updateProgressBar } from './progress-bar'
 
 afterEach(() => { document.body.replaceChildren(); vi.unstubAllGlobals() })
 const dependencies = {
+  progressBarHtml,
+  updateProgressBar,
   initI18n: async () => {},
   t: (key: string) => key,
   getAbortSignal: () => new AbortController().signal,
@@ -229,4 +232,115 @@ it('renders sendable-only manufacturer groups without checkboxes and replaces th
   expect(openContributeDialog).toHaveBeenCalledWith(expect.objectContaining({ type: 'manufacturer', localId: 1 }))
   expect(document.querySelector('.btn-mfr-send')).toBeNull()
   expect(document.querySelectorAll('[data-fdb-status="pending"]')).toHaveLength(2)
+})
+
+const filGroup = (count: number, withMfr = true) => [{
+  fdb_manufacturer_id: 5, local_id: 1, name: 'Acme',
+  changes: withMfr ? [{ field: 'url', old: 'a.com', new: 'acme.com' }] : [],
+  filaments: Array.from({ length: count }, (_, i) => ({
+    fdb_id: 100 + i, local_id: 10 + i, designation: `PLA ${i}`, changes: [{ field: 'price', old: 1, new: 2 }, { field: 'name', old: 'a', new: 'b' }],
+  })),
+}]
+const updateCalls = (fetch: { mock: { calls: unknown[][] } }) => fetch.mock.calls.filter(c => String(c[0]).endsWith('/update-linked'))
+  .map(c => JSON.parse((c[1] as RequestInit).body as string))
+
+it('shows an indeterminate progress bar while checking and sends the selection in packages, manufacturers first', async () => {
+  let release: () => void = () => {}
+  const gate = new Promise<void>(resolve => { release = resolve })
+  const fetch = vi.fn(async (url: string) => {
+    if (url.endsWith('/diff-linked')) {
+      await gate
+      return Response.json({ snapshot_id: 'snap', linked_count: 25, unlinked_count: 0, identical_count: 0, manufacturers: filGroup(25), link_issues: [], relinked: [] })
+    }
+    return Response.json({ filaments_updated: 10, manufacturers_updated: 1, logos_downloaded: 0, errors: [], warnings: [] })
+  })
+  vi.stubGlobal('fetch', fetch)
+  await bootAstroPage('admin/system/filamentdb-import', {
+    ...dependencies, checkFilamentDbActive: async () => true, isAbortError: () => false,
+    toColorSwatchBackground: () => '', createFilamentDbLookup: vi.fn(), fuzzyTokenScore: () => 0, FILAMENTDB_SITE_URL: 'https://db.example',
+  })
+  document.querySelector<HTMLButtonElement>('#btn-sync-linked')!.click()
+  await vi.waitFor(() => expect(document.querySelector('#sync-linked-result .fm-progress-indeterminate')).not.toBeNull())
+  expect(document.querySelector('#sync-linked-result [role="progressbar"]')!.hasAttribute('aria-valuenow')).toBe(false)
+  release()
+  await vi.waitFor(() => expect(document.getElementById('btn-sync-linked-apply')).not.toBeNull())
+  document.getElementById('btn-sync-linked-apply')!.click()
+  await vi.waitFor(() => expect(document.querySelector('[data-sync-done]')).not.toBeNull())
+  const calls = updateCalls(fetch)
+  expect(calls).toHaveLength(4)
+  expect(calls.every(c => c.snapshot_id === 'snap')).toBe(true)
+  expect(calls[0].manufacturers).toHaveLength(1)
+  expect(calls[0].filaments).toEqual([])
+  expect(calls.slice(1).map(c => c.filaments.length)).toEqual([10, 10, 5])
+  expect(calls.slice(1).every(c => c.manufacturers.length === 0)).toBe(true)
+  expect(calls[1].filaments[0].fields).toHaveLength(2)
+})
+
+it('replaces the proposals by a success box after applying and keeps the link check section', async () => {
+  const fetch = vi.fn(async (url: string) => {
+    if (url.endsWith('/diff-linked')) {
+      return Response.json({
+        snapshot_id: 'snap', linked_count: 2, unlinked_count: 0, identical_count: 0, manufacturers: filGroup(2),
+        link_issues: [linkIssue({})], relinked: [],
+      })
+    }
+    return Response.json({ filaments_updated: 2, manufacturers_updated: 1, logos_downloaded: 1, errors: [], warnings: ['careful <b>'] })
+  })
+  vi.stubGlobal('fetch', fetch)
+  await bootAstroPage('admin/system/filamentdb-import', {
+    ...dependencies, checkFilamentDbActive: async () => true, isAbortError: () => false,
+    toColorSwatchBackground: () => '', createFilamentDbLookup: vi.fn(), fuzzyTokenScore: () => 0, FILAMENTDB_SITE_URL: 'https://db.example',
+  })
+  document.querySelector<HTMLButtonElement>('#btn-sync-linked')!.click()
+  await vi.waitFor(() => expect(document.getElementById('btn-sync-linked-apply')).not.toBeNull())
+  const unchecked = document.querySelector<HTMLInputElement>('.chg-cb[data-field="name"]')!
+  unchecked.checked = false; unchecked.dispatchEvent(new Event('change', { bubbles: true }))
+  document.getElementById('btn-sync-linked-apply')!.click()
+  await vi.waitFor(() => expect(document.querySelector('[data-sync-done]')).not.toBeNull())
+  for (const id of ['sync-linked-tree', 'linked-sel-all', 'linked-sel-none', 'btn-sync-linked-apply']) expect(document.getElementById(id)).toBeNull()
+  const box = document.querySelector<HTMLElement>('[data-sync-done]')!
+  expect(box.getAttribute('role')).toBe('status')
+  expect(box.classList.contains('fm-alert-success')).toBe(true)
+  expect(box.textContent).toContain('filamentdb.syncDoneTitle')
+  expect(box.textContent).toContain('filamentdb.syncDoneCounts')
+  expect(box.textContent).toContain('filamentdb.syncDoneUnselected')
+  expect(box.textContent).toContain('careful <b>')
+  expect(box.querySelector('b')).toBeNull()
+  expect(document.activeElement).toBe(box)
+  expect(document.getElementById('sync-linked-result')!.firstElementChild).toBe(box)
+  expect(document.getElementById('link-issues')).not.toBeNull()
+  expect(document.querySelector<HTMLButtonElement>('#btn-sync-linked')!.disabled).toBe(false)
+  box.querySelector<HTMLButtonElement>('[data-sync-recheck]')!.click()
+  await vi.waitFor(() => expect(fetch.mock.calls.filter(c => String(c[0]).endsWith('/diff-linked'))).toHaveLength(2))
+})
+
+it('stops at the first failing package, reports the partial result and sends nothing twice', async () => {
+  let n = 0
+  const fetch = vi.fn(async (url: string) => {
+    if (url.endsWith('/diff-linked')) {
+      return Response.json({ snapshot_id: 'snap', linked_count: 25, unlinked_count: 0, identical_count: 0, manufacturers: filGroup(25, false), link_issues: [], relinked: [] })
+    }
+    n += 1
+    if (n === 2) return Response.json({ detail: { message: 'Boom <i>x</i>' } }, { status: 500 })
+    return Response.json({ filaments_updated: 10, manufacturers_updated: 0, logos_downloaded: 0, errors: [], warnings: [] })
+  })
+  vi.stubGlobal('fetch', fetch)
+  await bootAstroPage('admin/system/filamentdb-import', {
+    ...dependencies, checkFilamentDbActive: async () => true, isAbortError: () => false,
+    toColorSwatchBackground: () => '', createFilamentDbLookup: vi.fn(), fuzzyTokenScore: () => 0, FILAMENTDB_SITE_URL: 'https://db.example',
+  })
+  document.querySelector<HTMLButtonElement>('#btn-sync-linked')!.click()
+  await vi.waitFor(() => expect(document.getElementById('btn-sync-linked-apply')).not.toBeNull())
+  document.getElementById('btn-sync-linked-apply')!.click()
+  await vi.waitFor(() => expect(document.querySelector('[data-sync-done]')).not.toBeNull())
+  const calls = updateCalls(fetch)
+  expect(calls).toHaveLength(2)
+  expect(calls[0].filaments.map((f: { fdb_id: number }) => f.fdb_id)).not.toEqual(calls[1].filaments.map((f: { fdb_id: number }) => f.fdb_id))
+  const box = document.querySelector<HTMLElement>('[data-sync-done]')!
+  expect(box.getAttribute('role')).toBe('alert')
+  expect(box.classList.contains('fm-alert-error')).toBe(true)
+  expect(box.textContent).toContain('filamentdb.syncPartialTitle')
+  expect(box.textContent).toContain('filamentdb.syncPartialText')
+  expect(document.getElementById('sync-linked-tree')).toBeNull()
+  expect(box.querySelector('[data-sync-recheck]')).not.toBeNull()
 })

@@ -47,7 +47,11 @@ export function bindColorCleanup({ scope, getColors, getVisible, reload, signal,
   let tab: Tab = 'duplicates'
   let returnTab: Tab | undefined
   const unusedOff = new Set<number>()
-  const renameDraft = new Map<number, { checked: boolean; name: string }>()
+  const renameDraft = new Map<number, { checked: boolean; name: string; touched?: boolean }>()
+  // FilaMan-DB name suggestions per color id; loaded once per dialog opening (best effort, silent on failure).
+  let dbNames = new Map<number, { name: string; count: number }[]>()
+  let dbState: 'idle' | 'loading' | 'done' = 'idle'
+  let dbLoad: AbortController | undefined
   const hiddenOff = new Set<string>()
   const skipped = new Set<string>()
   let groupIndex = 0
@@ -94,18 +98,70 @@ export function bindColorCleanup({ scope, getColors, getVisible, reload, signal,
       <button type="button" data-cleanup-act class="fm-btn fm-btn-danger"></button>`
   }
 
+  const dbDefault = (id: number) => { const names = dbNames.get(id); return names?.length ? { checked: names.length === 1, name: names[0].name } : undefined }
+  const chipsHtml = (id: number) => {
+    const names = dbNames.get(id)
+    if (!names?.length) return ''
+    return `<span class="fm-field-hint">${escapeHtml(t('colors.cleanup.dbSuggestions'))}</span>${names.map((entry, index) =>
+      `<button type="button" class="fm-btn fm-btn-outline fm-cleanup-chip" data-unnamed-chip="${id}" data-chip-index="${index}" ${busy ? 'disabled' : ''} title="${escapeHtml(t('colors.cleanup.dbChip', { name: entry.name, count: entry.count }))}">${escapeHtml(entry.name)} <small>${escapeHtml(t('colors.cleanup.dbSource'))} · ${entry.count}</small></button>`).join('')}`
+  }
+  function applyDbNames() {
+    if (tab !== 'unnamed' || mode !== 'duplicates') return
+    for (const row of snapshot.unnamed) {
+      const draft = renameDraft.get(row.id)
+      const holder = content.querySelector<HTMLElement>(`[data-unnamed-chips="${row.id}"]`)
+      if (!draft || !holder) continue
+      const suggestion = dbDefault(row.id)
+      if (suggestion && !row.suggestion && !draft.touched && !draft.name.trim()) {
+        draft.name = suggestion.name; draft.checked = suggestion.checked
+        const input = content.querySelector<HTMLInputElement>(`[data-unnamed-name="${row.id}"]`)
+        const box = content.querySelector<HTMLInputElement>(`[data-unnamed-check="${row.id}"]`)
+        if (input) input.value = draft.name
+        if (box) box.checked = draft.checked
+      }
+      holder.innerHTML = chipsHtml(row.id)
+    }
+    syncTab()
+  }
+  async function loadDbNames() {
+    if (dbState !== 'idle' || !canRename) return
+    dbState = 'loading'
+    const controller = new AbortController()
+    dbLoad = controller
+    const onAbort = () => controller.abort()
+    signal.addEventListener('abort', onAbort, { once: true })
+    try {
+      const response = await fetch('/api/v1/filamentdb/color-names', { credentials: 'include', signal: controller.signal })
+      if (!response.ok) return
+      const data = await response.json()
+      if (controller.signal.aborted || dbLoad !== controller || !data || data.available !== true || !Array.isArray(data.items)) return
+      const next = new Map<number, { name: string; count: number }[]>()
+      for (const entry of data.items) {
+        if (!entry || typeof entry.color_id !== 'number' || !Array.isArray(entry.names)) continue
+        const names = entry.names.filter((n: any) => n && typeof n.name === 'string' && n.name.trim()).slice(0, 5)
+          .map((n: any) => ({ name: String(n.name), count: Number(n.count) || 0 }))
+        if (names.length) next.set(entry.color_id, names)
+      }
+      dbNames = next
+      applyDbNames()
+    } catch { /* optional hint: stay silent */ }
+    finally { signal.removeEventListener('abort', onAbort); if (dbLoad === controller) dbState = 'done' }
+  }
+
   function renderUnnamed() {
     const rows = snapshot.unnamed.filter(row => itemById(row.id))
     if (!rows.length) { content.innerHTML = `<p role="status">${t('colors.cleanup.noUnnamed')}</p>`; return }
-    for (const row of rows) if (!renameDraft.has(row.id)) renameDraft.set(row.id, { checked: !!row.suggestion, name: row.suggestion ?? '' })
+    for (const row of rows) if (!renameDraft.has(row.id)) renameDraft.set(row.id, row.suggestion ? { checked: true, name: row.suggestion } : dbDefault(row.id) ?? { checked: false, name: '' })
     content.innerHTML = `<p class="fm-field-hint">${t('colors.cleanup.unnamedHint')}</p>${bulkButtons()}
       <ul class="fm-cleanup-rows">${rows.map(row => { const color = itemById(row.id)!; const draft = renameDraft.get(row.id)!
         return `<li class="fm-cleanup-row"><label><input type="checkbox" class="fm-checkbox" data-unnamed-check="${row.id}" aria-label="${escapeHtml(t('colors.cleanup.rowSelect', { name: color.hex_code }))}" ${draft.checked ? 'checked' : ''} />
           ${swatchRow(color)}<code>${escapeHtml(color.hex_code)}</code></label>
           <span class="fm-field-hint">${t('colors.cleanup.filamentCount', { count: row.filament_count })}</span>
-          <input type="text" class="fm-input" maxlength="100" data-unnamed-name="${row.id}" value="${escapeHtml(draft.name)}" placeholder="${escapeHtml(t('colors.cleanup.noSuggestion'))}" aria-label="${escapeHtml(t('colors.cleanup.nameFor', { hex: color.hex_code }))}" /></li>` }).join('')}</ul>
+          <input type="text" class="fm-input" maxlength="100" data-unnamed-name="${row.id}" value="${escapeHtml(draft.name)}" placeholder="${escapeHtml(t('colors.cleanup.noSuggestion'))}" aria-label="${escapeHtml(t('colors.cleanup.nameFor', { hex: color.hex_code }))}" />
+          <div class="fm-cleanup-chips" data-unnamed-chips="${row.id}">${chipsHtml(row.id)}</div></li>` }).join('')}</ul>
       <button type="button" data-cleanup-act class="fm-btn fm-btn-primary"></button>`
     content.querySelectorAll<HTMLInputElement>('[data-unnamed-name]').forEach(input => { input.value = renameDraft.get(Number(input.dataset.unnamedName))?.name ?? '' })
+    void loadDbNames()
   }
 
   function renderHidden() {
@@ -289,6 +345,7 @@ export function bindColorCleanup({ scope, getColors, getVisible, reload, signal,
     if (!keepSkipped) {
       returnTab = undefined
       unusedOff.clear(); renameDraft.clear(); hiddenOff.clear()
+      dbLoad?.abort(); dbLoad = undefined; dbNames = new Map(); dbState = 'idle'
       skipped.clear(); reviewKey = ''; incompleteReview = false
       if (nextMode === 'delete') deleteIds = new Set(selection)
       if (nextMode === 'selected') selectedIds = new Set(selection)
@@ -382,7 +439,7 @@ export function bindColorCleanup({ scope, getColors, getVisible, reload, signal,
     const target = event.target
     if (target instanceof HTMLInputElement && mode === 'duplicates' && tab !== 'duplicates') {
       if (target.hasAttribute('data-unused-entry')) { const id = Number(target.dataset.unusedEntry); if (target.checked) unusedOff.delete(id); else unusedOff.add(id) }
-      else if (target.hasAttribute('data-unnamed-check')) { const draft = renameDraft.get(Number(target.dataset.unnamedCheck)); if (draft) draft.checked = target.checked }
+      else if (target.hasAttribute('data-unnamed-check')) { const draft = renameDraft.get(Number(target.dataset.unnamedCheck)); if (draft) { draft.checked = target.checked; draft.touched = true } }
       else if (target.hasAttribute('data-hidden-check')) { const row = snapshot.hidden_names[Number(target.dataset.hiddenCheck)]; if (row) { if (target.checked) hiddenOff.delete(hiddenKey(row)); else hiddenOff.add(hiddenKey(row)) } }
       syncTab()
       return
@@ -402,7 +459,7 @@ export function bindColorCleanup({ scope, getColors, getVisible, reload, signal,
     const target = event.target
     if (target instanceof HTMLInputElement && target.hasAttribute('data-unnamed-name')) {
       const draft = renameDraft.get(Number(target.dataset.unnamedName))
-      if (draft) draft.name = target.value
+      if (draft) { draft.name = target.value; draft.touched = true }
       syncTab()
     }
   }, { signal })
@@ -449,9 +506,22 @@ export function bindColorCleanup({ scope, getColors, getVisible, reload, signal,
     if (button.hasAttribute('data-cleanup-all') || button.hasAttribute('data-cleanup-none')) {
       const on = button.hasAttribute('data-cleanup-all')
       if (tab === 'unused') unusedItems().forEach(color => on ? unusedOff.delete(color.id) : unusedOff.add(color.id))
-      else if (tab === 'unnamed') snapshot.unnamed.forEach(row => { const draft = renameDraft.get(row.id); if (draft) draft.checked = on })
+      else if (tab === 'unnamed') snapshot.unnamed.forEach(row => { const draft = renameDraft.get(row.id); if (draft) { draft.checked = on && !!draft.name.trim(); draft.touched = true } })
       else snapshot.hidden_names.forEach(row => on ? hiddenOff.delete(hiddenKey(row)) : hiddenOff.add(hiddenKey(row)))
-      content.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach(input => { input.checked = on })
+      if (tab === 'unnamed') content.querySelectorAll<HTMLInputElement>('[data-unnamed-check]').forEach(input => { input.checked = !!renameDraft.get(Number(input.dataset.unnamedCheck))?.checked })
+      else content.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach(input => { input.checked = on })
+      syncTab()
+      return
+    }
+    if (button.hasAttribute('data-unnamed-chip')) {
+      const id = Number(button.dataset.unnamedChip)
+      const draft = renameDraft.get(id)
+      if (!draft || tab !== 'unnamed') return
+      draft.name = dbNames.get(id)?.[Number(button.dataset.chipIndex)]?.name ?? ''; draft.checked = !!draft.name.trim(); draft.touched = true
+      const input = content.querySelector<HTMLInputElement>(`[data-unnamed-name="${id}"]`)
+      const box = content.querySelector<HTMLInputElement>(`[data-unnamed-check="${id}"]`)
+      if (input) input.value = draft.name
+      if (box) box.checked = draft.checked
       syncTab()
       return
     }

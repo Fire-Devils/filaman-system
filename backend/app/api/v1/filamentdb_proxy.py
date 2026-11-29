@@ -18,14 +18,16 @@ from sqlalchemy import func, select
 
 from app.api.deps import DBSession, PrincipalDep, RequirePermission, ensure_any_permission
 from app.core.config import MANUFACTURER_LOGO_DIR, settings
-from app.models import Manufacturer
+from app.models import Color, Manufacturer
 from app.models.plugin import InstalledPlugin
+from app.services.color_cleanup import is_unnamed_color_name
 from app.services.fdb_color_library import ColorLibrary, fdb_color_entries
 from app.services.extra_field_validation import normalize_numeric_range
 from app.services.filamentdb_import_service import (
     _fdb_id_of,
     apply_manufacturer_redirects,
     find_local_manufacturer,
+    color_names_overview,
     link_issues_overview,
 )
 from app.services.filamentdb_field_mapping import standard_filamentdb_fields
@@ -88,6 +90,24 @@ async def list_link_issues(db: DBSession, _principal: PrincipalDep):
         return await link_issues_overview(db)
     except Exception:  # noqa: BLE001
         logger.warning("FilamentDB link-issues failed", exc_info=True)
+        return empty
+
+
+@router.get("/color-names")
+async def list_color_names(db: DBSession, _principal: PrincipalDep):
+    """Farbnamen-Vorschlaege der FilaMan-DB fuer unbenannte lokale Farben (rein lesend)."""
+    empty = {"available": False, "items": []}
+    plugin = (
+        await db.execute(select(InstalledPlugin).where(InstalledPlugin.plugin_key == "filamentdb_import"))
+    ).scalar_one_or_none()
+    if plugin is None or not plugin.is_active:
+        return empty
+    try:
+        rows = (await db.execute(select(Color.id, Color.name, Color.hex_code).order_by(Color.id))).all()
+        unnamed = [(r.id, r.hex_code) for r in rows if is_unnamed_color_name(r.name)]
+        return await color_names_overview(db, unnamed)
+    except Exception:  # noqa: BLE001
+        logger.warning("FilamentDB color-names failed", exc_info=True)
         return empty
 
 

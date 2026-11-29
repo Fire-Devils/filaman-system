@@ -28,6 +28,7 @@ from app.services.fdb_color_library import (
     color_key,
     colors_diff,
     fdb_color_entries,
+    hex_key,
     real_name,
 )
 from app.services.fdb_protection import (
@@ -1564,8 +1565,19 @@ class FilamentDBImportService:
             ordered.append((position if position >= 1 else 10**6, index, hex_code.lower()))
         return [hex_code for _, _, hex_code in sorted(ordered)]
 
-    async def _linked_detail(self, snapshot_id: str | None = None) -> dict[str, Any]:
-        """Abweichungen aller verknuepften Filamente, nach Hersteller gruppiert."""
+    async def _linked_detail(
+        self,
+        snapshot_id: str | None = None,
+        only_fdb_fils: set[int] | None = None,
+        only_fdb_mfrs: set[int] | None = None,
+        with_logos: bool = True,
+    ) -> dict[str, Any]:
+        """Abweichungen aller verknuepften Filamente, nach Hersteller gruppiert.
+
+        Optionaler Filter (fuer Teil-Updates): nur die angefragten FDB-Filament-/Hersteller-IDs
+        werden verglichen, Logos nur fuer angefragte Hersteller und nur mit ``with_logos``.
+        Pro Eintrag ist das Ergebnis identisch zum ungefilterten Lauf.
+        """
         snapshot = await self._fetch_sync_data(snapshot_id=snapshot_id)
         data = snapshot.data
         all_mfrs = list((await self.db.execute(select(Manufacturer).order_by(Manufacturer.id))).scalars().all())
@@ -1576,6 +1588,15 @@ class FilamentDBImportService:
         if redirected["relinked"]:
             await self.db.commit()
         linked, unlinked_count = await self._linked_local_filaments()
+        if only_fdb_fils is not None:
+            # Filamente angefragter Hersteller bleiben dabei: ein Hersteller ohne eigene ID wird ueber sie zugeordnet.
+            wanted_mfrs = only_fdb_mfrs or set()
+            via_mfr = {
+                f["id"]
+                for f in data.get("filaments", [])
+                if f.get("id") and wanted_mfrs and _resolve_mfr_id(f) in wanted_mfrs
+            }
+            linked = {k: v for k, v in linked.items() if k in only_fdb_fils or k in via_mfr}
 
         if linked:
             diff = await self.diff_filaments(
@@ -1662,6 +1683,7 @@ class FilamentDBImportService:
                 and _is_active(fdb_mfr_all[stored_id])
                 and m.id not in conflicted
                 and stored_id not in groups
+                and (only_fdb_mfrs is None or stored_id in only_fdb_mfrs)
             ):
                 groups[stored_id] = {"filaments": [], "local_mfr_ids": {m.id}}
         linked_manufacturer_count = sum(1 for m in all_mfrs if _fdb_id_of(m) is not None)
@@ -1760,7 +1782,14 @@ class FilamentDBImportService:
             pending.append((fdb_mfr_id, group, mfr, name, mfr_changes, fdb_mfr))
 
         logo_changes = await self._fetch_logo_changes(
-            [(m, f) for _, _, m, _, _, f in pending if m is not None and not m.fdb_protected],
+            [
+                (m, f)
+                for mid, _, m, _, _, f in pending
+                if with_logos
+                and (only_fdb_mfrs is None or mid in only_fdb_mfrs)
+                and m is not None
+                and not m.fdb_protected
+            ],
             warnings,
             logo_cache,
             logo_ts,
@@ -2019,7 +2048,15 @@ class FilamentDBImportService:
         if not filaments and not manufacturers:
             return result
         self._color_lib = None
-        detail = await self._linked_detail(snapshot_id)
+        wants_logos = any(
+            f in self._LOGO_KINDS for req in manufacturers or [] for f in (req.get("fields") or [])
+        )
+        detail = await self._linked_detail(
+            snapshot_id,
+            only_fdb_fils={r.get("fdb_id") for r in filaments or []},
+            only_fdb_mfrs={r.get("fdb_manufacturer_id") for r in manufacturers or []},
+            with_logos=wants_logos,
+        )
         snapshot = await self._fetch_sync_data(snapshot_id=detail["snapshot_id"])
         fdb_fils = {f["id"]: f for f in snapshot.data.get("filaments", []) if f.get("id")}
         fil_index = {f["fdb_id"]: f for g in detail["manufacturers"] for f in g["filaments"]}
@@ -2993,6 +3030,34 @@ def reset_link_check_cache() -> None:
     _link_check_cache.clear()
 
 
+def _color_names_by_hex(data: dict[str, Any]) -> dict[str, list[tuple[str, int]]]:
+    """Echte Farbnamen aktiver DB-Filamente je Hex-Schluessel, haeufigste zuerst (max. 5)."""
+    per_hex: dict[str, dict[str, Counter]] = {}
+    for fil in data.get("filaments", []):
+        if not isinstance(fil, dict) or not _is_active(fil):
+            continue
+        seen: set[tuple[str, str]] = set()
+        for entry in fdb_color_entries(fil):
+            name = entry["name"]
+            if not name:
+                continue
+            hk = hex_key(entry["hex_code"])
+            ident = (hk, name.casefold())
+            if ident in seen:
+                continue
+            seen.add(ident)
+            per_hex.setdefault(hk, {}).setdefault(name.casefold(), Counter())[name] += 1
+    out: dict[str, list[tuple[str, int]]] = {}
+    for hk, groups in per_hex.items():
+        rows: list[tuple[str, int]] = []
+        for spellings in groups.values():
+            best = min(spellings, key=lambda n: (-spellings[n], n))
+            rows.append((best, sum(spellings.values())))
+        rows.sort(key=lambda r: (-r[1], r[0].casefold(), r[0]))
+        out[hk] = rows[:5]
+    return out
+
+
 def _light_side(data: dict[str, Any]) -> dict[str, Any]:
     """Nur IDs, Aktiv-Flags, Namen und Redirects der DB-Seite behalten (nicht den Snapshot)."""
     return {
@@ -3002,6 +3067,7 @@ def _light_side(data: dict[str, Any]) -> dict[str, Any]:
         "redirects": parse_manufacturer_redirects(data),
         "has_fils": bool(data.get("filaments")),
         "has_mfrs": bool(data.get("manufacturers")),
+        "color_names": _color_names_by_hex(data),
     }
 
 
@@ -3085,3 +3151,21 @@ async def link_issues_overview(db: AsyncSession) -> dict[str, Any]:
             if i["entity"] == "filament"
         ],
     }
+
+
+async def color_names_overview(db: AsyncSession, unnamed: list[tuple[int, str]]) -> dict[str, Any]:
+    """FilaMan-DB-Namensvorschlaege fuer unbenannte lokale Farben ``(id, hex)``."""
+    if not unnamed:
+        return {"available": True, "items": []}
+    side = await _link_check_side(db)
+    if side is None or not side["has_fils"]:
+        return {"available": False, "items": []}
+    names = side.get("color_names", {})
+    items = []
+    for color_id, hex_code in unnamed:
+        rows = names.get(hex_key(hex_code))
+        if rows:
+            items.append(
+                {"color_id": color_id, "names": [{"name": n, "count": c} for n, c in rows]}
+            )
+    return {"available": True, "items": items}

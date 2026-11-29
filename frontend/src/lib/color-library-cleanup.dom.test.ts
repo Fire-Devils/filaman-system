@@ -8,7 +8,7 @@ vi.mock('./color-wheel', async importOriginal => ({
   ...await importOriginal<typeof import('./color-wheel')>(), neutralWheelPalette: vi.fn(() => ({ background: 'none' })),
 }))
 const controllers: AbortController[] = []
-afterEach(() => { controllers.splice(0).forEach(controller => controller.abort()); vi.unstubAllGlobals(); document.body.innerHTML = '' })
+afterEach(() => { colorNamesReply = undefined; controllers.splice(0).forEach(controller => controller.abort()); vi.unstubAllGlobals(); document.body.innerHTML = '' })
 async function setup(items: CleanupColor[], groups: number[][]) {
   document.body.innerHTML = await colorCleanupFixture()
   const dialog = document.querySelector('dialog')!
@@ -280,7 +280,10 @@ it('keeps the draft available and blocks merge through repeated failed review re
   expect(control.commands).toHaveLength(1)
 })
 
+let colorNamesReply: (() => Promise<unknown>) | undefined
+const colorNameCalls: string[] = []
 async function setupTabs(extra: Record<string, unknown>, flags: { canMerge?: boolean; canDelete?: boolean; canRename?: boolean; canAdopt?: boolean } = {}, status = 200) {
+  colorNameCalls.length = 0
   document.body.innerHTML = await colorCleanupFixture()
   const dialog = document.querySelector('dialog')!
   dialog.showModal = () => { dialog.open = true }
@@ -291,6 +294,11 @@ async function setupTabs(extra: Record<string, unknown>, flags: { canMerge?: boo
     if (options?.method === 'POST') {
       commands.push({ url, body: JSON.parse(String(options.body)) })
       return { ok: status === 200, status, json: async () => status === 200 ? {} : { detail: { message: 'Reload and check again' } } }
+    }
+    if (url.includes('/filamentdb/color-names')) {
+      colorNameCalls.push(url)
+      if (!colorNamesReply) return { ok: false, status: 404, json: async () => ({}) }
+      return { ok: true, json: colorNamesReply }
     }
     return { ok: true, json: async () => ({ items: structuredClone(items), groups: [], ...extra }) }
   }))
@@ -381,4 +389,83 @@ it('treats missing unnamed and hidden_names fields as empty lists', async () => 
   expect(tabs()).toEqual(['Duplicates (0)', 'Unused (4)', 'Unnamed (0)', 'Hidden names (0)'])
   await tab('unnamed'); expect(control.dialog.textContent).toContain('No unnamed colors.')
   await tab('hidden'); expect(control.dialog.textContent).toContain('No hidden names.')
+})
+
+const dbReply = (items: unknown[]) => { colorNamesReply = async () => ({ available: true, items }) }
+const nameOf = (id: number) => document.querySelector<HTMLInputElement>(`[data-unnamed-name="${id}"]`)!
+const checkOf = (id: number) => document.querySelector<HTMLInputElement>(`[data-unnamed-check="${id}"]`)!
+const chips = (id: number) => [...document.querySelectorAll<HTMLButtonElement>(`[data-unnamed-chip="${id}"]`)]
+it('unnamed tab: a single FilaMan-DB name is filled in and checked', async () => {
+  dbReply([{ color_id: 5, names: [{ name: 'Rose', count: 3 }] }])
+  const control = await setupTabs(fixtureExtra)
+  await click('#btn-review-colors'); await tab('unnamed')
+  await vi.waitFor(() => expect(nameOf(5).value).toBe('Rose'))
+  expect(checkOf(5).checked).toBe(true)
+  expect(chips(5)).toHaveLength(1)
+  expect(chips(5)[0].type).toBe('button')
+  expect(chips(5)[0].textContent).toContain('FilaMan-DB')
+  expect(chips(5)[0].textContent).toContain('3')
+  expect(colorNameCalls).toEqual(['/api/v1/filamentdb/color-names'])
+  await click('[data-cleanup-act]')
+  await vi.waitFor(() => expect(control.commands).toHaveLength(1))
+  expect(control.commands[0].body.items.map((i: { id: number; name: string }) => [i.id, i.name])).toEqual([[4, 'Navy <b>'], [5, 'Rose']])
+})
+it('unnamed tab: several FilaMan-DB names fill the most common one unchecked; chip click fills and checks', async () => {
+  dbReply([{ color_id: 5, names: [{ name: 'Rose', count: 3 }, { name: 'Pink', count: 1 }] }, { color_id: 4, names: [{ name: 'Other', count: 9 }] }])
+  await setupTabs(fixtureExtra)
+  await click('#btn-review-colors'); await tab('unnamed')
+  await vi.waitFor(() => expect(nameOf(5).value).toBe('Rose'))
+  expect(checkOf(5).checked).toBe(false)
+  expect(chips(5)).toHaveLength(2)
+  // local suggestion keeps priority, chips still offered
+  expect(nameOf(4).value).toBe('Navy <b>')
+  expect(chips(4)).toHaveLength(1)
+  chips(5)[1].click()
+  expect(nameOf(5).value).toBe('Pink')
+  expect(checkOf(5).checked).toBe(true)
+  await click('[data-cleanup-none]')
+  expect(checkOf(5).checked).toBe(false)
+  await click('[data-cleanup-all]')
+  expect(checkOf(5).checked).toBe(true)
+})
+it('unnamed tab: Select all only checks rows that have a name', async () => {
+  await setupTabs(fixtureExtra)
+  await click('#btn-review-colors'); await tab('unnamed')
+  await click('[data-cleanup-all]')
+  expect(checkOf(4).checked).toBe(true)
+  expect(checkOf(5).checked).toBe(false)
+})
+it('unnamed tab: user input and checkmarks are not overwritten by late DB names', async () => {
+  let release: (value: unknown) => void = () => {}
+  colorNamesReply = () => new Promise(resolve => { release = resolve })
+  await setupTabs(fixtureExtra)
+  await click('#btn-review-colors'); await tab('unnamed')
+  const input = nameOf(5)
+  input.value = 'Mine'; input.dispatchEvent(new Event('input', { bubbles: true }))
+  release({ available: true, items: [{ color_id: 5, names: [{ name: 'Rose', count: 1 }] }] })
+  await vi.waitFor(() => expect(chips(5)).toHaveLength(1))
+  expect(nameOf(5).value).toBe('Mine')
+  expect(checkOf(5).checked).toBe(false)
+})
+it('unnamed tab: DB errors and unavailable DB stay silent', async () => {
+  for (const reply of [async () => { throw new Error('boom') }, async () => ({ available: false, items: [] })]) {
+    colorNamesReply = reply
+    await setupTabs(fixtureExtra)
+    await click('#btn-review-colors'); await tab('unnamed')
+    await vi.waitFor(() => expect(colorNameCalls).toHaveLength(1))
+    await Promise.resolve()
+    expect(chips(5)).toHaveLength(0)
+    expect(nameOf(5).value).toBe('')
+    expect(document.querySelector('#color-cleanup-content [role="alert"]')).toBeNull()
+  }
+})
+it('unnamed tab: DB names are escaped and chip click inserts the raw name', async () => {
+  dbReply([{ color_id: 5, names: [{ name: '<img src=x onerror=1>', count: 2 }, { name: 'B', count: 1 }] }])
+  await setupTabs(fixtureExtra)
+  await click('#btn-review-colors'); await tab('unnamed')
+  await vi.waitFor(() => expect(chips(5)).toHaveLength(2))
+  expect(document.querySelector('#color-cleanup-content img')).toBeNull()
+  expect(chips(5)[0].textContent).toContain('<img src=x onerror=1>')
+  chips(5)[0].click()
+  expect(nameOf(5).value).toBe('<img src=x onerror=1>')
 })

@@ -580,3 +580,120 @@ async def test_link_issues_overview_is_cached_readonly_and_ignores_redirects(db_
     assert await svc.link_issues_overview(db_session) == {"available": False, "manufacturers": [], "filaments": []}
     monkeypatch.setattr(FilamentDBImportService, "_fetch_sync_data", real)
     svc.reset_link_check_cache()
+
+
+# ------------------------------------------------------------ color-names
+
+
+def _cn_data(filaments):
+    return {"manufacturers": [{"id": 5, "name": "Acme"}], "filaments": filaments}
+
+
+def _cfil(fid, colors, **extra):
+    return {"id": fid, "manufacturer_id": 5, "colors": [
+        {"hex_code": h, "color_name": n, "position": i + 1} for i, (h, n) in enumerate(colors)], **extra}
+
+
+def test_color_names_by_hex_counts_spelling_alpha_and_inactive():
+    from app.services.filamentdb_import_service import _color_names_by_hex
+
+    data = _cn_data([
+        _cfil(1, [("#FF0000", "Red"), ("#ff0000ff", "red")]),  # je Filament Hex+Name einmal
+        _cfil(2, [("#FF0000FF", "Red")]),
+        _cfil(3, [("#FF0000", "red")]),
+        _cfil(4, [("#FF0000", "Crimson")]),
+        _cfil(5, [("#FF0000", "Ghost")], is_active=False),
+        _cfil(6, [("#FF0000", "#FF0000"), ("#FF000080", "Half")]),
+        _cfil(7, [("#00FF00", "B"), ("#00FF00", "a")]),
+    ])
+    names = _color_names_by_hex(data)
+    assert names["#FF0000"] == [("Red", 3), ("Crimson", 1)]
+    assert names["#FF000080"] == [("Half", 1)]
+    assert names["#00FF00"] == [("a", 1), ("B", 1)]
+
+
+def test_color_names_by_hex_limits_to_five():
+    from app.services.filamentdb_import_service import _color_names_by_hex
+
+    data = _cn_data([_cfil(i, [("#112233", f"N{i}")]) for i in range(1, 9)])
+    assert len(_color_names_by_hex(data)["#112233"]) == 5
+
+
+@pytest.mark.asyncio
+async def test_color_names_overview_no_network_without_unnamed(db_session, monkeypatch):
+    from app.services import filamentdb_import_service as svc
+
+    svc.reset_link_check_cache()
+
+    async def boom(self, *a, **k):
+        raise AssertionError("network")
+
+    monkeypatch.setattr(FilamentDBImportService, "_fetch_sync_data", boom)
+    assert await svc.color_names_overview(db_session, []) == {"available": True, "items": []}
+
+
+@pytest.mark.asyncio
+async def test_color_names_and_link_issues_share_one_download(db_session, monkeypatch):
+    from app.services import filamentdb_import_service as svc
+
+    svc.reset_link_check_cache()
+    await _mfr(db_session, "Ghost", 77)
+    calls = []
+
+    async def fake_fetch(self, *a, **k):
+        calls.append(1)
+        return SimpleNamespace(snapshot_id="s", synced_at=None, data=_cn_data([_cfil(1, [("#FF0000", "Red")])]))
+
+    monkeypatch.setattr(FilamentDBImportService, "_fetch_sync_data", fake_fetch)
+    await svc.link_issues_overview(db_session)
+    out = await svc.color_names_overview(db_session, [(3, "#ff0000ff"), (4, "#FF000080"), (5, "#000000")])
+    assert out == {"available": True, "items": [{"color_id": 3, "names": [{"name": "Red", "count": 1}]}]}
+    assert len(calls) == 1
+    svc.reset_link_check_cache()
+
+
+@pytest.mark.asyncio
+async def test_color_names_endpoint(auth_client, db_session, monkeypatch):
+    from app.models import Color
+    from app.models.plugin import InstalledPlugin
+    from app.services import filamentdb_import_service as svc
+
+    http, _csrf = auth_client
+    svc.reset_link_check_cache()
+    plugin = (await db_session.execute(
+        select(InstalledPlugin).where(InstalledPlugin.plugin_key == "filamentdb_import")
+    )).scalar_one_or_none()
+    if plugin is None:
+        plugin = InstalledPlugin(plugin_key="filamentdb_import", name="x", version="1", plugin_type="integration")
+        db_session.add(plugin)
+    plugin.is_active = False
+    await db_session.commit()
+    assert (await http.get("/api/v1/filamentdb/color-names")).json() == {"available": False, "items": []}
+    plugin.is_active = True
+    named = Color(name="Rot", hex_code="#FF0000")
+    unnamed = Color(name="#FF0000FF", hex_code="#FF0000FF")
+    db_session.add_all([named, unnamed])
+    await db_session.commit()
+    calls = []
+
+    async def fake_fetch(self, *a, **k):
+        calls.append(1)
+        return SimpleNamespace(snapshot_id="s", synced_at=None, data=_cn_data([_cfil(1, [("#FF0000", "Red")])]))
+
+    monkeypatch.setattr(FilamentDBImportService, "_fetch_sync_data", fake_fetch)
+    body = (await http.get("/api/v1/filamentdb/color-names")).json()
+    assert body == {"available": True, "items": [{"color_id": unnamed.id, "names": [{"name": "Red", "count": 1}]}]}
+
+    async def boom(self, *a, **k):
+        raise RuntimeError("down")
+
+    svc.reset_link_check_cache()
+    monkeypatch.setattr(FilamentDBImportService, "_fetch_sync_data", boom)
+    r = await http.get("/api/v1/filamentdb/color-names")
+    assert r.status_code == 200 and r.json() == {"available": False, "items": []}
+    svc.reset_link_check_cache()
+
+
+@pytest.mark.asyncio
+async def test_color_names_requires_login(client):
+    assert (await client.get("/api/v1/filamentdb/color-names")).status_code == 401

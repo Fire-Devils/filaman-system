@@ -89,6 +89,11 @@ def _is_unnamed(name: str | None) -> bool:
     return not (name or "").strip() or is_hex_only_name(name)
 
 
+def is_unnamed_color_name(name: str | None) -> bool:
+    """Public: Farbe ohne echten Namen (leer oder nur Hex-Code)."""
+    return _is_unnamed(name)
+
+
 def _most_common(names: list[str]) -> str:
     counts = Counter(names)
     return min(counts, key=lambda n: (-counts[n], n))
