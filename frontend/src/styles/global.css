@@ -2590,11 +2590,32 @@ html.sidebar-collapsed .fm-logo-text {
 /* Media query for mobile */
 @media (max-width: 599px) {
   .fm-page, .fm-page.collapsed, html.sidebar-collapsed .fm-page {
+    --mobile-menu-top: 10px;
+    --mobile-menu-size: 44px;
+    --mobile-toolbar-inset: 60px;
     grid-template-columns: minmax(0, 1fr);
   }
 
   .fm-main { --page-block-gutter: 64px; }
   .fm-main--flush { padding-block-start: var(--page-block-gutter); }
+  body:not([data-embedded]) .fm-main:has(.fm-admin-back:not([hidden], table *)) {
+    --page-block-gutter: var(--mobile-menu-top);
+  }
+  body:not([data-embedded]) .fm-main .fm-admin-back:not([hidden], table *) {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: var(--mobile-menu-size);
+    margin-inline-start: calc(var(--mobile-toolbar-inset) - var(--page-gutter));
+  }
+  /* Keep the closed menu with its page header when the header scrolls away. */
+  body:not([data-embedded]) .fm-page:has(> main .fm-admin-back:not([hidden], table *)):not(:has(.sidebar-settings-toolbar)) {
+    position: relative;
+  }
+  html.sidebar-collapsed body:not([data-embedded])
+    .fm-page:has(> main .fm-admin-back:not([hidden], table *)):not(:has(.sidebar-settings-toolbar)) > .fm-sidebar {
+    position: absolute;
+  }
   .fm-sidebar {
     position: fixed;
     left: calc(-1 * var(--sidebar-width));
@@ -2606,10 +2627,10 @@ html.sidebar-collapsed .fm-logo-text {
   }
   html:not(.sidebar-collapsed) .fm-sidebar { left: 0; box-shadow: var(--shadow-lg); }
   html.sidebar-collapsed .fm-sidebar-content { visibility: hidden; }
-  .fm-sidebar-toggle { top: 12px; right: 12px; width: 40px; height: 40px; }
+  .fm-sidebar-toggle { top: var(--mobile-menu-top); right: 12px; width: var(--mobile-menu-size); height: var(--mobile-menu-size); }
   .fm-sidebar-toggle .sidebar-chevron-icon { display: none; }
   .fm-sidebar-toggle .sidebar-menu-icon { display: block; }
-  html.sidebar-collapsed .fm-sidebar-toggle { right: -48px; }
+  html.sidebar-collapsed .fm-sidebar-toggle { right: calc(-8px - var(--mobile-menu-size)); }
 
   /* Show backdrop when sidebar is expanded on mobile */
   html:not(.sidebar-collapsed) .fm-sidebar-backdrop {
@@ -3087,7 +3108,7 @@ html.sidebar-collapsed .fm-logo-text {
 .spool-totals span:first-child strong { color: var(--accent); }
 
 @media (max-width: 599px) {
-  .detail-page-toolbar { min-height: 64px; gap: 6px; padding: 8px var(--page-gutter) 8px 60px; }
+  .detail-page-toolbar { min-height: 64px; gap: 6px; padding: 8px var(--page-gutter) 8px var(--mobile-toolbar-inset); }
 }
 @media (max-width: 640px) {
   .detail-toolbar-back { gap: 4px; }
@@ -3186,6 +3207,9 @@ html.sidebar-collapsed .fm-logo-text {
 .fm-admin-page-compact { max-width: var(--reading-max-width); }
 .fm-admin-toolbar, .fm-list-toolbar { display: flex; align-items: center; justify-content: space-between; gap: var(--section-heading-padding); margin-bottom: 20px; }
 .fm-admin-toolbar h1, .fm-list-toolbar h1 { font: 700 var(--page-title-size) var(--font-serif); margin: 0; }
+.fm-admin-heading { min-width: 0; }
+.fm-admin-heading h1 { overflow-wrap: anywhere; }
+.fm-admin-heading + .fm-list-controls:empty { display: none; }
 .fm-admin-back { display: inline-block; color: var(--accent); font-size: .85rem; margin-bottom: 6px; text-decoration: none; }
 .fm-admin-table td { overflow-wrap: anywhere; }
 .fm-table-scroll { min-width: 0; overflow-x: auto; }
@@ -3201,6 +3225,9 @@ html.sidebar-collapsed .fm-logo-text {
 .fm-admin-message { margin-bottom: 16px; }
 @media (max-width: 720px) {
   .fm-admin-toolbar { align-items: flex-start; flex-wrap: wrap; }
+}
+@media (max-width: 640px) {
+  .fm-admin-heading, .fm-list-toolbar > [data-mobile-help-slot] { flex-basis: 100%; }
 }
 
 .fm-list-toolbar { flex-wrap: wrap; }
@@ -3696,14 +3723,13 @@ html.sidebar-collapsed #sidebar-color-mode { display: none; }
 .fm-help-row > .fm-help-btn { margin-left: auto; }
 .fm-list-toolbar > .fm-help-btn, .fm-admin-toolbar > .fm-help-btn, .dashboard-header > .fm-help-btn { margin-left: auto; }
 .detail-page-toolbar > .fm-help-btn { margin-left: 4px; }
-@media (max-width: 599px) { .detail-page-toolbar > .fm-help-btn { min-width: 40px; min-height: 40px; } }
 /* Help button in dialog heads (cloned by lib/handbook-button.ts) */
 .fm-help-btn--dialog { margin-left: auto; min-width: 34px; min-height: 34px; padding: 6px; align-self: center; }
 .fm-header-actions > .fm-help-btn--dialog { margin-left: 0; }
 .fm-help-btn--dialog + .filament-color-dialog-close { margin-left: 0; }
 .fm-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; min-width: 0; }
 .fm-dialog-head h3 { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 1.15rem; font-weight: 600; }
-@media (max-width: 599px) { .fm-help-btn--dialog { min-width: 36px; min-height: 36px; } }
+@media (max-width: 640px) { .fm-help-btn { min-width: 44px; min-height: 44px; } }
 .fm-cleanup-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .fm-cleanup-bulk { display: flex; gap: 8px; margin-block: 8px; }
 .fm-cleanup-rows { list-style: none; padding: 0; margin: 8px 0 16px; display: grid; gap: 8px; max-height: 24rem; overflow: auto; }

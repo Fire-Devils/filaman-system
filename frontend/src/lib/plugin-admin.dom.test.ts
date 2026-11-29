@@ -228,8 +228,7 @@ it('updates eligible installed plugins from the Browse Plugins header regardless
   await boot()
   await openCatalogUpdate()
   const close = document.querySelector<HTMLButtonElement>('#install-cancel')!
-  const all = close.parentElement!.querySelector<HTMLButtonElement>('#catalog-update-all')!
-  expect(all?.nextElementSibling).toBe(close)
+  const all = close.closest('header')!.querySelector<HTMLButtonElement>('#catalog-update-all')!
   expect(all.hidden).toBe(false)
   const search = document.querySelector<HTMLInputElement>('#catalog-search')!
   search.value = 'Example plugin'

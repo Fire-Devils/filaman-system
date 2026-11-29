@@ -9,7 +9,7 @@ import Layout from '../../layouts/Layout.astro'
       <header class="fm-admin-toolbar sidebar-settings-toolbar">
         <div class="sidebar-settings-identity">
           <a href="/settings" class="fm-admin-back">← <span data-i18n="settings.title">User Settings</span></a>
-          <h1 data-i18n="settings.sidebarTitle">Sidebar settings</h1>
+          <div class="fm-help-row" data-mobile-help-slot><h1 data-i18n="settings.sidebarTitle">Sidebar settings</h1></div>
         </div>
         <div class="sidebar-settings-actions">
           <div class="sidebar-settings-feedback">
@@ -213,10 +213,12 @@ import Layout from '../../layouts/Layout.astro'
     @media (hover: none), (max-width: 599px) {
       .sidebar-plugin-options > .sidebar-hover-option { display: none; }
     }
+    @media (max-width: 640px) {
+      .sidebar-settings-identity, .sidebar-settings-actions { flex-basis: 100%; }
+    }
     @media (max-width: 599px) {
-      .sidebar-settings-form { --sidebar-toolbar-top: 56px; }
-      .sidebar-settings-identity { flex-basis: 100%; }
-      .sidebar-settings-actions { flex-basis: 100%; }
+      .sidebar-settings-form { --sidebar-toolbar-top: var(--mobile-menu-top); }
+      .sidebar-settings-start { top: calc(-1 * var(--sidebar-toolbar-top)); }
       .sidebar-settings-actions .fm-btn { padding-inline: 8px; }
       .sidebar-settings-form :is([role="tab"], .sidebar-settings-lists button, .sidebar-settings-lists input, h2) { scroll-margin-top: 13rem; }
       .sidebar-plugin-options { padding-block: 4px; }

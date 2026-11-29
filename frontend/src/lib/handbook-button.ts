@@ -2,10 +2,18 @@ import { getHandbookUrl, findOpenHandbookKey, isHandbookKey } from './handbook'
 import { getLang } from './i18n'
 
 const TOOLBARS = '.fm-list-toolbar, .fm-admin-toolbar, .dashboard-header'
+const PAGE_HELP_LINK = '.fm-help-btn:not(.fm-help-btn--dialog)'
+const MOBILE_HELP_SLOT = '[data-mobile-help-slot]'
+const MOBILE_HELP_QUERY = '(max-width: 640px)'
 
-/** Where the help button goes: explicit slot, header controls, header itself, or next to the first h1. */
-export function findHelpSlot(main: ParentNode): { parent: Element; row: boolean } | null {
-  const slot = main.querySelector('[data-help-slot]')
+/** Things that count as a dialog: native dialogs, overlay modals, and anything marked `data-help-dialog`. */
+export const DIALOG_ROOTS = 'dialog, .fm-modal-overlay, [data-help-dialog]'
+
+/** Prefer the mobile title slot when available, then the ordinary page help slot. */
+export function findHelpSlot(main: ParentNode, mobile = false): { parent: Element; row: boolean } | null {
+  const titleSlot = mobile ? main.querySelector(MOBILE_HELP_SLOT) : null
+  if (titleSlot) return { parent: titleSlot, row: false }
+  const slot = Array.from(main.querySelectorAll('[data-help-slot]')).find(el => !el.closest(DIALOG_ROOTS))
   if (slot) return { parent: slot, row: false }
   const detail = main.querySelector('.detail-page-toolbar')
   if (detail) return { parent: detail, row: false }
@@ -33,9 +41,17 @@ export function placeHandbookButton(root: ParentNode = document): HTMLAnchorElem
   const proto = root.querySelector<HTMLAnchorElement>('#fm-handbook-proto')
   const main = root.querySelector('main')
   if (!proto || !main) return null
-  document.querySelectorAll('.fm-help-btn:not(.fm-help-btn--dialog)').forEach(el => el.remove())
-  const slot = findHelpSlot(main)
+  const slot = findHelpSlot(main, window.matchMedia(MOBILE_HELP_QUERY).matches)
   if (!slot) return null
+  const existing = main.querySelector<HTMLAnchorElement>(PAGE_HELP_LINK)
+  if (existing) {
+    if (existing.parentElement !== slot.parent) {
+      const focused = existing === document.activeElement
+      slot.parent.append(existing)
+      if (focused) existing.focus({ preventScroll: true })
+    }
+    return existing
+  }
   const link = proto.cloneNode(true) as HTMLAnchorElement
   link.removeAttribute('id')
   link.hidden = false
@@ -49,9 +65,6 @@ export function placeHandbookButton(root: ParentNode = document): HTMLAnchorElem
   refresh()
   return link
 }
-
-/** Things that count as a dialog: native dialogs, overlay modals, and anything marked `data-help-dialog`. */
-export const DIALOG_ROOTS = 'dialog, .fm-modal-overlay, [data-help-dialog]'
 
 /**
  * Where the help button goes inside a dialog, first match wins. Dialogs without any of these
@@ -153,7 +166,7 @@ function watchMain(): void {
     queued = true
     requestAnimationFrame(() => {
       queued = false
-      if (!document.querySelector('.fm-help-btn:not(.fm-help-btn--dialog)')) placeHandbookButton()
+      if (!main.querySelector(PAGE_HELP_LINK)) placeHandbookButton()
     })
   })
   observer.observe(main, { childList: true, subtree: true })
@@ -164,6 +177,9 @@ export function setupHandbookButton(): void {
   placeDialogHelpButtons()
   watchMain()
   watchDialogs()
+  window.matchMedia(MOBILE_HELP_QUERY).addEventListener('change', () => {
+    if (document.querySelector(`main ${MOBILE_HELP_SLOT}`)) placeHandbookButton()
+  })
   document.addEventListener('astro:after-swap', () => {
     placeHandbookButton()
     placeDialogHelpButtons()

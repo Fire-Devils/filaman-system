@@ -78,7 +78,8 @@ const server = createServer(async (request, response) => {
       plugins[0].is_active = false
       return response.end(JSON.stringify({ plugin: plugins[0] }))
     }
-    const data = path.endsWith('/me') ? { id: 1, display_name: 'Preview', language: 'en', is_superadmin: true, permissions: [], roles: [] }
+    const language = request.headers.cookie?.match(/(?:^|; )layout-language=(de|fr)(?:;|$)/)?.[1] ?? 'en'
+    const data = path.endsWith('/me') ? { id: 1, display_name: 'Preview', language, is_superadmin: true, permissions: [], roles: [] }
       : path.endsWith('/public-info') ? { login_enabled: false }
         : path.endsWith('/version-check') ? { update_available: false }
           : path.endsWith('/print-requests/pending') ? null
@@ -101,10 +102,33 @@ const server = createServer(async (request, response) => {
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
 const browser = await chromium.launch({ executablePath: process.env.CHROME_EXECUTABLE_PATH, headless: true })
 try {
+  const origin = `http://127.0.0.1:${server.address().port}`
+  for (const [language, title, label] of [
+    ['de', 'Plugins entdecken', 'Alle aktualisieren'],
+    ['fr', 'Parcourir les extensions', 'Tout mettre à jour'],
+  ]) {
+    const localized = await browser.newContext({ viewport: { width: 320, height: 844 } })
+    await localized.addCookies([{ name: 'layout-language', value: language, url: origin }])
+    const phone = await localized.newPage()
+    await phone.goto(`${origin}/admin/system`)
+    await phone.locator('#btn-browse-plugins').click()
+    const update = phone.getByRole('button', { name: label, exact: true }).and(phone.locator('#catalog-update-all'))
+    await update.waitFor()
+    const heading = phone.getByRole('heading', { name: title, exact: true })
+    const [action, text, close] = await Promise.all([
+      update.boundingBox(), update.locator('span').boundingBox(), phone.locator('#install-cancel').boundingBox(),
+    ])
+    assert.ok(await heading.isVisible() && action && text && close && action.y >= close.y + close.height
+      && action.height >= 44 && action.height <= 64 && text.height <= 48, `${language}: 320px titles and actions stay readable`)
+    if (screenshots) await phone.screenshot({ path: join(screenshots, `07-catalog-320-${language}.png`) })
+    await localized.close()
+  }
   const context = await browser.newContext()
   const page = await context.newPage()
   await page.goto(`http://127.0.0.1:${server.address().port}/admin/system`, { waitUntil: 'networkidle' })
   await page.locator('#plugins-table tr').first().waitFor()
+  const pageHelp = page.locator('.fm-admin-toolbar .fm-help-btn')
+  const pageTitle = page.locator('.fm-admin-toolbar h1')
   const sidebar = await page.locator('.fm-sidebar').elementHandle()
   const sidebarIcon = page.locator('#plugin-nav .fm-plugin-icon-mask')
   await sidebarIcon.waitFor()
@@ -113,6 +137,10 @@ try {
   await page.getByRole('button', { name: 'Update to v3.0.0' }).waitFor()
   for (const width of [1440, 1024, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 1000 })
+    await page.waitForFunction(mobile => {
+      const help = document.querySelector('.fm-admin-toolbar .fm-help-btn')
+      return help?.parentElement?.hasAttribute('data-mobile-help-slot') === mobile
+    }, width <= 640)
     const layout = await page.locator('#plugins-table').evaluate(tbody => {
       const brokenWords = []
       for (const row of tbody.rows) {
@@ -145,11 +173,26 @@ try {
       await page.screenshot({ path: join(screenshots, '08-desktop.png') })
     }
     if (width <= 390) assert.ok(!layout.tableLayout, 'phone stacks plugins into cards')
+    if (width <= 390) {
+      const help = await pageHelp.boundingBox()
+      const title = await pageTitle.boundingBox()
+      assert.ok(help && title && help.height >= 44 && help.y < title.y + title.height && help.x > title.x,
+        `${width}px: page help stays with the title`)
+    }
     assert.equal(layout.crushedActions, 0, `${width}px: row actions retain their width`)
     assert.equal(layout.pageOverflow, false, `${width}px: the page does not overflow`)
     assert.equal(layout.tableScroll, false, `${width}px: every plugin control fits without horizontal scrolling`)
   }
   await page.setViewportSize({ width: 390, height: 844 })
+  const menu = page.locator('#sidebar-toggle')
+  const back = page.getByRole('link', { name: 'Back to Admin' })
+  await menu.focus()
+  await page.keyboard.press(browser.browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab')
+  assert.ok(await back.evaluate(link => document.activeElement === link), 'Phone tab order goes from the menu to Back')
+  await page.evaluate(() => window.scrollTo(0, 100))
+  await page.waitForFunction(() => window.scrollY >= 60)
+  assert.ok(await menu.evaluate(button => button.getBoundingClientRect().bottom <= 0), 'The menu scrolls away with Back')
+  await page.evaluate(() => window.scrollTo(0, 0))
   const row = page.locator('#plugins-table tr').first()
   const update = row.getByRole('button', { name: 'Update to v3.0.0' })
   const confirm = page.getByRole('dialog', { name: 'Confirm update' })
@@ -187,6 +230,7 @@ try {
   const catalogUpdate = catalog.getByRole('button', { name: 'Update to v3.0.0' })
   const catalogAll = catalog.locator('header').getByRole('button', { name: 'Update All' })
   const catalogClose = catalog.locator('header').getByRole('button', { name: 'Close' })
+  const catalogHelp = catalog.locator('header .fm-help-btn')
   const batchConfirm = page.getByRole('dialog', { name: 'Update All' })
   await catalogUpdate.waitFor()
   assert.ok((await catalogUpdate.boundingBox())?.height >= 44)
@@ -195,15 +239,30 @@ try {
     await page.setViewportSize({ width, height: 844 })
     const allBounds = await catalogAll.boundingBox()
     const closeBounds = await catalogClose.boundingBox()
-    assert.ok(allBounds && closeBounds && allBounds.y === closeBounds.y, `${width}px: Update All and Close share the title bar`)
-    assert.ok(allBounds.x + allBounds.width <= closeBounds.x && closeBounds.x + closeBounds.width <= width)
+    const helpBounds = await catalogHelp.boundingBox()
+    const titleBounds = await catalog.getByRole('heading', { name: 'Browse Plugins' }).boundingBox()
+    assert.ok(allBounds && closeBounds && titleBounds && helpBounds)
+    assert.ok(titleBounds.x + titleBounds.width <= helpBounds.x, `${width}px: catalog title fits beside Help and Close`)
+    assert.ok(allBounds.x + allBounds.width <= width && closeBounds.x + closeBounds.width <= width)
+    if (width <= 640) assert.ok(allBounds.y >= Math.max(titleBounds.y + titleBounds.height, closeBounds.y + closeBounds.height),
+      `${width}px: Update All has its own row`)
+    else assert.ok(allBounds.y === closeBounds.y, `${width}px: desktop header actions share a row`)
+    assert.ok(helpBounds && Math.abs(helpBounds.y + helpBounds.height / 2 - closeBounds.y - closeBounds.height / 2) <= 1
+      && helpBounds.x + helpBounds.width <= closeBounds.x && (width > 640 || helpBounds.height >= 44),
+    `${width}px: help sits immediately before Close`)
     const iconBounds = await catalogAll.locator('svg').boundingBox()
     const labelBounds = await catalogAll.locator('span').boundingBox()
     assert.ok(iconBounds && labelBounds && iconBounds.x + iconBounds.width <= labelBounds.x,
       `${width}px: the catalog Update All icon sits beside its label`)
+    if (width === 320 && screenshots) await page.screenshot({ path: join(screenshots, '07-catalog-320.png') })
   }
   await page.setViewportSize({ width: 390, height: 844 })
-  if (screenshots) await page.screenshot({ path: join(screenshots, '07-catalog.png') })
+  if (screenshots) {
+    for (const theme of ['brand', 'light', 'dark']) {
+      await page.locator('html').evaluate((html, value) => { html.dataset.theme = value }, theme)
+      await page.screenshot({ path: join(screenshots, `07-catalog-${theme}.png`) })
+    }
+  }
   await catalogAll.click()
   await batchConfirm.getByText(/Example driver v3\.0\.0.*Example integration v4\.0\.0/s).waitFor()
   await batchConfirm.getByRole('button', { name: 'Cancel' }).click()
@@ -244,6 +303,13 @@ try {
   assert.equal(await updateAll.count(), 0)
   assert.equal((await browse.boundingBox()).width, (await page.locator('.plugin-toolbar-actions').boundingBox()).width)
   assert.deepEqual(installAttempts, ['example_0', 'example_0', 'example_1'])
+  await browse.click()
+  await catalogClose.waitFor()
+  await catalog.getByRole('heading', { name: 'Example driver' }).waitFor()
+  assert.equal(await catalogAll.count(), 0)
+  assert.equal(await catalogHelp.evaluate(el => el.nextElementSibling?.id), 'install-cancel')
+  if (screenshots) await page.screenshot({ path: join(screenshots, '07-catalog-no-updates.png') })
+  await catalogClose.click()
   await row.locator('.fm-toggle').click()
   const spinner = row.locator('.toggle-spinner')
   await spinner.waitFor({ state: 'visible' })
@@ -303,7 +369,6 @@ try {
   }
   console.log('Plugin layouts fit 320–1440px. Phone button icons, confirmation, cancel, retry, Update All, and catalog passed.')
 
-  const origin = `http://127.0.0.1:${server.address().port}`
   await page.goto(`${origin}/plugin-view?p=export-fixture`)
   const plugin = page.frameLocator('#plugin-frame')
   await plugin.locator('#export-draft').fill('Keep my draft')
