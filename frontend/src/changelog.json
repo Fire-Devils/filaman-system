@@ -10,7 +10,9 @@
           { "type": "fix", "text": "Farben aufräumen: Im Reiter „Ohne Namen“ gibt es keinen Fehler mehr, wenn die Farbe mit diesem Namen schon vorhanden ist. Die vorhandene Farbe wird übernommen." },
           { "type": "fix", "text": "Dashboard: Filamente, deren Spulen noch kein Restgewicht haben, zählen jetzt als aktiv." },
           { "type": "fix", "text": "Plugins: „Alle aktualisieren“ läuft weiter, wenn ein Plugin-Update den Worker neu startet, statt mit einem Fehler abzubrechen. (#315)" },
-          { "type": "improvement", "text": "Auf dem Handy steht der Hilfe-Knopf neben dem Seitentitel und das Menü neben „Zurück“, dadurch bleibt mehr Platz für den Inhalt. (#315)" }
+          { "type": "improvement", "text": "Auf dem Handy steht der Hilfe-Knopf neben dem Seitentitel und das Menü neben „Zurück“, dadurch bleibt mehr Platz für den Inhalt. (#315)" },
+          { "type": "improvement", "text": "Archiv und Spulen-Protokoll laden beim Scrollen nach, statt Seiten zu blättern, und zeigen auf dem Handy weniger Spalten. Das Spulen-Protokoll hat eine neue Spalte „Filament“, das Archiv Filter für Hersteller, Material und Farbe in den Spaltenköpfen sowie einen Knopf „Aktualisieren“. (#316)" },
+          { "type": "fix", "text": "Archiv: Endgültiges Löschen wird abgelehnt, wenn eine ausgewählte Spule inzwischen nicht mehr archiviert ist. (#316)" }
         ],
         "en": [
           { "type": "feature", "text": "\"Spool full\" can now also be triggered through the API with a user login or API key, e.g. from the FilaMan app." },
@@ -18,7 +20,9 @@
           { "type": "fix", "text": "Color cleanup: the \"Unnamed\" tab no longer shows an error when a color with that name already exists. The existing color is used instead." },
           { "type": "fix", "text": "Dashboard: filaments whose spools have no remaining weight yet now count as active." },
           { "type": "fix", "text": "Plugins: \"Update All\" now continues when a plugin update restarts the worker instead of stopping with an error. (#315)" },
-          { "type": "improvement", "text": "On phones, the help button sits next to the page title and the menu next to \"Back\", leaving more room for content. (#315)" }
+          { "type": "improvement", "text": "On phones, the help button sits next to the page title and the menu next to \"Back\", leaving more room for content. (#315)" },
+          { "type": "improvement", "text": "Archive and Spool Log load more rows while scrolling instead of using pages, and show fewer columns on phones. The Spool Log has a new \"Filament\" column; the Archive has manufacturer, material and color filters in the column headers and a \"Refresh\" button. (#316)" },
+          { "type": "fix", "text": "Archive: permanent deletion is rejected if a selected spool is no longer archived. (#316)" }
         ]
       }
     },
