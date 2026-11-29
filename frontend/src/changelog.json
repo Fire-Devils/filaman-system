@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "improvement", "text": "Seitenleiste: Eine Trennlinie setzt den Admin-Bereich jetzt von den Einträgen darunter ab." }
+        ],
+        "en": [
+          { "type": "improvement", "text": "Sidebar: a divider now separates the admin section from the entries below it." }
+        ]
+      }
+    },
+    {
       "version": "2.15.1",
       "date": "",
       "changes": {

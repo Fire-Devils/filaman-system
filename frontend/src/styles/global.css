@@ -3421,6 +3421,10 @@ body:has(#filter-group:checked) .fm-header-filter-trigger[data-group-control] { 
 #sidebar-nav, .sidebar-plugin-group, .sidebar-pinned-plugins, .sidebar-plugin-preview { display: grid; gap: 6px; }
 #sidebar-nav [hidden], .sidebar-block-preview [hidden] { display: none; }
 .sidebar-admin-group:has(> [data-sidebar-header]:not([hidden])) { margin-top: 4px; }
+.sidebar-admin-end { margin-block: 8px 6px; }
+/* A following plugin group brings its own divider */
+.sidebar-admin-group:has(+ .sidebar-plugin-group:not([hidden]) > [data-sidebar-header]:not([hidden])) > .sidebar-admin-end,
+.sidebar-block-preview .sidebar-admin-end { display: none; }
 .sidebar-pinned-plugins:empty { display: none; }
 .sidebar-plugin-label, .sidebar-plugin-heading {
   margin: 0; padding: 6px 12px; color: var(--text-muted);
