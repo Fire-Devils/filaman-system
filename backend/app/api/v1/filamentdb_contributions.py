@@ -161,6 +161,13 @@ class SubmitRequest(ContributionRef):
     shown_matches: list[dict[str, Any]] = Field(default_factory=list, max_length=20)
 
 
+@router.post("/contributions/sendable")
+async def sendable_contribution(
+    data: ContributionRef, db: DBSession, principal=_CONTRIBUTE
+):
+    return {"sendable": await svc.is_sendable(db, data.type, data.local_id)}
+
+
 @router.post("/contributions/preview")
 async def preview_contribution(
     data: ContributionRef, db: DBSession, principal=_CONTRIBUTE

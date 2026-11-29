@@ -236,3 +236,84 @@ describe('fdbContribFilterValues', () => {
   })
 })
 
+
+import { rowSendMode, fdbLinkCell, linkIssueNoticeHtml, payloadSwatches, linkIssueBlocksSend, protectionOf, protectionLockHtml, fdbFilterValues as fdbFilterValues2 } from './filamentdb-contrib'
+describe('rowSendMode', () => {
+  const linked = { filamentdb_id: 5 }
+  it('unlinked manufacturers behave like sendButtonMode', () => {
+    expect(rowSendMode('manufacturer', {}, null)).toBe('send')
+    expect(rowSendMode('manufacturer', null, { status: 'published', changed: true })).toBe('update')
+  })
+  it('linked manufacturers send updates only after an own change or a rejected contribution', () => {
+    expect(rowSendMode('manufacturer', linked, null)).toBeNull()
+    expect(rowSendMode('manufacturer', linked, { status: 'published' })).toBeNull()
+    expect(rowSendMode('manufacturer', linked, { status: 'published', changed: true })).toBe('update')
+    expect(rowSendMode('manufacturer', linked, { status: 'rejected' })).toBe('update')
+    expect(rowSendMode('manufacturer', linked, { status: 'changes_requested' })).toBe('update')
+  })
+  it('never offers linked printer models and keeps send for linked filaments', () => {
+    expect(rowSendMode('printer_model', linked, { status: 'rejected' })).toBeNull()
+    expect(rowSendMode('filament', linked, null)).toBe('send')
+  })
+  it('hides the button for missing or inactive links only', () => {
+    expect(rowSendMode('manufacturer', linked, { status: 'rejected' }, { local_id: 1, fdb_id: 5, reason: 'missing' })).toBeNull()
+    expect(rowSendMode('filament', linked, null, { local_id: 1, fdb_id: 5, reason: 'inactive' })).toBeNull()
+    expect(linkIssueBlocksSend({ local_id: 1, fdb_id: 5, reason: 'merge_conflict' })).toBe(false)
+    expect(rowSendMode('manufacturer', linked, { status: 'rejected' }, { local_id: 1, fdb_id: 5, reason: 'merge_conflict' })).toBe('update')
+  })
+})
+
+describe('link issues', () => {
+  it('shows a warning cell per reason and keeps linked in the filter values', () => {
+    for (const reason of ['missing', 'inactive', 'merge_conflict'] as const) {
+      const html = fdbLinkCell({ filamentdb_id: 5 }, { local_id: 1, fdb_id: 5, reason })
+      expect(html).toContain('fdb-status-warning')
+      expect(html).toContain(`data-fdb-link-issue="${reason}"`)
+      expect(html).toMatch(/data-tooltip="[^"]*#5/)
+    }
+    expect(fdbLinkCell({ filamentdb_id: 5 })).toContain('fdb-status-success')
+    expect(fdbFilterValues({ filamentdb_id: 5 }, { local_id: 1, fdb_id: 5, reason: 'missing' })).toEqual(['linked', 'link_issue'])
+    expect(fdbFilterValues({}, { local_id: 1, fdb_id: 5, reason: 'missing' })).toEqual(['unlinked'])
+  })
+  it('renders the notice with an unlink button only when allowed', () => {
+    const issue = { local_id: 1, fdb_id: 5, reason: 'missing' as const }
+    expect(linkIssueNoticeHtml(issue, true)).toContain('data-fdb-issue-unlink')
+    expect(linkIssueNoticeHtml(issue)).not.toContain('data-fdb-issue-unlink')
+  })
+})
+
+describe('preview body', () => {
+  const base = { type: 'filament' as const, local_id: 1, mode: 'edit' as const, payload: {}, matches: [], dependencies: [] }
+  it('shows no_changes as info, not as error', () => {
+    const html = renderPreviewBody({ ...base, blockers: [{ code: 'no_changes', message: 'x' }] })
+    expect(html).toContain('data-fdb-no-changes')
+    expect(html).not.toContain('fm-alert-error')
+  })
+  it('shows colour swatches only for valid hex values', () => {
+    expect(payloadSwatches('hex_color', '#FF8800')).toContain('background:#FF8800')
+    expect(payloadSwatches('colors', [{ hex_code: '#00ff00' }, { hex_code: 'red;x' }]).match(/fdb-swatch/g)).toHaveLength(1)
+    expect(payloadSwatches('designation', '#ff0000')).toBe('')
+  })
+})
+
+describe('protection', () => {
+  it('maps flags to levels; missing fields mean unprotected', () => {
+    expect(protectionOf('manufacturer', {})).toBeNull()
+    expect(protectionOf('manufacturer', { fdb_protected: true })).toBe('data')
+    expect(protectionOf('manufacturer', { fdb_protected: true, fdb_protect_filaments: true })).toBe('all')
+    expect(protectionOf('filament', { fdb_protected: true })).toBe('own')
+    expect(protectionOf('filament', { fdb_protected_by_manufacturer: true })).toBe('inherited')
+    expect(protectionOf('filament', null)).toBeNull()
+  })
+  it('adds a lock with a level specific tooltip, the protected filter value and hides send for linked protected entries', () => {
+    expect(protectionLockHtml(null)).toBe('')
+    expect(protectionLockHtml('inherited')).toContain('data-fdb-protected="inherited"')
+    expect(protectionLockHtml('own')).not.toBe(protectionLockHtml('inherited'))
+    expect(fdbLinkCell({ filamentdb_id: 5 }, null, 'data')).toContain('fdb-lock')
+    expect(fdbLinkCell({}, null, 'own')).toContain('fdb-lock')
+    expect(fdbFilterValues2({ filamentdb_id: 5 }, null, 'inherited')).toEqual(['linked', 'protected'])
+    expect(rowSendMode('manufacturer', { filamentdb_id: 5 }, { status: 'rejected' }, null, 'data')).toBeNull()
+    expect(rowSendMode('filament', { filamentdb_id: 5 }, null, null, 'inherited')).toBeNull()
+    expect(rowSendMode('manufacturer', {}, null, null, 'data')).toBe('send')
+  })
+})

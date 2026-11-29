@@ -18,13 +18,15 @@ from sqlalchemy import func, select
 
 from app.api.deps import DBSession, PrincipalDep, RequirePermission, ensure_any_permission
 from app.core.config import MANUFACTURER_LOGO_DIR, settings
-from app.models import Color, Manufacturer
+from app.models import Manufacturer
 from app.models.plugin import InstalledPlugin
+from app.services.fdb_color_library import ColorLibrary, fdb_color_entries
 from app.services.extra_field_validation import normalize_numeric_range
 from app.services.filamentdb_import_service import (
     _fdb_id_of,
     apply_manufacturer_redirects,
     find_local_manufacturer,
+    link_issues_overview,
 )
 from app.services.filamentdb_field_mapping import standard_filamentdb_fields
 from app.utils.search import (
@@ -67,6 +69,26 @@ async def filamentdb_status(db: DBSession, _principal: PrincipalDep):
     )
     plugin = result.scalar_one_or_none()
     return {"active": plugin is not None and plugin.is_active}
+
+
+@router.get("/link-issues")
+async def list_link_issues(db: DBSession, _principal: PrincipalDep):
+    """Tote, inaktive oder konfliktbehaftete FilamentDB-Verknuepfungen (rein lesend).
+
+    Lesen == authentifiziert. Ohne aktives Plugin oder bei nicht erreichbarer DB:
+    ``available`` false mit leeren Listen (nie faelschlich "missing").
+    """
+    empty = {"available": False, "manufacturers": [], "filaments": []}
+    plugin = (
+        await db.execute(select(InstalledPlugin).where(InstalledPlugin.plugin_key == "filamentdb_import"))
+    ).scalar_one_or_none()
+    if plugin is None or not plugin.is_active:
+        return empty
+    try:
+        return await link_issues_overview(db)
+    except Exception:  # noqa: BLE001
+        logger.warning("FilamentDB link-issues failed", exc_info=True)
+        return empty
 
 
 _PRINTER_MODELS_TTL = 3600.0  # 1 Stunde
@@ -782,35 +804,14 @@ async def prepare_filament(
     color_ids: list[int] = []
     colors_created = 0
 
-    for color_entry in data.colors:
-        hex_code = color_entry.get("hex_code", "").upper().strip()
-        color_name = color_entry.get("color_name", "")
-        if not hex_code:
-            continue
-
-        # Normalize hex code
-        if not hex_code.startswith("#"):
-            hex_code = f"#{hex_code}"
-
-        # Search by hex code (case-insensitive)
-        stmt = select(Color).where(func.upper(Color.hex_code) == hex_code.upper())
-        result = await db.execute(stmt)
-        color = result.scalar_one_or_none()
-
-        if color is None:
-            # Create new color
-            color = Color(
-                name=color_name or hex_code,
-                hex_code=hex_code,
-            )
-            db.add(color)
-            await db.flush()
+    library = await ColorLibrary.load(db)
+    for entry in fdb_color_entries({"colors": data.colors, "color_name": data.manufacturer_color_name}):
+        # Je (Hex, echter Name) ein Bibliothekseintrag; ohne echten Namen der vorhandene Hex-Eintrag.
+        color_id, created = await library.resolve(db, entry["hex_code"], entry["name"])
+        if created:
             colors_created += 1
-            logger.info(
-                "Auto-created color '%s' %s (id=%s)", color.name, hex_code, color.id
-            )
-
-        color_ids.append(color.id)
+            logger.info("Auto-created color %s (id=%s)", entry["hex_code"], color_id)
+        color_ids.append(color_id)
 
     await db.commit()
 

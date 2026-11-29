@@ -6,18 +6,18 @@ import { escapeHtml, formatNumericRange, getExtraFieldColumnValue, renderExtraFi
 import { toColorSwatchBackground } from './colors'
 import { formatPrice } from './format'
 import { columnClassName } from './column-key'
-import { fdbContribCell, fdbLinkCell } from './filamentdb-contrib'
+import { fdbContribCell, fdbLinkCell, protectionOf } from './filamentdb-contrib'
 
 const source = readFileSync('src/pages/filaments/index.astro', 'utf8')
 const script = source.slice(source.indexOf('    function renderColorDots'), source.indexOf('    function setupHeaderFilters'))
-const render = new Function('escapeHtml', 'formatNumericRange', 'toColorSwatchBackground', 'formatPrice', 'getExtraFieldColumnValue', 'renderExtraFieldColumn', 'columnClassName', 'fdbLinkCell', 'fdbContribCell', `
-  const selectedFilamentIds = new Set(), filamentContribEntries = new Map(), getCurrency = () => 'EUR', t = () => '';
+const render = new Function('escapeHtml', 'formatNumericRange', 'toColorSwatchBackground', 'formatPrice', 'getExtraFieldColumnValue', 'renderExtraFieldColumn', 'columnClassName', 'fdbLinkCell', 'fdbContribCell', 'protectionOf', `
+  const selectedFilamentIds = new Set(), filamentContribEntries = new Map(), filamentLinkIssues = new Map(), getCurrency = () => 'EUR', t = () => '';
   const compactPicker = false, selectForSpool = false, createFilamentHref = '/filaments/new', updateBulkBar = () => {};
   const filamentExtraFields = [{ key: 'notes', label: 'Notes', field_type: 'text' }];
   const filReorder = { applyOrder() {} }, filResize = { refreshColumns() {} };
   ${transpileModule(script, {}).outputText}
   return { renderFilaments, renderGroupedFilaments, filamentContribEntries };
-`)(escapeHtml, formatNumericRange, toColorSwatchBackground, formatPrice, getExtraFieldColumnValue, renderExtraFieldColumn, columnClassName, fdbLinkCell, fdbContribCell)
+`)(escapeHtml, formatNumericRange, toColorSwatchBackground, formatPrice, getExtraFieldColumnValue, renderExtraFieldColumn, columnClassName, fdbLinkCell, fdbContribCell, protectionOf)
 
 afterEach(() => { document.body.innerHTML = '' })
 

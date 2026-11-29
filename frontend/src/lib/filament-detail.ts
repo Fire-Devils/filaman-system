@@ -65,6 +65,7 @@ interface FilamentDetailData {
   diameter_mm?: number | null
   density_g_cm3?: number | null
   is_discontinued?: boolean | null
+  fdb_protected?: boolean | null
   raw_material_weight_g?: number | null
   default_spool_weight_g?: number | null
   low_stock_threshold_g?: number | null
@@ -220,7 +221,7 @@ export function buildFilamentDetailSections(
   return filamentSections.map(section => ({
     key: section.key,
     titleKey: section.key === 'spool' ? display.spoolTitleKey ?? section.titleKey : section.titleKey,
-    rows: section.fields.filter(field => !field.editOnly).map(field => {
+    rows: section.fields.filter(field => !field.editOnly && !(field.key === 'fdb_protected' && !filament.fdb_protected)).map(field => {
       const raw = field.key === 'is_abrasive'
         ? (filament.is_abrasive === true ? 'true' : filament.is_abrasive === false ? 'false' : '')
         : filament[field.key]

@@ -83,6 +83,10 @@ class FakeDB:
         self.fail: dict[str, tuple[int, dict]] = {}
         self.materials = [{"id": 5, "key": "pla", "name": "PLA"}]
         self.profiles: dict[int, dict] = {}
+        self.filaments: dict[int, dict] = {}
+        self.dead_filaments: set[int] = set()
+        self.manufacturers: dict[int, dict] = {}
+        self.dead_manufacturers: set[int] = set()
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path.removeprefix("/api/v1")
@@ -136,6 +140,14 @@ class FakeDB:
             return httpx.Response(201, json={})
         if path.startswith("/print-profiles/") and request.method == "GET":
             return httpx.Response(200, json=self.profiles[int(path.rsplit("/", 1)[1])])
+        if path.startswith("/filaments/") and request.method == "GET":
+            fid = int(path.rsplit("/", 1)[1])
+            if fid not in self.dead_filaments:
+                return httpx.Response(200, json=self.filaments.get(fid, {}))
+        if path.startswith("/manufacturers/") and request.method == "GET":
+            mid = int(path.rsplit("/", 1)[1])
+            if mid not in self.dead_manufacturers:
+                return httpx.Response(200, json=self.manufacturers.get(mid, {}))
         if path == "/print-profiles":
             return httpx.Response(200, json={"items": [{"id": 1, "is_own": bool(auth)}], "total": 1})
         return httpx.Response(404, json={"detail": {"code": "not_found", "message": path}})
@@ -748,8 +760,12 @@ async def test_linked_filament_sends_base_values_as_edit(auth_client, fake_db, e
         "density_g_cm3", "temp_nozzle_min", "temp_nozzle_max", "temp_bed", "fan_speed_min",
         "fan_speed_max", "chamber_temp", "max_volumetric_speed", "flow_ratio", "k_value",
         "softening_temp", "dry_temp", "dry_time_hours",
+        # Name/SKU/Farbe werden mitgesendet, weil der (leere) DB-Eintrag davon abweicht
+        "designation", "sku", "colors", "hex_color", "color_name", "color_mode", "multi_color_style",
     }
     assert sent["data"]["dry_temp"] == 45
+    assert sent["data"]["designation"] == "Acme PLA Rot" and sent["data"]["sku"] == "SKU1"
+    assert sent["data"]["colors"][0]["hex_code"] == "#ff0000"
     assert fake_db.sent("POST", "/contribute/check") == []
 
 
@@ -997,6 +1013,7 @@ async def test_approval_keeps_local_change_made_during_review(auth_client, fake_
     await db_session.commit()
     fake_db.approve(resp.json()["remote_submission_id"], 42)
     listed = (await client.post(f"{BASE}/contributions/refresh", headers=_h(csrf))).json()["items"]
+    # Verknuepfte Hersteller sind als Update sendbar: der Hash zeigt die Aenderung waehrend der Pruefung.
     assert listed[0]["status"] == "approved" and listed[0]["changed"] is True
 
 
@@ -1563,3 +1580,584 @@ async def test_offer_errors_are_passed_through(auth_client, fake_db):
     fake_db.fail["POST /offers/7/report"] = (409, {"code": "already_reported", "message": "dup"})
     resp = await client.post(f"{BASE}/offers/7/report", json={"reason": "dead_link"}, headers=_h(csrf))
     assert resp.status_code == 409 and resp.json()["detail"]["code"] == "already_reported"
+
+
+# ─── sendable (Übernahmen aus der DB sind nichts zu Sendendes) ────────────
+
+
+async def _sendable(client, csrf, type_, local_id):
+    resp = await client.post(
+        f"{BASE}/contributions/sendable", json={"type": type_, "local_id": local_id}, headers=_h(csrf)
+    )
+    assert resp.status_code == 200, resp.text
+    return resp.json()["sendable"]
+
+
+async def _linked_filament(db_session, entities, status=None):
+    from app.services import filamentdb_contribution_service as svc
+
+    entities["fil"].custom_fields = {"filamentdb_id": 9}
+    await db_session.commit()
+    if status:
+        db_session.add(
+            FilamentDBContribution(
+                entity_type="filament", local_id=entities["fil"].id, status=status, payload_hash="old"
+            )
+        )
+        await db_session.commit()
+    return (await svc.build(db_session, "filament", entities["fil"].id)).payload
+
+
+async def _row_hash(db_session, local_id):
+    db_session.expire_all()
+    row = await db_session.scalar(
+        select(FilamentDBContribution).where(FilamentDBContribution.local_id == local_id)
+    )
+    return row.payload_hash
+
+
+@pytest.mark.asyncio
+async def test_sendable_linked_manufacturer_is_false_without_network(auth_client, fake_db, entities, db_session):
+    client, csrf = auth_client
+    entities["mfr"].custom_fields = {"filamentdb_id": 3}
+    await db_session.commit()
+    assert await _sendable(client, csrf, "manufacturer", entities["mfr"].id) is False
+    assert fake_db.requests == []
+    assert await _sendable(client, csrf, "manufacturer", 99999) is True
+
+
+@pytest.mark.asyncio
+async def test_sendable_equal_filament_is_false_and_stamps_row(auth_client, fake_db, entities, db_session):
+    client, csrf = auth_client
+    payload = await _linked_filament(db_session, entities, status="linked")
+    assert payload
+    # numerisch gleich, aber als Text "1.250"-Stil
+    fake_db.filaments[9] = {k: (f"{v:.3f}" if isinstance(v, float) else v) for k, v in payload.items()}
+    assert await _sendable(client, csrf, "filament", entities["fil"].id) is False
+    assert await _row_hash(db_session, entities["fil"].id) != "old"
+
+
+@pytest.mark.asyncio
+async def test_sendable_differing_filament_is_true_and_not_stamped(auth_client, fake_db, entities, db_session):
+    client, csrf = auth_client
+    fil_id = entities["fil"].id
+    payload = await _linked_filament(db_session, entities, status="linked")
+    remote = dict(payload)
+    remote[next(iter(remote))] = 123456
+    fake_db.filaments[9] = remote
+    assert await _sendable(client, csrf, "filament", fil_id) is True
+    assert await _row_hash(db_session, fil_id) == "old"
+    fake_db.filaments[9] = {}  # Key fehlt in der DB
+    assert await _sendable(client, csrf, "filament", fil_id) is True
+
+
+@pytest.mark.asyncio
+async def test_sendable_404_is_false_and_other_error_is_true(auth_client, fake_db, entities, db_session):
+    client, csrf = auth_client
+    await _linked_filament(db_session, entities, status="linked")
+    fake_db.dead_filaments.add(9)
+    assert await _sendable(client, csrf, "filament", entities["fil"].id) is False  # tote ID
+    fake_db.dead_filaments.discard(9)
+    fake_db.fail["GET /filaments/9"] = (500, {"code": "boom", "message": "x"})
+    assert await _sendable(client, csrf, "filament", entities["fil"].id) is True
+
+
+@pytest.mark.asyncio
+async def test_sendable_pending_filament_stays_true_unstamped(auth_client, fake_db, entities, db_session):
+    client, csrf = auth_client
+    payload = await _linked_filament(db_session, entities, status="pending")
+    fake_db.filaments[9] = dict(payload)
+    assert await _sendable(client, csrf, "filament", entities["fil"].id) is True
+    assert await _row_hash(db_session, entities["fil"].id) == "old"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", ["pending", "waiting"])
+async def test_sendable_pending_or_waiting_linked_protected_is_false(
+    auth_client, fake_db, entities, db_session, status
+):
+    client, csrf = auth_client
+    payload = await _linked_filament(db_session, entities, status=status)
+    fake_db.filaments[9] = {**payload, "designation": "Anders"}
+    assert await _sendable(client, csrf, "filament", entities["fil"].id) is True
+    entities["fil"].fdb_protected = True
+    await db_session.commit()
+    assert await _sendable(client, csrf, "filament", entities["fil"].id) is False
+
+
+@pytest.mark.asyncio
+async def test_sendable_needs_contribute_permission(viewer_auth_client, fake_db, entities):  # noqa: F811
+    client, csrf = viewer_auth_client
+    resp = await client.post(
+        f"{BASE}/contributions/sendable", json={"type": "filament", "local_id": entities["fil"].id}, headers=_h(csrf)
+    )
+    assert resp.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_changed_false_for_linked_printer_model_true_for_pending_manufacturer(
+    auth_client, fake_db, entities, db_session
+):
+    client, csrf = auth_client
+    await _save_token(client, csrf)
+    resp = await _submit(client, csrf, "printer_model", entities["printer"].id)
+    assert resp.status_code == 200, resp.text
+    entities["printer"].printer_model = "X1C Changed"
+    await db_session.commit()
+    assert (await _listed(client, "printer_model", entities["printer"].id))["changed"] is True
+    entities["printer"].filamentdb_printer_model_id = 77
+    await db_session.commit()
+    assert (await _listed(client, "printer_model", entities["printer"].id))["changed"] is False
+
+
+# ─── Edit-Payload wird auf echte Unterschiede gekuerzt (Name, SKU, Farben) ───
+
+
+async def _narrowed(db_session, fil_id, remote):
+    from app.services import filamentdb_contribution_service as svc
+
+    b = await svc.build(db_session, "filament", fil_id)
+    return svc._narrow_filament_edit(b, remote), b
+
+
+def _same_remote(payload):
+    """FDB-Eintrag mit exakt den lokalen Werten (Zahlen als Text, Hex gross)."""
+    remote = {k: (f"{v:.3f}" if isinstance(v, float) else v) for k, v in payload.items()}
+    remote["colors"] = [
+        {**c, "hex_code": c["hex_code"].upper(), "color_name": "Anderer Name"} for c in payload["colors"]
+    ]
+    remote["color_mode"] = "single"
+    return remote
+
+
+@pytest.mark.asyncio
+async def test_equal_values_narrow_to_nothing_even_with_hex_case_and_color_names(entities, db_session):
+    fil_id = entities["fil"].id
+    entities["fil"].custom_fields = {"filamentdb_id": 9}
+    await db_session.commit()
+    from app.services import filamentdb_contribution_service as svc
+
+    payload = (await svc.build(db_session, "filament", fil_id)).payload
+    narrowed, _ = await _narrowed(db_session, fil_id, _same_remote(payload))
+    assert narrowed == {}
+
+
+@pytest.mark.asyncio
+async def test_changed_name_sku_and_color_are_sent_alone(entities, db_session):
+    fil_id = entities["fil"].id
+    entities["fil"].custom_fields = {"filamentdb_id": 9}
+    await db_session.commit()
+    from app.services import filamentdb_contribution_service as svc
+
+    payload = (await svc.build(db_session, "filament", fil_id)).payload
+    remote = _same_remote(payload)
+    remote["designation"] = "Old name"
+    remote["sku"] = "OLD"
+    narrowed, _ = await _narrowed(db_session, fil_id, remote)
+    assert narrowed == {"designation": "Acme PLA Rot", "sku": "SKU1"}
+
+    remote = _same_remote(payload)
+    remote["colors"] = [{"hex_code": "#00ff00", "color_name": "Gruen", "position": 1}]
+    narrowed, _ = await _narrowed(db_session, fil_id, remote)
+    assert narrowed["hex_color"] == "#ff0000" and narrowed["colors"][0]["hex_code"] == "#ff0000"
+    assert set(narrowed) == {"colors", "hex_color"}
+
+    remote = _same_remote(payload)
+    remote["colors"] = [{"hex_code": "#ff0000", "color_name": "x", "position": 1}]
+    remote["color_mode"] = "multi"
+    narrowed, _ = await _narrowed(db_session, fil_id, remote)
+    assert narrowed == {"color_mode": "single"} or "color_mode" in narrowed
+
+
+@pytest.mark.asyncio
+async def test_incomplete_local_colors_are_never_sent(entities, db_session):
+    fil_id = entities["fil"].id
+    entities["fil"].custom_fields = {"filamentdb_id": 9}
+    entities["mfr"]  # noqa: B018
+    db_session.add(Color(name="Ohne Hex", hex_code="#12"))
+    await db_session.flush()
+    extra = await db_session.scalar(select(Color).where(Color.name == "Ohne Hex"))
+    db_session.add(FilamentColor(filament_id=fil_id, color_id=extra.id, position=2))
+    await db_session.commit()
+    from app.services import filamentdb_contribution_service as svc
+
+    b = await svc.build(db_session, "filament", fil_id)
+    assert b.colors_complete is False
+    narrowed = svc._narrow_filament_edit(b, {"colors": [{"hex_code": "#00ff00", "position": 1}]})
+    assert "colors" not in narrowed and "hex_color" not in narrowed
+
+
+@pytest.mark.asyncio
+async def test_get_failure_drops_color_fields_but_keeps_rest(auth_client, fake_db, entities, db_session):
+    client, csrf = auth_client
+    await _save_token(client, csrf)
+    entities["fil"].custom_fields = {"filamentdb_id": 9}
+    await db_session.commit()
+    fake_db.fail["GET /filaments/9"] = (500, {"code": "boom", "message": "x"})
+    resp = await _submit(client, csrf, "filament", entities["fil"].id)
+    assert resp.status_code == 200, resp.text
+    data = fake_db.sent("POST", "/contribute")[0]["data"]
+    assert "colors" not in data and "hex_color" not in data and data["designation"] == "Acme PLA Rot"
+
+
+@pytest.mark.asyncio
+async def test_preview_blocks_when_nothing_differs(auth_client, fake_db, entities, db_session):
+    from app.services import filamentdb_contribution_service as svc
+
+    client, csrf = auth_client
+    entities["fil"].custom_fields = {"filamentdb_id": 9}
+    await db_session.commit()
+    fil_id = entities["fil"].id
+    payload = (await svc.build(db_session, "filament", fil_id)).payload
+    fake_db.filaments[9] = _same_remote(payload)
+    await _save_token(client, csrf)
+    resp = await client.post(
+        f"{BASE}/contributions/preview", json={"type": "filament", "local_id": fil_id}, headers=_h(csrf)
+    )
+    assert resp.status_code == 200, resp.text
+    assert [b["code"] for b in resp.json()["blockers"]] == ["no_changes"]
+
+
+# ─── Hersteller-Updates: Kuerzen, Baseline, Freigabe, Trennen ────────────
+
+
+async def _linked_mfr(db_session, entities, status=None, name_hash=None):
+    from app.services import filamentdb_contribution_service as svc
+
+    mfr = entities["mfr"]
+    mfr.custom_fields = {"filamentdb_id": 3}
+    mfr.url = "https://acme.example"
+    await db_session.commit()
+    if status:
+        db_session.add(
+            FilamentDBContribution(
+                entity_type="manufacturer",
+                local_id=mfr.id,
+                status=status,
+                remote_entity_id=3,
+                payload_hash=name_hash or svc.manufacturer_fingerprint(mfr.name, mfr.url),
+            )
+        )
+        await db_session.commit()
+    return mfr
+
+
+@pytest.mark.asyncio
+async def test_link_issues_requires_authentication(client):
+    resp = await client.get(f"{BASE}/link-issues")
+    assert resp.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_manufacturer_narrow_edit_equal_dead_and_name_always(entities, db_session, fake_db):
+    from app.services import filamentdb_contribution_service as svc
+
+    mfr = await _linked_mfr(db_session, entities)
+    fake_db.manufacturers[3] = {"name": "Acme", "website": "https://acme.example "}
+    b = await svc.build(db_session, "manufacturer", mfr.id)
+    assert b.mode == "edit" and b.entity_id == 3
+    assert await svc.narrow_edit(b) == "ok" and b.payload == {}
+
+    fake_db.manufacturers[3] = {"name": "Acme", "website": None}  # nur Website weicht ab
+    b = await svc.build(db_session, "manufacturer", mfr.id)
+    assert await svc.narrow_edit(b) == "ok"
+    assert b.payload == {"name": "Acme", "website": "https://acme.example"}
+
+    fake_db.manufacturers[3] = {"name": "Old Acme", "website": "https://acme.example"}  # nur Name
+    b = await svc.build(db_session, "manufacturer", mfr.id)
+    assert await svc.narrow_edit(b) == "ok" and b.payload == {"name": "Acme"}
+
+    fake_db.fail["GET /manufacturers/3"] = (500, {"code": "boom", "message": "x"})  # Netzwerkfehler: ungekuerzt
+    b = await svc.build(db_session, "manufacturer", mfr.id)
+    assert await svc.narrow_edit(b) == "unknown"
+    assert b.payload == {"name": "Acme", "website": "https://acme.example"}
+    fake_db.fail.clear()
+
+    fake_db.dead_manufacturers.add(3)
+    b = await svc.build(db_session, "manufacturer", mfr.id)
+    assert await svc.narrow_edit(b) == "dead" and b.payload == {}
+
+
+@pytest.mark.asyncio
+async def test_manufacturer_preview_and_submit_use_narrowing(auth_client, fake_db, entities, db_session):
+    client, csrf = auth_client
+    await _save_token(client, csrf)
+    mfr = await _linked_mfr(db_session, entities)
+    ref = {"type": "manufacturer", "local_id": mfr.id}
+
+    fake_db.manufacturers[3] = {"name": "Acme", "website": "https://acme.example"}
+    resp = await client.post(f"{BASE}/contributions/preview", json=ref, headers=_h(csrf))
+    assert [b["code"] for b in resp.json()["blockers"]] == ["no_changes"]
+
+    fake_db.dead_manufacturers.add(3)
+    resp = await client.post(f"{BASE}/contributions/preview", json=ref, headers=_h(csrf))
+    assert [b["code"] for b in resp.json()["blockers"]] == ["link_dead"]
+    resp = await _submit(client, csrf, "manufacturer", mfr.id)
+    assert resp.status_code == 409 and resp.json()["detail"]["code"] == "link_dead"
+    assert fake_db.sent("POST", "/contribute") == []
+    fake_db.dead_manufacturers.clear()
+
+    fake_db.manufacturers[3] = {"name": "Acme", "website": None}
+    resp = await _submit(client, csrf, "manufacturer", mfr.id)  # verknuepft, keine Zeile: sendet entity_id
+    assert resp.status_code == 200 and resp.json()["status"] == "pending"
+    sent = fake_db.sent("POST", "/contribute")[0]
+    assert sent["entity_id"] == 3 and sent["data"] == {"name": "Acme", "website": "https://acme.example"}
+
+
+@pytest.mark.asyncio
+async def test_manufacturer_submit_equal_values_marks_no_changes(auth_client, fake_db, entities, db_session):
+    client, csrf = auth_client
+    await _save_token(client, csrf)
+    mfr = await _linked_mfr(db_session, entities)
+    fake_db.manufacturers[3] = {"name": "Acme", "website": "https://acme.example"}
+    resp = await _submit(client, csrf, "manufacturer", mfr.id)
+    assert resp.status_code == 200 and resp.json()["status"] == "linked"
+    assert fake_db.sent("POST", "/contribute") == []
+
+
+@pytest.mark.asyncio
+async def test_sendable_manufacturer_with_row_equal_stamps_and_differing_is_true(
+    auth_client, fake_db, entities, db_session
+):
+    client, csrf = auth_client
+    mfr_id = (await _linked_mfr(db_session, entities, status="linked", name_hash="old")).id
+    fake_db.manufacturers[3] = {"name": "Acme", "website": "https://acme.example"}
+    assert await _sendable(client, csrf, "manufacturer", mfr_id) is False
+    assert await _row_hash(db_session, mfr_id) != "old"  # als synchron gestempelt
+
+    row = await db_session.scalar(
+        select(FilamentDBContribution).where(FilamentDBContribution.local_id == mfr_id)
+    )
+    row.payload_hash = "old"
+    await db_session.commit()
+    fake_db.manufacturers[3] = {"name": "Acme", "website": "https://other.example"}
+    assert await _sendable(client, csrf, "manufacturer", mfr_id) is True
+    assert await _row_hash(db_session, mfr_id) == "old"
+
+    fake_db.dead_manufacturers.add(3)  # tote ID: nicht sendbar
+    assert await _sendable(client, csrf, "manufacturer", mfr_id) is False
+
+
+@pytest.mark.asyncio
+async def test_patch_creates_baseline_only_for_linked_name_or_url_change(auth_client, entities, db_session):
+    client, csrf = auth_client
+    mfr = entities["mfr"]
+    mfr_id = mfr.id
+
+    async def rows():
+        db_session.expire_all()
+        return (
+            await db_session.scalars(
+                select(FilamentDBContribution).where(FilamentDBContribution.local_id == mfr_id)
+            )
+        ).all()
+
+    # unverknuepft: keine Zeile
+    resp = await client.patch(f"/api/v1/manufacturers/{mfr_id}", json={"url": "https://a.example"}, headers=_h(csrf))
+    assert resp.status_code == 200
+    assert await rows() == []
+
+    mfr = await db_session.get(Manufacturer, mfr_id)
+    mfr.custom_fields = {"filamentdb_id": 3}
+    await db_session.commit()
+    # verknuepft, aber ohne name/url-Aenderung: keine Zeile
+    resp = await client.patch(f"/api/v1/manufacturers/{mfr_id}", json={"spool_material": "PLA"}, headers=_h(csrf))
+    assert resp.status_code == 200 and await rows() == []
+
+    # Relink (andere ID) mit Namensaenderung: keine Zeile
+    resp = await client.patch(
+        f"/api/v1/manufacturers/{mfr_id}",
+        json={"name": "Acme 2", "custom_fields": {"filamentdb_id": 4}},
+        headers=_h(csrf),
+    )
+    assert resp.status_code == 200 and await rows() == []
+
+    # verknuepft + Namensaenderung: Baseline mit dem ALTEN Stand, changed True
+    from app.services import filamentdb_contribution_service as svc
+
+    resp = await client.patch(f"/api/v1/manufacturers/{mfr_id}", json={"name": "Acme 3"}, headers=_h(csrf))
+    assert resp.status_code == 200
+    [row] = await rows()
+    assert row.status == "linked" and row.remote_entity_id == 4
+    assert row.payload_hash == svc.manufacturer_fingerprint("Acme 2", "https://a.example")
+    serialized = await svc.serialize(db_session, row)
+    assert serialized["changed"] is True
+
+    # zweite Aenderung ueberschreibt die Baseline nicht
+    resp = await client.patch(f"/api/v1/manufacturers/{mfr_id}", json={"name": "Acme 4"}, headers=_h(csrf))
+    assert resp.status_code == 200
+    [row] = await rows()
+    assert row.payload_hash == svc.manufacturer_fingerprint("Acme 2", "https://a.example")
+
+
+@pytest.mark.asyncio
+async def test_baseline_flushes_mfr_change_outside_savepoint(db_session, entities):
+    """Ein echter Fehler beim Flush der Herstelleraenderung wird nicht verschluckt."""
+    from sqlalchemy.exc import IntegrityError
+
+    from app.services import filamentdb_contribution_service as svc
+
+    other = Manufacturer(name="Other")
+    db_session.add(other)
+    await db_session.flush()
+    mfr = entities["mfr"]
+    mfr.custom_fields = {"filamentdb_id": 3}
+    mfr.name = "Other"  # Namenskollision (unique)
+    with pytest.raises(IntegrityError):
+        await svc.record_manufacturer_baseline(db_session, mfr, "Acme", None, None)
+    await db_session.rollback()
+
+
+@pytest.mark.asyncio
+async def test_approval_and_rejection_of_manufacturer_edit_keep_link(auth_client, fake_db, entities, db_session):
+    client, csrf = auth_client
+    await _save_token(client, csrf)
+    mfr = await _linked_mfr(db_session, entities)
+    fake_db.manufacturers[3] = {"name": "Old", "website": "https://acme.example"}
+    resp = await _submit(client, csrf, "manufacturer", mfr.id)
+    sub_id = resp.json()["remote_submission_id"]
+    assert resp.json()["remote_entity_id"] == 3
+
+    fake_db.approve(sub_id, 3)
+    listed = (await client.post(f"{BASE}/contributions/refresh", headers=_h(csrf))).json()["items"]
+    assert listed[0]["status"] == "approved" and listed[0]["remote_entity_id"] == 3
+    await db_session.refresh(mfr)
+    assert mfr.custom_fields["filamentdb_id"] == 3
+
+    fake_db.manufacturers[3] = {"name": "Older", "website": "https://acme.example"}
+    resp = await _submit(client, csrf, "manufacturer", mfr.id)
+    sub_id = resp.json()["remote_submission_id"]
+    fake_db.submissions[sub_id]["status"] = "rejected"
+    listed = (await client.post(f"{BASE}/contributions/refresh", headers=_h(csrf))).json()["items"]
+    assert listed[0]["status"] == "rejected"
+    await db_session.refresh(mfr)
+    assert mfr.custom_fields["filamentdb_id"] == 3
+
+
+@pytest.mark.asyncio
+async def test_unlink_clears_link_issues_and_allows_create_again(auth_client, fake_db, entities, db_session):
+    from types import SimpleNamespace
+
+    from app.core.cache import response_cache
+    from app.services import filamentdb_import_service as imp
+    from app.services import filamentdb_contribution_service as svc
+    from app.services.filamentdb_import_service import FilamentDBImportService
+
+    client, csrf = auth_client
+    await _save_token(client, csrf)
+    mfr = await _linked_mfr(db_session, entities, status="approved")
+    mfr_id = mfr.id
+
+    async def fake_fetch(self, *a, **k):
+        return SimpleNamespace(
+            snapshot_id="s", synced_at=None, data={"manufacturers": [{"id": 9, "name": "Else"}], "filaments": [{"id": 1}]}
+        )
+
+    mp = pytest.MonkeyPatch()
+    try:
+        mp.setattr(FilamentDBImportService, "_fetch_sync_data", fake_fetch)
+        imp.reset_link_check_cache()
+        out = await imp.link_issues_overview(db_session)
+        assert [m["local_id"] for m in out["manufacturers"]] == [mfr_id]  # ID 3 existiert in der DB nicht
+
+        resp = await client.delete(f"/api/v1/manufacturers/{mfr_id}/filamentdb-link", headers=_h(csrf))
+        assert resp.status_code == 204
+        imp.reset_link_check_cache()
+        out = await imp.link_issues_overview(db_session)
+        assert out["manufacturers"] == []
+    finally:
+        mp.undo()
+        imp.reset_link_check_cache()
+        response_cache.clear()
+
+    rows = (
+        await db_session.scalars(select(FilamentDBContribution).where(FilamentDBContribution.local_id == mfr_id))
+    ).all()
+    assert rows == []  # alte Freigabezeile entfernt
+    b = await svc.build(db_session, "manufacturer", mfr_id)
+    assert b.mode == "create" and b.entity_id is None
+    assert await svc.is_sendable(db_session, "manufacturer", mfr_id) is True
+
+
+# ─── Schutz vor dem Abgleich ──────────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_protected_linked_entries_are_never_sendable_or_changed(auth_client, fake_db, entities, db_session):
+    from app.services import filamentdb_contribution_service as svc
+
+    client, csrf = auth_client
+    payload = await _linked_filament(db_session, entities, status="linked")
+    fil_id = entities["fil"].id
+    fake_db.filaments[9] = {**payload, "designation": "Anders"}  # weicht ab
+    assert await _sendable(client, csrf, "filament", fil_id) is True
+    entities["fil"].fdb_protected = True
+    await db_session.commit()
+    assert await _sendable(client, csrf, "filament", fil_id) is False
+    row = await svc.get_row(db_session, "filament", fil_id)
+    assert (await svc.serialize(db_session, row))["changed"] is False
+
+    # Hersteller: nur das eigene Flag zaehlt; ohne Vererbung bleibt das Filament sendbar
+    entities["fil"].fdb_protected = False
+    mfr = await _linked_mfr(db_session, entities, status="linked", name_hash="old")
+    fake_db.manufacturers[3] = {"name": "Acme", "website": None}
+    assert await _sendable(client, csrf, "manufacturer", mfr.id) is True
+    mfr.fdb_protected = True
+    await db_session.commit()
+    assert await _sendable(client, csrf, "manufacturer", mfr.id) is False
+    mrow = await svc.get_row(db_session, "manufacturer", mfr.id)
+    assert (await svc.serialize(db_session, mrow))["changed"] is False
+    assert await _sendable(client, csrf, "filament", fil_id) is True  # keine Vererbung
+    mfr.fdb_protect_filaments = True
+    await db_session.commit()
+    assert await _sendable(client, csrf, "filament", fil_id) is False  # Vererbung an
+    # explizites Einreichen bleibt moeglich
+    await _save_token(client, csrf)
+    resp = await _submit(client, csrf, "filament", fil_id)
+    assert resp.status_code == 200 and resp.json()["status"] == "pending"
+
+
+@pytest.mark.asyncio
+async def test_bulk_omits_protected_entries(auth_client, fake_db, entities, db_session):
+    client, csrf = auth_client
+    await _save_token(client, csrf)
+    entities["mfr"].fdb_protected = True
+    await db_session.commit()
+    fake_db.matches["manufacturer"] = [{"id": 7, "label": "Acme", "score": 1.0, "type": "manufacturer"}]
+    # nicht als Kandidat angeboten
+    assert (await _candidates(client, csrf, "manufacturer")).json()["ids"] == []
+    # ein direkt angefragter geschuetzter Eintrag wird still uebersprungen und nie verknuepft
+    body = (await _bulk(client, csrf, ids=[entities["mfr"].id], auto_link_exact=True)).json()
+    assert body["items"] == [] and body["total"] == 0
+    await db_session.refresh(entities["mfr"])
+    assert not (entities["mfr"].custom_fields or {}).get("filamentdb_id")
+
+
+@pytest.mark.asyncio
+async def test_bulk_candidates_omit_filaments_protected_via_manufacturer(auth_client, fake_db, entities, db_session):
+    client, csrf = auth_client
+    await _save_token(client, csrf)
+    fil_id = entities["fil"].id
+    assert fil_id in (await _candidates(client, csrf, "filament")).json()["ids"]
+    entities["mfr"].fdb_protected = True
+    entities["mfr"].fdb_protect_filaments = True
+    await db_session.commit()
+    assert fil_id not in (await _candidates(client, csrf, "filament")).json()["ids"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("protected", [False, True])
+async def test_dependency_manufacturer_auto_link_also_when_protected(
+    auth_client, fake_db, entities, db_session, protected
+):
+    client, csrf = auth_client
+    await _save_token(client, csrf)
+    entities["mfr"].fdb_protected = protected
+    await db_session.commit()
+    fake_db.matches["manufacturer"] = [{"id": 7, "label": "Acme", "score": 1.0, "type": "manufacturer"}]
+    await _submit(client, csrf, "filament", entities["fil"].id)
+    await db_session.refresh(entities["mfr"])
+    # Auch ein geschuetzter Hersteller wird verknuepft (sonst doppelte Einreichung); Felder bleiben unberuehrt.
+    assert (entities["mfr"].custom_fields or {}).get("filamentdb_id")
+    assert entities["mfr"].fdb_protected is protected
+    assert entities["mfr"].name == "Acme"

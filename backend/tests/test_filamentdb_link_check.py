@@ -449,3 +449,134 @@ async def test_link_filaments_replace_flag(db_session):
     assert out["linked"] == 1
     await db_session.refresh(fil)
     assert fil.custom_fields["filamentdb_id"] == 71
+
+
+# ------------------------------------------------- Hersteller ohne Filament, Name
+
+@pytest.mark.asyncio
+async def test_manufacturer_without_filaments_is_listed_and_updatable(db_session):
+    mfr = await _mfr(db_session, "Acme", 5)
+    _payload(manufacturers=[{"id": 5, "name": "Acme", "website": "https://acme.example"}], filaments=[])
+    service = FilamentDBImportService(db_session)
+    out = await service.diff_linked_filaments(snapshot_id="snap")
+    assert out["linked_count"] == 0 and out["linked_manufacturer_count"] == 1
+    [group] = out["manufacturers"]
+    assert group["local_id"] == mfr.id and group["filaments"] == []
+    assert [c["field"] for c in group["changes"]] == ["url"]
+    result = await service.update_linked_filaments(
+        [], [{"fdb_manufacturer_id": 5, "fields": ["url"]}], snapshot_id="snap"
+    )
+    assert result.manufacturers_updated == 1
+    await db_session.refresh(mfr)
+    assert mfr.url == "https://acme.example"
+
+
+@pytest.mark.asyncio
+async def test_name_is_offered_first_and_applied(db_session):
+    mfr = await _mfr(db_session, "acme", 5)
+    _payload(manufacturers=[{"id": 5, "name": " Acme ", "website": "https://acme.example"}], filaments=[])
+    service = FilamentDBImportService(db_session)
+    out = await service.diff_linked_filaments(snapshot_id="snap")
+    [group] = out["manufacturers"]
+    assert group["changes"][0] == {"field": "name", "old": "acme", "new": "Acme"}
+    result = await service.update_linked_filaments(
+        [], [{"fdb_manufacturer_id": 5, "fields": ["name"]}], snapshot_id="snap"
+    )
+    assert result.manufacturers_updated == 1
+    await db_session.refresh(mfr)
+    assert mfr.name == "Acme" and mfr.url is None
+
+
+@pytest.mark.asyncio
+async def test_name_collision_warns_instead_of_offering_and_never_overwrites(db_session):
+    mfr = await _mfr(db_session, "Acme Old", 5)
+    other = await _mfr(db_session, "ACME")
+    _payload(manufacturers=[{"id": 5, "name": "Acme"}], filaments=[])
+    service = FilamentDBImportService(db_session)
+    out = await service.diff_linked_filaments(snapshot_id="snap")
+    assert all(not g["changes"] for g in out["manufacturers"])
+    assert any("'ACME'" in w and "Name" in w for w in out["warnings"])
+    # Direkter Aufruf mit erzwungenem Namen-Feld darf trotzdem nicht schreiben.
+    result = await service.update_linked_filaments(
+        [], [{"fdb_manufacturer_id": 5, "fields": ["name"]}], snapshot_id="snap"
+    )
+    assert result.manufacturers_updated == 0
+    await db_session.refresh(mfr)
+    await db_session.refresh(other)
+    assert mfr.name == "Acme Old" and other.name == "ACME"
+
+
+@pytest.mark.asyncio
+async def test_inactive_and_conflicted_manufacturers_are_not_listed(db_session):
+    await _mfr(db_session, "Old Name", 5)
+    await _mfr(db_session, "Target", 9)
+    await _mfr(db_session, "Other", 8)
+    _payload(
+        manufacturers=[
+            {"id": 5, "name": "New Name", "website": "https://x.example", "is_active": False},
+            {"id": 9, "name": "Target"},
+        ],
+        filaments=[],
+        manufacturer_redirects=[{"from_id": 8, "to_id": 9}],
+    )
+    out = await FilamentDBImportService(db_session).diff_linked_filaments(snapshot_id="snap")
+    assert out["manufacturers"] == []
+    assert out["linked_manufacturer_count"] == 3
+
+
+# ------------------------------------------------- sendable_fields, link-issues
+
+@pytest.mark.asyncio
+async def test_sendable_fields_list_local_values_missing_or_different_in_db(db_session):
+    mfr = await _mfr(db_session, "Acme", 5)
+    mfr.url = "https://local.example"
+    await db_session.flush()
+    _payload(manufacturers=[{"id": 5, "name": "Acme", "website": None}], filaments=[])
+    out = await FilamentDBImportService(db_session).diff_linked_filaments(snapshot_id="snap")
+    [group] = out["manufacturers"]
+    assert group["changes"] == [] and group["contribution_status"] is None
+    assert group["sendable_fields"] == [{"field": "url", "local": "https://local.example", "remote": None}]
+    # identisch -> nicht gelistet
+    _payload(manufacturers=[{"id": 5, "name": "Acme", "website": "https://local.example "}], filaments=[])
+    out = await FilamentDBImportService(db_session).diff_linked_filaments(snapshot_id="snap")
+    assert out["manufacturers"] == []
+
+
+@pytest.mark.asyncio
+async def test_link_issues_overview_is_cached_readonly_and_ignores_redirects(db_session, monkeypatch):
+    from app.services import filamentdb_import_service as svc
+
+    svc.reset_link_check_cache()
+    await _mfr(db_session, "Ghost", 77)
+    moved = await _mfr(db_session, "Moved", 8)
+    _payload(manufacturers=[{"id": 9, "name": "Target"}], manufacturer_redirects=[{"from_id": 8, "to_id": 9}])
+    response_cache.clear()
+    calls = []
+    real = FilamentDBImportService._fetch_sync_data
+
+    async def fake_fetch(self, *a, **k):
+        calls.append(1)
+        return SimpleNamespace(
+            snapshot_id="s", synced_at=None,
+            data={"manufacturers": [{"id": 9, "name": "Target"}], "filaments": [{"id": 1}],
+                  "manufacturer_redirects": [{"from_id": 8, "to_id": 9}]},
+        )
+
+    monkeypatch.setattr(FilamentDBImportService, "_fetch_sync_data", fake_fetch)
+    out = await svc.link_issues_overview(db_session)
+    out2 = await svc.link_issues_overview(db_session)
+    assert out == out2 and len(calls) == 1
+    assert out["available"] is True
+    assert [(m["fdb_id"], m["reason"]) for m in out["manufacturers"]] == [(77, "missing")]
+    await db_session.refresh(moved)
+    assert moved.custom_fields["filamentdb_id"] == 8  # nichts geschrieben
+    # DB-Fehler -> available false, nie "missing"
+    svc.reset_link_check_cache()
+
+    async def boom(self, *a, **k):
+        raise RuntimeError("down")
+
+    monkeypatch.setattr(FilamentDBImportService, "_fetch_sync_data", boom)
+    assert await svc.link_issues_overview(db_session) == {"available": False, "manufacturers": [], "filaments": []}
+    monkeypatch.setattr(FilamentDBImportService, "_fetch_sync_data", real)
+    svc.reset_link_check_cache()

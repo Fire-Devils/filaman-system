@@ -7,6 +7,7 @@ import { CACHE_KEYS, invalidateCachePrefix } from './cache'
 import { escapeHtml } from './extra-fields'
 import { createFilamentDbLookup, fuzzyTokenScore, type LookupInstance } from './filamentdb-lookup'
 import { t } from './i18n'
+import { ensureFdbTooltip, linkIssueNoticeHtml, protectionOf, type LinkIssue } from './filamentdb-contrib'
 import { getMe, hasPermission } from './auth'
 
 export type Manufacturer = {
@@ -51,10 +52,12 @@ export function bindManufacturerCreateOption(select: HTMLSelectElement, open: ()
 
 export function createManufacturerDialog(options: {
   filamentDbActive?: boolean
+  getLinkIssue?: (manufacturerId: number) => LinkIssue | null
   sources?: ManufacturerSource[]
   onSaved: (manufacturer: Manufacturer, isCurrentSession: boolean) => void | Promise<void>
   signal?: AbortSignal
 }): ManufacturerDialog {
+  ensureFdbTooltip()
   const sources = options.sources ?? (options.filamentDbActive ? [filamentDbSource()] : [])
   const e = escapeHtml
   const label = (key: string) => e(t(key))
@@ -124,7 +127,9 @@ export function createManufacturerDialog(options: {
   const pendingLogos = new Map<ManufacturerSource, CatalogEntry>()
   const selectedLogos = new Set<string>()
   const values = () => Object.fromEntries(fields.map(([key, , type]) => [key, type === 'number' ? inputs[key].value === '' ? null : Number(inputs[key].value) : inputs[key].value]))
-  const signature = () => JSON.stringify([values(), links])
+  // Schutz vor FilaMan-DB-Abgleich: none / data (fdb_protected) / all (fdb_protected + fdb_protect_filaments)
+  let protection: 'none' | 'data' | 'all' = 'none'
+  const signature = () => JSON.stringify([values(), links, protection])
   const showError = (message: string) => { error.textContent = message; error.classList.remove('hidden') }
   const update = () => {
     const dirty = signature() !== baseline || [...pendingLogos.keys()].some(source => source.saveLogo && selectedLogos.has(source.key))
@@ -140,6 +145,7 @@ export function createManufacturerDialog(options: {
       if (input instanceof HTMLSelectElement) input.disabled = !edit
       else input.readOnly = !edit
     }
+    fdbContainer.querySelectorAll<HTMLSelectElement>('[data-fdb-protection]').forEach(select => { select.disabled = !edit })
     overlay.querySelector<HTMLElement>('[data-manufacturer-edit]')!.hidden = edit
     submit.hidden = !edit
     overlay.querySelector<HTMLElement>('[data-manufacturer-cancel]')!.hidden = !edit
@@ -163,6 +169,9 @@ export function createManufacturerDialog(options: {
       const entry = (String(committedEntries[key]?.id) === String(link.id) ? committedEntries[key] : undefined) ?? catalogSnapshot(link.snapshot)
       return entry ? [[key, entry]] : []
     }))
+    protection = ({ all: 'all', data: 'data' } as const)[protectionOf('manufacturer', current) as 'all' | 'data'] ?? 'none'
+    const protectionSelect = fdbContainer.querySelector<HTMLSelectElement>('[data-fdb-protection]')
+    if (protectionSelect) protectionSelect.value = protection
     pendingLogos.clear()
     selectedLogos.clear()
     baseline = signature()
@@ -246,7 +255,7 @@ export function createManufacturerDialog(options: {
     for (const source of sources) {
       const host = document.createElement('section')
       host.className = 'manufacturer-section manufacturer-source'
-      host.innerHTML = `<h3><span class="manufacturer-source-summary"></span><span class="manufacturer-source-actions"><small>${links[source.key] ? label('manufacturers.linked') : label('manufacturers.notLinked')}</small><button type="button" class="fm-btn fm-btn-fdb" data-catalog-compare hidden>${label('manufacturers.compareValues')}</button></span></h3><div class="manufacturer-section-body">
+      host.innerHTML = `<h3><span class="manufacturer-source-summary"></span><span class="manufacturer-source-actions"><small>${links[source.key] ? label('manufacturers.linked') : label('manufacturers.notLinked')}</small><button type="button" class="fm-btn fm-btn-fdb" data-catalog-compare data-tooltip="${escapeHtml(t('manufacturers.compareTooltip'))}" hidden>${label('manufacturers.compareValues')}</button></span></h3><div class="manufacturer-section-body">
       <div data-catalog-record></div>
       <details class="manufacturer-lookup-details"><summary>${label('manufacturers.findCatalog')}</summary><div data-catalog-lookup></div></details><div data-catalog-comparison hidden></div><p class="manufacturer-source-error" role="status"></p></div>`
       sourceContainer.append(host)
@@ -302,9 +311,15 @@ export function createManufacturerDialog(options: {
       const host = document.createElement('section')
       host.className = 'manufacturer-section manufacturer-source'
       host.innerHTML = `<h3><span class="manufacturer-source-summary"><span>${label('manufacturers.fdbSection')}</span></span><span class="manufacturer-source-actions"><small data-fdb-status>${id ? e(t('manufacturers.fdbLinkedId', { id })) : label('manufacturers.notLinked')}</small></span></h3><div class="manufacturer-section-body">
+        ${id && options.getLinkIssue?.(manufacturer.id) ? linkIssueNoticeHtml(options.getLinkIssue(manufacturer.id)!) : ''}
         <div class="manufacturer-fdb-buttons"><button type="button" class="fm-btn fm-btn-fdb" data-fdb-change>${label(id ? 'manufacturers.fdbChangeLink' : 'manufacturers.fdbLink')}</button>${id ? ` <button type="button" class="fm-btn fm-btn-fdb" data-fdb-unlink>${label('manufacturers.fdbUnlink')}</button>` : ''}</div>
+        <div class="manufacturer-field"><label for="manufacturer-dialog-protection">${label('fdbContrib.protectLabel')}</label><div class="manufacturer-value"><select id="manufacturer-dialog-protection" class="fm-input fm-select" data-fdb-protection ${editing ? '' : 'disabled'}>${(['none', 'data', 'all'] as const).map(value => `<option value="${value}"${value === protection ? ' selected' : ''}>${label(({ none: 'fdbContrib.protectNone', data: 'fdbContrib.protectData', all: 'fdbContrib.protectAll' })[value])}</option>`).join('')}</select></div><small class="fm-field-hint">${label('fdbContrib.protectManufacturerHint')}</small></div>
         <div data-fdb-search hidden></div><p class="manufacturer-source-error" role="status" data-fdb-error></p></div>`
       fdbContainer.replaceChildren(host)
+      host.querySelector<HTMLSelectElement>('[data-fdb-protection]')!.addEventListener('change', event => {
+        protection = (event.target as HTMLSelectElement).value as typeof protection
+        update()
+      })
       const errorLine = host.querySelector<HTMLElement>('[data-fdb-error]')!
       const fail = (err: unknown) => { if (!isAbortError(err)) errorLine.textContent = err instanceof Error ? err.message : t('manufacturers.fdbLinkFailed') }
       if (id) void request<{ name?: string }>(`/filamentdb/manufacturers/${id}`, { signal: controller.signal }).then(fdb => {
@@ -441,6 +456,8 @@ export function createManufacturerDialog(options: {
     if (Object.keys(links).length || profile.contact_email || profile.description || current?.custom_fields?.manufacturer_profile) {
       data.custom_fields = withManufacturerMetadata(current?.custom_fields, profile, links)
     }
+    data.fdb_protected = protection !== 'none'
+    data.fdb_protect_filaments = protection === 'all'
     const logoJobs = [...pendingLogos].filter(([source]) => selectedLogos.has(source.key))
     busy = true; update(); error.classList.add('hidden')
     try {
@@ -450,6 +467,7 @@ export function createManufacturerDialog(options: {
         try { await source.saveLogo?.(saved.id, entry) } catch { logoFailed = true }
       }
       invalidateCachePrefix(CACHE_KEYS.MANUFACTURERS)
+      invalidateCachePrefix(CACHE_KEYS.FILAMENTS)
       const active = isCurrent()
       if (active) {
         const wasNew = !current

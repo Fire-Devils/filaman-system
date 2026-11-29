@@ -43,12 +43,14 @@ from app.core.config import MANUFACTURER_LOGO_DIR, settings
 from app.core.db_utils import get_next_available_id
 from app.core.event_bus import event_bus
 from app.api.v1.filamentdb_proxy import fetch_fdb_manufacturer
+from app.services.filamentdb_contribution_service import record_manufacturer_baseline
 from app.services.filamentdb_import_service import _fdb_id_of
 from app.services.material_presets import apply_defaults_to_new_filament
 from app.models import (
     Color,
     Filament,
     FilamentColor,
+    FilamentDBContribution,
     Manufacturer,
     Spool,
     SpoolStatus,
@@ -395,6 +397,9 @@ async def update_manufacturer(
         )
 
     update_data = data.model_dump(exclude_unset=True)
+    for flag in ("fdb_protected", "fdb_protect_filaments"):
+        if update_data.get(flag, True) is None:
+            update_data.pop(flag)  # NOT NULL: ein explizites null aendert nichts
 
     if "name" in update_data and update_data["name"] != manufacturer.name:
         existing = await db.execute(
@@ -409,8 +414,23 @@ async def update_manufacturer(
                 },
             )
 
+    old_name, old_url = manufacturer.name, manufacturer.url
+    old_link = _fdb_id_of(manufacturer)
     for key, value in update_data.items():
         setattr(manufacturer, key, value)
+    if not manufacturer.fdb_protected:
+        manufacturer.fdb_protect_filaments = False  # Vererbung wirkt nur bei Herstellerschutz
+
+    new_link = _fdb_id_of(manufacturer)
+    if (
+        old_link is not None
+        and old_link == new_link
+        and (manufacturer.name != old_name or manufacturer.url != old_url)
+    ):
+        # Baseline mit dem alten Stand, damit die Aenderung als Update sendbar ist.
+        await record_manufacturer_baseline(
+            db, manufacturer, old_name, old_url, getattr(principal, "user_id", None)
+        )
 
     await db.commit()
     await db.refresh(manufacturer)
@@ -500,6 +520,15 @@ async def unlink_manufacturer_from_filamentdb(
     if isinstance(sources, dict) and "filamentdb" in sources:
         custom_fields["catalog_sources"] = {k: v for k, v in sources.items() if k != "filamentdb"}
     manufacturer.custom_fields = custom_fields
+    stale = await db.scalar(
+        select(FilamentDBContribution).where(
+            FilamentDBContribution.entity_type == "manufacturer",
+            FilamentDBContribution.local_id == manufacturer_id,
+            FilamentDBContribution.status.in_(("linked", "approved")),
+        )
+    )
+    if stale is not None:
+        await db.delete(stale)  # sonst bliebe eine alte Verknuepfungszeile zurueck
     await db.commit()
     await event_bus.publish({"event": "manufacturers_changed"})
     return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -1460,6 +1489,8 @@ async def update_filament(
         )
 
     updates = data.model_dump(exclude_unset=True)
+    if updates.get("fdb_protected", True) is None:
+        updates.pop("fdb_protected")  # NOT NULL
     previous_material = (filament.material_type or "").casefold()
     for key, value in updates.items():
         setattr(filament, key, value)

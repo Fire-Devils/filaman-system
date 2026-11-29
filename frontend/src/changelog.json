@@ -1,6 +1,30 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "feature", "text": "Farbbibliothek: Der Besen-Knopf heißt jetzt „Aufräumen“ und bietet neben „Duplikate“ drei weitere Bereiche: „Unbenutzt“ löscht ausgewählte unbenutzte Farben, „Ohne Namen“ vergibt Namen (mit Vorschlag) und „Versteckte Namen“ übernimmt Namen, die nur am Filament stehen, in die Bibliothek." },
+          { "type": "fix", "text": "Beim FilaMan-DB-Abgleich und Import kommen Farben jetzt mit ihrer Bezeichnung in die Farbbibliothek, auch wenn es den Farbwert schon unter anderem Namen gibt; geänderte Farbnamen werden im Abgleich angezeigt." },
+          { "type": "improvement", "text": "FilamentDB-Abgleich: Der Abgleich im Admin-Import prüft jetzt alle verknüpften Hersteller, auch ohne Filamente, und erkennt geänderte Herstellernamen. Eine Umbenennung ist dabei nicht vorausgewählt, weil sie Absicht sein kann." },
+          { "type": "fix", "text": "FilaMan-DB: Es erscheint kein Senden-Knopf mehr, wenn nichts zu senden ist. Der Update-Knopf erscheint nur noch bei einer echten eigenen Änderung und lässt sich bei verknüpften Herstellern jetzt auch wirklich senden. Bei Filamenten gelten aus der FilaMan-DB übernommene Werte nicht mehr als eigene Änderung; die Vorschau zeigt nur abweichende Werte, jetzt auch Name, Farbe und Artikelnummer, und bei verknüpften Filamenten heißt der Knopf „Update senden“." },
+          { "type": "feature", "text": "FilaMan-DB: Einträge, deren verknüpfte ID es in der FilaMan-DB nicht mehr gibt, inaktiv ist oder zusammengeführt wurde, zeigen in der Liste ein Warnsymbol, lassen sich über „Verknüpfung prüfen“ filtern und tragen einen Hinweis im Hersteller-Dialog und auf der Filament-Seite (mit „Verknüpfung trennen“). Der Abgleich im Admin-Import bietet bei abweichenden Herstellerwerten an, deine Werte als Vorschlag zu senden." },
+          { "type": "feature", "text": "FilaMan-DB: Einträge lassen sich vor dem Abgleich schützen (Filament-Formular; im Hersteller-Dialog wahlweise nur die Herstellerdaten oder zusätzlich alle seine Filamente, auch später hinzukommende). Geschützte Einträge zeigen in der Liste ein Schloss, lassen sich filtern und werden beim Abgleich und Import nicht verändert; verknüpfte geschützte Einträge bieten keinen Senden-Knopf an." },
+          { "type": "improvement", "text": "Die Knöpfe in den Listen sind kleiner, und die Abgleich-Knöpfe der FilaMan-DB erklären sich per Mouseover." }
+        ],
+        "en": [
+          { "type": "feature", "text": "Color library: the broom button is now called \"Clean up\" and offers three more sections besides \"Duplicates\": \"Unused\" deletes selected unused colors, \"Unnamed\" assigns names (with a suggestion) and \"Hidden names\" adopts names that exist only on the filament into the library." },
+          { "type": "fix", "text": "During the FilaMan-DB comparison and import, colors now enter the color library with their name, even if the color value already exists under a different name; changed color names are shown in the comparison." },
+          { "type": "improvement", "text": "FilamentDB sync: the comparison in the admin import now checks all linked manufacturers, even without filaments, and detects changed manufacturer names. A rename is not preselected because it may be intentional." },
+          { "type": "fix", "text": "FilaMan-DB: no send button appears any more when there is nothing to send. The update button only appears for a real change of your own and can now actually be sent for linked manufacturers. For filaments, values taken over from the FilaMan-DB no longer count as your own change; the preview shows only differing values, now including name, colour and article number, and the button reads \"Send update\" for linked filaments." },
+          { "type": "feature", "text": "FilaMan-DB: entries whose linked ID no longer exists in the FilaMan-DB, is inactive or was merged show a warning icon in the list, can be filtered by \"Check link\" and carry a notice in the manufacturer dialog and on the filament page (with \"Remove link\"). The admin import comparison offers to send your values as a proposal when manufacturer values differ." },
+          { "type": "feature", "text": "FilaMan-DB: entries can be protected from the comparison (filament form; in the manufacturer dialog either only the manufacturer data or additionally all its filaments, including ones added later). Protected entries show a lock in the list, can be filtered and are not changed by comparison and import; linked protected entries offer no send button." },
+          { "type": "improvement", "text": "The buttons in lists are smaller, and the FilaMan-DB comparison buttons explain themselves on mouseover." }
+        ]
+      }
+    },
+    {
       "version": "2.16.0",
       "date": "",
       "changes": {

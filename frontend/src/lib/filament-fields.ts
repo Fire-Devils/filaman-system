@@ -15,6 +15,7 @@ export interface FilamentField {
   options?: Array<[value: string, labelKey: string]>
   rangePrefix?: string
   rangeLabel?: string
+  hintKey?: string
   display?: 'finish' | 'discontinued' | 'price'
   link?: boolean
   // Already represented by the hero name or the formatted price in read-only mode.
@@ -43,6 +44,7 @@ export const filamentSections: FilamentSection[] = [
       { key: 'designation', labelKey: 'filaments.designation', kind: 'text', required: true, editOnly: true, placeholderKey: 'filaments.designationPlaceholder' },
       { key: 'density_g_cm3', labelKey: 'filaments.densityLabel', kind: 'number', unit: 'g/cm³', step: '0.01', placeholderKey: 'filaments.densityPlaceholder' },
       { key: 'is_discontinued', labelKey: 'filaments.discontinued', kind: 'checkbox', display: 'discontinued' },
+      { key: 'fdb_protected', labelKey: 'fdbContrib.protect', hintKey: 'fdbContrib.protectHint', kind: 'checkbox' },
     ],
   },
   {

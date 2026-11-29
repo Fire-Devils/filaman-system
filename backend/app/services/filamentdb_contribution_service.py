@@ -35,6 +35,7 @@ from app.models import (
     Printer,
     User,
 )
+from app.services.fdb_protection import protected_filament_ids, protected_manufacturer_ids
 from app.services.filamentdb_contrib_client import FilamentDBError, fdb_request
 from app.services.print_profile_validation import (
     FILAMENT_PAYLOAD_RANGES,
@@ -95,6 +96,12 @@ FILAMENT_EDIT_KEYS = (
 )
 
 
+# Zusaetzlich zu FILAMENT_EDIT_KEYS: Name, SKU und Farbfelder werden verglichen und nur bei Abweichung gesendet.
+FILAMENT_EDIT_EXTRA_KEYS = ("designation", "sku")
+FILAMENT_COLOR_KEYS = ("color_name", "color_mode", "multi_color_style", "hex_color", "colors")
+MAX_DB_COLORS = 20
+
+
 @dataclass
 class Build:
     entity_type: str
@@ -108,6 +115,8 @@ class Build:
     can_check: bool = False
     # Lesbare Namen zu IDs im Payload, nur für die Anzeige
     display: dict[str, str] = field(default_factory=dict)
+    # Filament-Edit: sind alle lokalen Farben als gueltiger Hex darstellbar (<= 20)?
+    colors_complete: bool = True
 
 
 def _err(status: int, code: str, message: str, **extra: Any) -> FilamentDBError:
@@ -331,11 +340,49 @@ async def _filament_payload(db: AsyncSession, fil: Filament) -> dict[str, Any]:
     return _clean(data)
 
 
+def manufacturer_fingerprint(name: str | None, url: str | None) -> str:
+    raw = json.dumps({"name": name, "url": url}, sort_keys=True, default=str, ensure_ascii=False)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+async def record_manufacturer_baseline(
+    db: AsyncSession,
+    mfr: Manufacturer,
+    old_name: str | None,
+    old_url: str | None,
+    user_id: int | None,
+) -> None:
+    """Beitragszeile mit dem ALTEN Stand anlegen, damit eine lokale Aenderung als Update sendbar ist.
+
+    Nur wenn noch keine Zeile existiert. Die Herstelleraenderung wird vorab ausserhalb des Savepoints
+    geflusht, damit echte Fehler (z. B. IntegrityError) normal hochkommen; nur die Baseline selbst
+    schlaegt nie nach aussen fehl.
+    """
+    await db.flush()
+    try:
+        async with db.begin_nested():
+            if await get_row(db, "manufacturer", mfr.id) is not None:
+                return
+            db.add(
+                FilamentDBContribution(
+                    entity_type="manufacturer",
+                    local_id=mfr.id,
+                    status="linked",
+                    remote_entity_id=_cf_id(mfr.custom_fields),
+                    created_by=user_id,
+                    payload_hash=manufacturer_fingerprint(old_name, old_url),
+                )
+            )
+            await db.flush()
+    except Exception:  # noqa: BLE001
+        logger.warning("Manufacturer baseline for %s failed", mfr.id, exc_info=True)
+
+
 async def local_fingerprint(db: AsyncSession, entity_type: str, local_id: int) -> str:
     """SHA-256 der lokalen Werte, die gesendet würden (ohne Netzwerkzugriff)."""
     if entity_type == "manufacturer":
         mfr = await _get_manufacturer(db, local_id)
-        data: dict[str, Any] = {"name": mfr.name, "url": mfr.url}
+        return manufacturer_fingerprint(mfr.name, mfr.url)
     elif entity_type == "printer_model":
         printer = await _get_model_source(db, local_id)
         data = {
@@ -400,12 +447,14 @@ async def build(db: AsyncSession, entity_type: str, local_id: int) -> Build:
 
     if entity_type == "manufacturer":
         mfr = await _get_manufacturer(db, local_id)
-        if _cf_id(mfr.custom_fields):
-            result.blockers.append(
-                {"code": "already_linked", "message": "Manufacturer is already linked"}
-            )
+        remote_id = _cf_id(mfr.custom_fields)
         result.payload = _clean({"name": mfr.name, "website": mfr.url})
-        result.can_check = True
+        if remote_id:
+            # Verknuepft: lokale Aenderungen gehen als Update (die DB reicht nur abweichende Felder ein).
+            result.mode = "edit"
+            result.entity_id = remote_id
+        else:
+            result.can_check = True
 
     elif entity_type == "printer_model":
         printer = await _get_model_source(db, local_id)
@@ -437,7 +486,12 @@ async def build(db: AsyncSession, entity_type: str, local_id: int) -> Build:
         if remote_id:
             result.mode = "edit"
             result.entity_id = remote_id
-            result.payload = {k: v for k, v in payload.items() if k in FILAMENT_EDIT_KEYS}
+            keep = FILAMENT_EDIT_KEYS + FILAMENT_EDIT_EXTRA_KEYS + FILAMENT_COLOR_KEYS
+            result.payload = {k: v for k, v in payload.items() if k in keep}
+            color_total = await db.scalar(
+                select(func.count()).select_from(FilamentColor).where(FilamentColor.filament_id == fil.id)
+            )
+            result.colors_complete = (color_total or 0) == len(payload.get("colors") or [])
             if not result.payload:
                 result.blockers.append(
                     {"code": "nothing_to_send", "message": "No base values to send"}
@@ -565,6 +619,14 @@ async def preview(
     token = await require_token(db, user_id)
     b = await build(db, entity_type, local_id)
     matches = await check_matches(db, b, token) if not b.blockers else []
+    if b.mode == "edit" and b.entity_type in ("filament", "manufacturer") and not b.blockers:
+        state = await narrow_edit(b)
+        if state == "dead":
+            b.blockers.append(
+                {"code": "link_dead", "message": "The linked FilamentDB entry no longer exists"}
+            )
+        elif not b.payload:
+            b.blockers.append({"code": "no_changes", "message": "Nothing differs from the FilamentDB"})
     return {
         "type": entity_type,
         "local_id": local_id,
@@ -577,6 +639,201 @@ async def preview(
             {"type": t, "local_id": lid, "label": label} for t, lid, label in b.dependencies
         ],
     }
+
+
+def _norm_hex(value: Any) -> str | None:
+    if not isinstance(value, str):
+        return None
+    raw = value.strip().lstrip("#").lower()
+    return "#" + raw[:6] if len(raw) >= 6 else None
+
+
+def _remote_colors(remote: dict[str, Any]) -> list[dict[str, Any]]:
+    """Farbliste des FDB-Eintrags in Positionsreihenfolge; ohne Liste zaehlt hex_color als Einzelfarbe."""
+    items = [c for c in (remote.get("colors") or []) if isinstance(c, dict)]
+    items.sort(key=lambda c: c.get("position") or 0)
+    out = [
+        {"hex": _norm_hex(c.get("hex_code")), "name": c.get("color_name")}
+        for c in items
+        if _norm_hex(c.get("hex_code"))
+    ]
+    if not out and _norm_hex(remote.get("hex_color")):
+        out = [{"hex": _norm_hex(remote.get("hex_color")), "name": remote.get("color_name")}]
+    return out
+
+
+def _text(value: Any) -> str:
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _narrow_filament_edit(b: Build, remote: dict[str, Any]) -> dict[str, Any]:
+    """Edit-Payload auf echte Unterschiede zum FDB-Eintrag kuerzen (gleiche Semantik wie die DB)."""
+    local = b.payload
+    out: dict[str, Any] = {}
+    for key in FILAMENT_EDIT_KEYS + FILAMENT_EDIT_EXTRA_KEYS:
+        if key in local and not _same_value(local[key], remote.get(key)):
+            out[key] = local[key]
+
+    local_colors = [c for c in (local.get("colors") or []) if isinstance(c, dict)]
+    local_hex = [c.get("hex_code") for c in local_colors]
+    remote_colors = _remote_colors(remote)
+    can_send_colors = b.colors_complete and bool(local_hex) and len(local_hex) <= MAX_DB_COLORS
+    colors_changed = can_send_colors and local_hex != [c["hex"] for c in remote_colors]
+
+    mode = local.get("color_mode")
+    if mode and _text(mode) != (_text(remote.get("color_mode")) or "single"):
+        out["color_mode"] = mode
+    style = local.get("multi_color_style")
+    if style and _text(style) != _text(remote.get("multi_color_style")):
+        out["multi_color_style"] = style
+
+    name = local.get("color_name")
+    name_changed = bool(name) and _text(name) != _text(remote.get("color_name"))
+
+    if colors_changed:
+        by_hex = {c["hex"]: c["name"] for c in remote_colors if c["name"]}
+        items = []
+        for c in local_colors:
+            item = dict(c)
+            if by_hex.get(c["hex_code"]):
+                item["color_name"] = by_hex[c["hex_code"]]
+            items.append(item)
+        if name_changed and len(items) == 1:
+            items[0]["color_name"] = name
+        out["colors"] = items
+        out["hex_color"] = items[0]["hex_code"]
+        if name_changed:
+            out["color_name"] = name
+    elif name_changed:
+        if len(local_colors) <= 1 and can_send_colors:
+            # Einfarbig: Name steckt in colors[1], sonst ueberschreibt die DB ihn aus der Farbliste.
+            first = dict(local_colors[0])
+            first["color_name"] = name
+            out["colors"] = [first]
+            out["hex_color"] = first["hex_code"]
+            out["color_name"] = name
+        elif len(local_colors) > 1:
+            out["color_name"] = name
+        elif not remote_colors:
+            out["color_name"] = name
+    return out
+
+
+def _narrow_manufacturer_edit(b: Build, remote: dict[str, Any]) -> dict[str, Any]:
+    """Hersteller-Edit: leer ohne Unterschied; sonst immer ``name`` (die DB verlangt ihn), ``website`` nur bei Abweichung."""
+    local = b.payload
+    website_differs = "website" in local and not _same_value(local["website"], remote.get("website"))
+    name_differs = "name" in local and not _same_value(local["name"], remote.get("name"))
+    if not (website_differs or name_differs):
+        return {}
+    out: dict[str, Any] = {}
+    if "name" in local:
+        out["name"] = local["name"]
+    if website_differs:
+        out["website"] = local["website"]
+    return out
+
+
+async def narrow_edit(b: Build) -> str:
+    """Kuerzt b.payload eines Filament-/Hersteller-Edits per GET beim FDB-Eintrag.
+
+    Rueckgabe: "ok" (gekuerzt, ggf. leer = keine Unterschiede), "dead" (404, nichts sendbar),
+    "unknown" (GET gescheitert: Filament ohne Farbfelder, Hersteller ungekuerzt; die DB filtert).
+    """
+    if b.entity_type not in ("filament", "manufacturer") or b.mode != "edit" or not b.entity_id:
+        return "ok"
+    is_filament = b.entity_type == "filament"
+    path = f"/filaments/{b.entity_id}" if is_filament else f"/manufacturers/{b.entity_id}"
+
+    def _unknown() -> str:
+        if is_filament:
+            b.payload = {k: v for k, v in b.payload.items() if k not in FILAMENT_COLOR_KEYS}
+        return "unknown"
+
+    try:
+        remote = await fdb_request("GET", path)
+    except FilamentDBError as exc:
+        if exc.status_code == 404:
+            b.payload = {}
+            return "dead"
+        return _unknown()
+    except Exception:  # noqa: BLE001
+        return _unknown()
+    if not isinstance(remote, dict):
+        return _unknown()
+    b.payload = _narrow_filament_edit(b, remote) if is_filament else _narrow_manufacturer_edit(b, remote)
+    return "ok"
+
+
+def _as_number(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        try:
+            return float(value.strip())
+        except ValueError:
+            return None
+    return None
+
+
+def _same_value(new: Any, old: Any) -> bool:
+    """Wie in der FilaMan-DB: Zahlen numerisch (1.25 == "1.250"), Texte ohne Randleerzeichen."""
+    if new is None or old is None:
+        return new is None and old is None
+    a, b = _as_number(new), _as_number(old)
+    if a is not None and b is not None:
+        return abs(a - b) < 1e-9
+    if isinstance(new, str) and isinstance(old, str):
+        return new.strip() == old.strip()
+    return new == old
+
+
+async def is_sendable(db: AsyncSession, entity_type: str, local_id: int) -> bool:
+    """Gibt es lokal etwas, das an die FilaMan-DB gesendet werden könnte?
+
+    Verknüpfte Druckmodelle: nie. Verknüpfte Filamente und Hersteller: nur bei Abweichung
+    vom Stand in der DB (gleicher Helfer ``narrow_edit`` wie Vorschau und Senden); bei Gleichheit
+    wird eine Beitragszeile (linked/approved) als synchron gestempelt. Verknüpfte Hersteller
+    ohne Beitragszeile (Baseline) gelten nie als eigene Änderung, tote Verknüpfungen (404) nie
+    als sendbar, wirksam geschützte Einträge nie. Netzwerkfehler und sonstige Fehler zählen als „sendbar“.
+    """
+    try:
+        b = await build(db, entity_type, local_id)
+    except FilamentDBError:
+        return True
+    if entity_type == "printer_model":
+        return not any(x.get("code") == "already_linked" for x in b.blockers)
+    if entity_type not in ("filament", "manufacturer") or b.mode != "edit" or not b.entity_id:
+        return True
+    if await is_protected(db, entity_type, local_id):
+        return False
+    row = await get_row(db, entity_type, local_id)
+    if row is not None and row.status in ("pending", "waiting"):
+        return True  # Einreichung steht aus, nicht doppelt senden lassen
+    if entity_type == "manufacturer" and row is None:
+        return False  # keine Baseline: Importiertes gilt nie als eigene Aenderung
+    state = await narrow_edit(b)
+    if state == "dead":
+        return False  # tote ID: erst neu verknuepfen/trennen
+    if state == "unknown":
+        return bool(b.payload)
+    if b.payload:
+        return True
+    if row is not None and row.status in ("linked", "approved"):
+        await _stamp(db, row)
+        await db.commit()
+    return False
+
+
+async def is_protected(db: AsyncSession, entity_type: str, local_id: int) -> bool:
+    """Wirksam vor dem FilaMan-DB-Abgleich geschützt (Hersteller: eigenes Flag; Filament: gemeinsame Regel)."""
+    if entity_type == "manufacturer":
+        return bool(await db.scalar(select(Manufacturer.fdb_protected).where(Manufacturer.id == local_id)))
+    if entity_type == "filament":
+        return bool(await protected_filament_ids(db, [local_id]))
+    return False
 
 
 # ── Massenabgleich ───────────────────────────────────────────────────────
@@ -666,8 +923,12 @@ async def _candidate_ids(db: AsyncSession, entity_type: str) -> list[int]:
             )
         )
     )
+    # Wirksam geschützte Einträge werden gar nicht erst angeboten (weder prüfen noch vorschlagen).
+    protected = (
+        await protected_manufacturer_ids(db) if entity_type == "manufacturer" else await protected_filament_ids(db)
+    )
     objs = (await db.scalars(select(model).order_by(model.id))).all()
-    return [o.id for o in objs if not _cf_id(o.custom_fields) and o.id not in busy]
+    return [o.id for o in objs if not _cf_id(o.custom_fields) and o.id not in busy and o.id not in protected]
 
 
 async def bulk_check(
@@ -712,7 +973,10 @@ async def bulk_check(
             else:
                 item["matches"] = _bulk_matches(await check_matches(db, b, token))
                 best = item["matches"][0] if item["matches"] else None
-                if auto_link_exact and best and best["score"] >= AUTO_LINK_SCORE:
+                protected = await is_protected(db, entity_type, local_id)
+                if protected:
+                    item["protected"] = True  # nie automatisch verknuepfen, nur Vorschlaege
+                if auto_link_exact and not protected and best and best["score"] >= AUTO_LINK_SCORE:
                     await link(db, user_id, entity_type, local_id, best["id"])
                     item["category"] = "linked"
                     item["linked_remote_id"] = best["id"]
@@ -753,7 +1017,7 @@ async def unlink(
 ) -> None:
     """Entfernt nur ``custom_fields.filamentdb_id``; übrige Custom-Fields bleiben unverändert.
 
-    Eine reine Verknüpfungszeile (Status ``linked``) wird gelöscht, damit das Objekt wieder
+    Eine reine Verknüpfungs-/Freigabezeile (Status ``linked``/``approved``) wird gelöscht, damit das Objekt wieder
     als Kandidat gilt. Echte Einreichungen bleiben unangetastet.
     """
     if entity_type not in ("manufacturer", "filament"):
@@ -767,7 +1031,7 @@ async def unlink(
     cf.pop("filamentdb_id", None)
     obj.custom_fields = cf or None
     row = await get_row(db, entity_type, local_id)
-    if row is not None and row.status == "linked":
+    if row is not None and row.status in ("linked", "approved"):
         await db.delete(row)
     await db.commit()
 
@@ -897,9 +1161,14 @@ async def _submit_row(
         _raise_blockers(b)
     row = await _upsert_row(db, entity_type, local_id, user_id)
     _take_over(row, user_id)
+    if b.mode == "edit" and user_id is not None and row.created_by != user_id:
+        # Update eines verknuepften Objekts: die Freigabe wird mit dem Token des Senders abgefragt.
+        row.created_by = user_id
 
     if as_dependency and entity_type == "manufacturer":
-        # Derselbe Hersteller existiert schon in der DB: verknüpfen statt einreichen.
+        # Derselbe Hersteller existiert schon in der DB: verknüpfen statt einreichen. Das gilt auch
+        # für einen geschützten Hersteller: gesetzt wird nur die Verknüpfung (sonst entstünde eine
+        # doppelte Hersteller-Einreichung); Felder werden dabei nicht verändert.
         matches = await check_matches(db, b, token)
         if matches and float(matches[0].get("score") or 0) >= AUTO_LINK_SCORE:
             await _apply_link(db, entity_type, local_id, int(matches[0]["id"]))
@@ -952,6 +1221,13 @@ async def _send_or_wait(
             return
         b = rebuilt
 
+    if b.mode == "edit" and b.entity_type in ("filament", "manufacturer"):
+        state = await narrow_edit(b)
+        if state == "dead":
+            raise _err(409, "link_dead", "The linked FilamentDB entry no longer exists")
+        if not b.payload:
+            await _mark_no_changes(db, row)
+            return
     row.payload = b.payload
     row.last_error = None
     row.depends_on_id = None
@@ -990,6 +1266,8 @@ async def _send_or_wait(
         else:
             row.status = "pending"
             row.remote_submission_id = resp.get("submission_id")
+            if b.mode == "edit" and b.entity_id:
+                row.remote_entity_id = b.entity_id
     await _stamp(db, row)
     await db.flush()
 
@@ -1107,7 +1385,19 @@ async def _refresh_user(db: AsyncSession, user_id: int, token: str) -> list[Fila
             status = _REMOTE_STATUS.get(item.get("status"), row.status)
             row.status = status
             row.last_error = item.get("reviewer_comment") if status in ("rejected", "changes_requested") else None
-            if status == "approved" and item.get("entity_id"):
+            obj = None
+            if status == "approved" and row.entity_type in ("manufacturer", "filament"):
+                obj = await db.get(Manufacturer if row.entity_type == "manufacturer" else Filament, row.local_id)
+            current_link = _cf_id(obj.custom_fields) if obj is not None else None
+            if status == "approved" and current_link:
+                # Freigabe eines Updates: bestehende Verknuepfung weder loesen noch umbiegen.
+                row.remote_entity_id = current_link
+                try:
+                    if row.payload_hash is None:
+                        await _stamp(db, row)
+                except FilamentDBError:
+                    pass
+            elif status == "approved" and item.get("entity_id"):
                 row.remote_entity_id = int(item["entity_id"])
                 try:
                     try:
@@ -1225,6 +1515,17 @@ async def serialize(db: AsyncSession, row: FilamentDBContribution) -> dict[str, 
     try:
         current = await local_fingerprint(db, row.entity_type, row.local_id)
         changed = row.payload_hash is None or row.payload_hash != current
+        # build() blockt verknuepfte Druckermodelle immer (already_linked): dort kann nie
+        # etwas gesendet werden, also gilt es nie als geaendert.
+        if changed and row.entity_type in ("manufacturer", "filament"):
+            obj = await db.get(Manufacturer if row.entity_type == "manufacturer" else Filament, row.local_id)
+            if obj is not None and _cf_id(obj.custom_fields) and await is_protected(db, row.entity_type, row.local_id):
+                changed = False  # verknuepft + geschuetzt: nie sendbar
+        if changed:
+            if row.entity_type == "printer_model":
+                source = await _get_model_source(db, row.local_id)
+                if source.filamentdb_printer_model_id:
+                    changed = False
     except FilamentDBError:
         changed = False  # lokales Objekt gelöscht
     return {

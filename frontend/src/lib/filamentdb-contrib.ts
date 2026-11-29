@@ -108,24 +108,37 @@ const STATUS_ICONS = { success: '✓', error: '✕', warning: '…' } as const
 
 let tooltipInstalled = false
 
-/** Ein gemeinsamer Tooltip für alle `.fdb-status`/`.fdb-link-none` mit data-tooltip: erscheint sofort beim Hover/Fokus. */
-function ensureFdbTooltip(): void {
+/** Ein gemeinsamer Tooltip fuer `.fdb-status`/`.fdb-link-none`/`.fm-btn` mit data-tooltip: erscheint sofort beim Hover/Fokus. */
+export function ensureFdbTooltip(): void {
   if (tooltipInstalled || typeof document === 'undefined') return
   tooltipInstalled = true
-  const selector = '.fdb-status[data-tooltip], .fdb-link-none[data-tooltip]'
+  const selector = '.fdb-status[data-tooltip], .fdb-link-none[data-tooltip], .fdb-lock[data-tooltip], .fm-btn[data-tooltip]'
   let tip: HTMLDivElement | null = null
-  const hide = () => { if (tip) tip.hidden = true }
+  let owner: HTMLElement | null = null
+  const hide = () => {
+    if (tip) tip.hidden = true
+    owner?.removeAttribute('aria-describedby')
+    owner = null
+  }
   const show = (target: Element | null) => {
     const el = target instanceof Element ? target.closest<HTMLElement>(selector) : null
     if (!el) return hide()
-    if (!tip) {
+    if (owner && owner !== el) owner.removeAttribute('aria-describedby')
+    // Nach Astro-Navigation ersetzt der neue body das alte Tooltip-Element.
+    if (!tip || !tip.isConnected) {
       tip = document.createElement('div')
       tip.className = 'fdb-tooltip'
+      tip.id = 'fdb-tooltip'
       tip.setAttribute('role', 'tooltip')
-      document.body.appendChild(tip)
     }
+    // Modale <dialog> liegen im Top-Layer: dort einhaengen, sonst verschwindet der Tooltip dahinter.
+    const host = el.closest('dialog') ?? document.body
+    if (tip.parentElement !== host) host.appendChild(tip)
+    tip.toggleAttribute('data-wide', el.classList.contains('fm-btn'))
     tip.textContent = el.dataset.tooltip ?? ''
     tip.hidden = false
+    owner = el
+    el.setAttribute('aria-describedby', tip.id)
     const rect = el.getBoundingClientRect()
     const half = Math.min(tip.offsetWidth, window.innerWidth - 16) / 2
     const x = Math.max(8 + half, Math.min(window.innerWidth - 8 - half, rect.left + rect.width / 2))
@@ -135,8 +148,14 @@ function ensureFdbTooltip(): void {
     tip.style.top = `${below ? rect.bottom + 8 : rect.top - 8}px`
   }
   document.addEventListener('mouseover', (event) => show(event.target as Element))
+  document.addEventListener('mouseout', (event) => {
+    const to = (event as MouseEvent).relatedTarget
+    if (!(to instanceof Element) || !to.closest(selector)) hide()
+  })
   document.addEventListener('focusin', (event) => show(event.target as Element))
   document.addEventListener('focusout', hide)
+  document.addEventListener('keydown', (event) => { if (event.key === 'Escape') hide() })
+  document.addEventListener('astro:before-swap', hide)
   window.addEventListener('scroll', hide, true)
 }
 
@@ -153,7 +172,7 @@ export function statusBadge(entry: Pick<ContribRef, 'status' | 'depends_on'>, op
   return `<span class="fdb-status fdb-status-${tone}" data-fdb-status="${escapeHtml(entry.status)}">${text}</span>`
 }
 
-export type FdbFilterValue = 'linked' | 'unlinked' | 'pending' | 'rejected'
+export type FdbFilterValue = 'linked' | 'unlinked' | 'pending' | 'rejected' | 'link_issue' | 'protected'
 
 /** Verknüpft = positive filamentdb_id (Zahl oder Zahl als Text, wie auf der Detailseite). */
 export function isFdbLinked(customFields: Record<string, unknown> | null | undefined): boolean {
@@ -161,8 +180,78 @@ export function isFdbLinked(customFields: Record<string, unknown> | null | undef
   return Number.isFinite(id) && id > 0
 }
 
-export function fdbFilterValues(customFields: Record<string, unknown> | null | undefined): FdbFilterValue[] {
-  return [isFdbLinked(customFields) ? 'linked' : 'unlinked']
+export type Protection = 'data' | 'all' | 'own' | 'inherited' | null
+
+interface ProtectionFields {
+  fdb_protected?: unknown
+  fdb_protect_filaments?: unknown
+  fdb_protected_by_manufacturer?: unknown
+}
+
+/** Schutzstufe vor dem FilaMan-DB-Abgleich; fehlende Felder gelten als ungeschuetzt. */
+export function protectionOf(type: ContribType, record: object | null | undefined): Protection {
+  if (!record) return null
+  const r = record as ProtectionFields
+  if (type === 'manufacturer') return r.fdb_protected === true ? (r.fdb_protect_filaments === true ? 'all' : 'data') : null
+  if (r.fdb_protected === true) return 'own'
+  return r.fdb_protected_by_manufacturer === true ? 'inherited' : null
+}
+
+export function fdbFilterValues(customFields: Record<string, unknown> | null | undefined, issue?: LinkIssue | null, protection?: Protection): FdbFilterValue[] {
+  const values: FdbFilterValue[] = isFdbLinked(customFields) ? (issue ? ['linked', 'link_issue'] : ['linked']) : ['unlinked']
+  if (protection) values.push('protected')
+  return values
+}
+
+export type LinkIssueReason = 'missing' | 'inactive' | 'merge_conflict'
+export interface LinkIssue { local_id: number; fdb_id: number; reason: LinkIssueReason }
+export interface LinkIssues { manufacturer: Map<number, LinkIssue>; filament: Map<number, LinkIssue> }
+
+/** Verknuepfungen, deren FilaMan-DB-ID fehlt/inaktiv/zusammengefuehrt ist. null: Endpunkt fehlt, schlaegt fehl oder meldet "nicht verfuegbar" (dann Verhalten wie bisher). */
+export async function fetchLinkIssues(): Promise<LinkIssues | null> {
+  try {
+    const data = await api.get<{ available?: boolean; manufacturers?: LinkIssue[]; filaments?: LinkIssue[] }>('/filamentdb/link-issues')
+    if (!data || data.available === false) return null
+    const toMap = (items?: LinkIssue[]) => new Map((items ?? []).filter(i => i && Number.isFinite(Number(i.local_id))).map(i => [Number(i.local_id), i]))
+    return { manufacturer: toMap(data.manufacturers), filament: toMap(data.filaments) }
+  } catch {
+    return null
+  }
+}
+
+export function linkIssueText(issue: LinkIssue): string {
+  return t(`fdbContrib.linkIssue.${issue.reason}`, { id: String(issue.fdb_id) })
+}
+
+/** Hinweisbox zu einer kaputten Verknuepfung; mit canUnlink zusaetzlich der Knopf "Verknuepfung trennen". */
+export function linkIssueNoticeHtml(issue: LinkIssue, canUnlink = false): string {
+  const e = escapeHtml
+  const unlink = canUnlink
+    ? `<p><button type="button" class="fm-btn fm-btn-fdb fm-btn-sm" data-fdb-issue-unlink>${e(t('fdbContrib.linkIssue.unlink'))}</button></p>`
+    : ''
+  return `<div class="fm-alert-warning" role="status" data-fdb-link-issue-notice="${e(issue.reason)}"><p>${e(linkIssueText(issue))}</p><p class="fm-field-hint">${e(t('fdbContrib.linkIssue.relinkHint'))}</p>${unlink}<p class="fm-field-hint" data-fdb-issue-error role="alert"></p></div>`
+}
+
+/** Verdrahtet "Verknuepfung trennen" in einer Hinweisbox (POST /filamentdb/contributions/unlink). */
+export function bindLinkIssueNotice(root: HTMLElement, type: ContribType, localId: number, onUnlinked: () => void): void {
+  const button = root.querySelector<HTMLButtonElement>('[data-fdb-issue-unlink]')
+  button?.addEventListener('click', async () => {
+    button.disabled = true
+    const error = root.querySelector<HTMLElement>('[data-fdb-issue-error]')
+    if (error) error.textContent = ''
+    try {
+      await api.post('/filamentdb/contributions/unlink', { type, local_id: localId })
+      onUnlinked()
+    } catch {
+      button.disabled = false
+      if (error) error.textContent = t('fdbContrib.linkIssue.unlinkFailed')
+    }
+  })
+}
+
+/** Beim Senden relevant: fehlende/inaktive Ziel-ID blockiert den Knopf. */
+export function linkIssueBlocksSend(issue?: LinkIssue | null): boolean {
+  return !!issue && (issue.reason === 'missing' || issue.reason === 'inactive')
 }
 
 /** Werte des Einreichungs-Spaltenfilters: Prüf-/Ablehnungsstatus des Beitrags (leer ohne Einreichung). */
@@ -181,8 +270,29 @@ export function fdbContribCell(entry?: Pick<ContribRef, 'status' | 'depends_on'>
 }
 
 /** Verknüpfungsspalte der Listen: grünes Häkchen bei positiver filamentdb_id, sonst gedämpfter Strich. */
-export function fdbLinkCell(customFields: Record<string, unknown> | null | undefined): string {
+const LOCK_SVG = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 1a3 3 0 0 0-3 3v2H4a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1h-1V4a3 3 0 0 0-3-3Zm-1.5 3a1.5 1.5 0 0 1 3 0v2h-3V4Z"/></svg>'
+
+/** Kleines Schloss fuer geschuetzte Eintraege; Tooltip nennt die Stufe. */
+export function protectionLockHtml(protection: Protection): string {
+  if (!protection) return ''
   ensureFdbTooltip()
+  const text = escapeHtml(t(`fdbContrib.protection.${protection}`))
+  return `<span class="fdb-lock" data-fdb-protected="${protection}" data-tooltip="${text}" aria-label="${text}" role="img">${LOCK_SVG}</span>`
+}
+
+/** Verknuepfungsspalte plus Schloss (geschuetzt) im Wrapper. */
+export function fdbLinkCell(customFields: Record<string, unknown> | null | undefined, issue?: LinkIssue | null, protection?: Protection): string {
+  const cell = fdbLinkCellBase(customFields, issue)
+  return protection ? `<span class="fdb-link-wrap">${cell}${protectionLockHtml(protection)}</span>` : cell
+}
+
+function fdbLinkCellBase(customFields: Record<string, unknown> | null | undefined, issue?: LinkIssue | null): string {
+  ensureFdbTooltip()
+  // Gilt nur fuer die gepruefte ID: nach Neuverknuepfung ist die alte Warnung hinfaellig.
+  if (issue && isFdbLinked(customFields) && Number(customFields?.filamentdb_id) === Number(issue.fdb_id)) {
+    const text = escapeHtml(linkIssueText(issue))
+    return `<span class="fdb-status fdb-status-icon fdb-status-warning" data-fdb-linked="true" data-fdb-link-issue="${escapeHtml(issue.reason)}" data-tooltip="${text}" aria-label="${text}" role="img">!</span>`
+  }
   if (isFdbLinked(customFields)) {
     const text = escapeHtml(t('fdbContrib.linkedYes'))
     return `<span class="fdb-status fdb-status-icon fdb-status-success" data-fdb-linked="true" data-tooltip="${text}" aria-label="${text}" role="img">${STATUS_ICONS.success}</span>`
@@ -198,6 +308,29 @@ export function sendButtonMode(entry?: Pick<ContribRef, 'status' | 'changed'> | 
   if (!entry || ['rejected', 'changes_requested', 'error', 'draft'].includes(entry.status)) return 'send'
   if (['waiting', 'pending', 'approved', 'published', 'linked'].includes(entry.status) && entry.changed) return 'update'
   return null
+}
+
+/**
+ * Senden-Knopf einer Listenzeile. Verknuepfte Hersteller/Filamente koennen nach eigener Aenderung als
+ * Update gesendet werden; verknuepfte Druckermodelle nie.
+ */
+export function rowSendMode(
+  type: ContribType,
+  customFields: Record<string, unknown> | null | undefined,
+  entry?: Pick<ContribRef, 'status' | 'changed'> | null,
+  issue?: LinkIssue | null,
+  protection?: Protection,
+): SendButtonMode {
+  if (!isFdbLinked(customFields)) return sendButtonMode(entry)
+  if (protection) return null
+  if (linkIssueBlocksSend(issue)) return null
+  if (type === 'printer_model') return null
+  if (type === 'manufacturer') {
+    if (!entry) return null
+    if (['rejected', 'changes_requested', 'error', 'draft'].includes(entry.status)) return 'update'
+    return entry.changed ? 'update' : null
+  }
+  return sendButtonMode(entry)
 }
 
 export function sendButtonLabel(mode: Exclude<SendButtonMode, null>): string {
@@ -272,6 +405,16 @@ export async function fetchContributionsFresh(type?: ContribType, localId?: numb
   return items
 }
 
+/** Farbfelder fuer hex_color/colors der Vorschau; nur streng validierte Hex-Werte. */
+export function payloadSwatches(key: string, value: unknown): string {
+  const raw = key === 'hex_color' ? [value] : key === 'colors' && Array.isArray(value) ? value.map(item => (item as Record<string, unknown> | null)?.hex_code) : []
+  return raw
+    .map(v => String(v ?? '').replace(/^#/, ''))
+    .filter(v => /^[0-9a-f]{6}$/i.test(v))
+    .map(v => `<span class="fdb-swatch" style="background:#${v}" aria-hidden="true"></span>`)
+    .join('')
+}
+
 export function formatPayloadValue(value: unknown): string {
   if (value === null || value === undefined) return '—'
   if (typeof value === 'boolean') return t(value ? 'fdbContrib.yes' : 'fdbContrib.no')
@@ -330,13 +473,15 @@ function renderMatchesBlock(matches: ContribMatch[]): string {
 export function renderPreviewBody(preview: ContribPreview): string {
   const e = escapeHtml
   const parts: string[] = [`<p class="fm-field-hint">${e(t('fdbContrib.previewIntro'))}</p>`]
-  if (preview.mode === 'edit') parts.push(`<p class="fm-field-hint">${e(t('fdbContrib.noteEdit'))}</p>`)
+  if (preview.mode === 'edit') parts.push(`<p class="fm-field-hint">${e(t(preview.type === 'manufacturer' ? 'fdbContrib.noteEditManufacturer' : 'fdbContrib.noteEdit'))}</p>`)
   if (preview.mode === 'update') parts.push(`<p class="fm-field-hint">${e(t('fdbContrib.noteUpdate'))}</p>`)
 
   // "Schon verknüpft" ist kein Fehler, sondern ein Hinweis: nichts zu senden.
   const alreadyLinked = preview.blockers.some(b => b.code === 'already_linked')
-  const realBlockers = preview.blockers.filter(b => b.code !== 'already_linked')
+  const noChanges = preview.blockers.some(b => b.code === 'no_changes')
+  const realBlockers = preview.blockers.filter(b => b.code !== 'already_linked' && b.code !== 'no_changes')
   if (alreadyLinked) parts.push(`<div class="fm-alert-info" role="status">${e(t('fdbContrib.alreadyLinkedInfo'))}</div>`)
+  if (noChanges) parts.push(`<div class="fm-alert-info" role="status" data-fdb-no-changes>${e(t('fdbContrib.blockers.no_changes'))}</div>`)
   if (realBlockers.length) {
     const items = realBlockers.map(b => {
       const links = blockerLinks(b).map(l => `<a href="${e(l.href)}">${e(t(l.labelKey))}</a>`).join(' · ')
@@ -357,7 +502,7 @@ export function renderPreviewBody(preview: ContribPreview): string {
       const name = preview.display?.[key]
       const label = name && t(`fdbContrib.displayFields.${key}`) !== `fdbContrib.displayFields.${key}` ? t(`fdbContrib.displayFields.${key}`) : fieldLabel(key)
       const shown = name ? name : formatPayloadValue(value)
-      return `<div><dt>${e(label)}</dt><dd>${e(shown)}</dd></div>`
+      return `<div><dt>${e(label)}</dt><dd>${payloadSwatches(key, value)}${e(shown)}</dd></div>`
     }).join('')
   parts.push(rows ? `<dl class="fdb-payload">${rows}</dl>` : `<p class="fm-field-hint">${e(t('fdbContrib.noPayload'))}</p>`)
   return parts.join('')
@@ -457,7 +602,7 @@ export async function openContributeDialog(options: ContributeDialogOptions): Pr
  * Knopf + Status an einem Objekt. Der Knopf erscheint nur, wenn Plugin, Token
  * und Recht passen; fehlt nur der Token, kommt die Hinweisbox.
  */
-export async function mountContributeControl(host: HTMLElement, type: ContribType, localId: number, options: { showNotice?: boolean } = {}): Promise<void> {
+export async function mountContributeControl(host: HTMLElement, type: ContribType, localId: number, options: { showNotice?: boolean; linkIssue?: LinkIssue | null; linked?: boolean; protected?: boolean } = {}): Promise<void> {
   const context = await loadContribContext()
   host.innerHTML = ''
   if (context.needsToken && options.showNotice) {
@@ -468,9 +613,31 @@ export async function mountContributeControl(host: HTMLElement, type: ContribTyp
   let entries: ContribRef[] = []
   try { entries = await fetchContributionsFresh(type, localId) } catch { /* Status ist optional */ }
   const entry = entries[0]
-  const mode = sendButtonMode(entry)
-  host.innerHTML = `${entry ? statusBadge(entry) : ''}${mode ? `<button type="button" class="fm-btn fm-btn-fdb fm-btn-sm" data-fdb-send>${escapeHtml(sendButtonLabel(mode))}</button>` : ''}`
-  host.querySelector('[data-fdb-send]')?.addEventListener('click', () => {
-    void openContributeDialog({ type, localId, onDone: () => void mountContributeControl(host, type, localId, options) })
-  })
+  const baseMode = linkIssueBlocksSend(options.linkIssue) || (options.linked && options.protected) ? null : sendButtonMode(entry)
+  // Verknuepfte Eintraege senden immer ein Update (Aenderungsvorschlag), auch ohne Beitragszeile.
+  const mode: SendButtonMode = options.linked && baseMode === 'send' ? 'update' : baseMode
+  const token = ++mountSeq.counter
+  mountSeq.tokens.set(host, token)
+  const stale = () => mountSeq.tokens.get(host) !== token || !host.isConnected
+  const render = (withButton: boolean) => {
+    host.innerHTML = `${entry ? statusBadge(entry) : ''}${withButton && mode ? `<button type="button" class="fm-btn fm-btn-fdb fm-btn-sm" data-fdb-send>${escapeHtml(sendButtonLabel(mode))}</button>` : ''}`
+    host.querySelector('[data-fdb-send]')?.addEventListener('click', () => {
+      void openContributeDialog({ type, localId, onDone: () => void mountContributeControl(host, type, localId, options) })
+    })
+  }
+  if (type === 'filament' && mode) {
+    // Statuspille sofort, Knopf erst nach der Sendbar-Pruefung (Fehler: Knopf wie bisher).
+    render(false)
+    let sendable = true
+    try {
+      const res = await api.post<{ sendable?: boolean }>('/filamentdb/contributions/sendable', { type, local_id: localId })
+      if (res?.sendable === false) sendable = false
+    } catch { /* Knopf wie bisher */ }
+    if (stale()) return
+    if (sendable) render(true)
+    return
+  }
+  render(true)
 }
+
+const mountSeq = { counter: 0, tokens: new WeakMap<HTMLElement, number>() }

@@ -424,3 +424,36 @@ async def test_proxy_get_all_items_pages_with_max_page_size(monkeypatch):
     assert len(items) == size + 5
     assert [c["page"] for c in calls] == [1, 2]
     assert all(c["page_size"] <= 200 for c in calls)
+
+
+@pytest.mark.asyncio
+async def test_prepare_filament_creates_color_per_hex_and_name(db_session):
+    from sqlalchemy import select
+
+    from app.models import Color
+
+    db_session.add_all([Color(name="Rot", hex_code="#FF0000"), Color(name="#00FF00", hex_code="#00FF00")])
+    await db_session.commit()
+
+    async def prepare(colors, **extra):
+        return await filamentdb_proxy.prepare_filament(
+            filamentdb_proxy.PrepareFilamentRequest(
+                manufacturer_name="Color Brand", designation="Basic", colors=colors, **extra
+            ),
+            db_session,
+            None,
+        )
+
+    first = await prepare([{"hex_code": "ff0000", "color_name": "rot", "position": 1}])  # vorhanden (case-insens.)
+    assert first.colors_created == 0
+    second = await prepare([{"hex_code": "#ff0000", "color_name": "Feuerrot", "position": 1}])
+    assert second.colors_created == 1 and second.color_ids != first.color_ids
+    third = await prepare([{"hex_code": "#00ff00", "position": 1}], manufacturer_color_name="Gruen")  # mono: Rueckfall
+    assert third.colors_created == 1
+    fourth = await prepare([{"hex_code": "#ff0000", "color_name": "#ff0000", "position": 1}])  # nur Hex: vorhandener
+    assert fourth.colors_created == 0 and fourth.color_ids == first.color_ids
+
+    rows = (await db_session.execute(select(Color.name, Color.hex_code).order_by(Color.id))).all()
+    assert [(n, h.upper()) for n, h in rows] == [
+        ("Rot", "#FF0000"), ("#00FF00", "#00FF00"), ("Feuerrot", "#FF0000"), ("Gruen", "#00FF00"),
+    ]

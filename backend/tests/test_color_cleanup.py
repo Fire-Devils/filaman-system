@@ -1,6 +1,6 @@
 import pytest
 from app.models import Color, Filament, FilamentColor, Manufacturer
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 
 async def seed(db):
@@ -617,3 +617,227 @@ async def test_combine_rejects_changed_sources_atomically(auth_client, db_sessio
     })
     assert response.status_code == 409, response.text
     assert await preview(client) == changed
+
+
+async def make_filament(db, maker_id, colors, overrides=None, color_name=None, designation='PLA'):
+    filament = Filament(manufacturer_id=maker_id, designation=designation, material_type='PLA', diameter_mm=1.75,
+                        manufacturer_color_name=color_name)
+    db.add(filament)
+    await db.flush()
+    for i, color in enumerate(colors):
+        override = overrides[i] if overrides else None
+        db.add(FilamentColor(filament_id=filament.id, color_id=color.id, position=i, display_name_override=override))
+    await db.flush()
+    return filament
+
+
+async def hints_setup(db):
+    maker = Manufacturer(name='HintMaker')
+    db.add(maker)
+    await db.flush()
+    hexonly = Color(name='#112233', hex_code='#112233')
+    empty = Color(name='', hex_code='#445566')
+    solo = Color(name='#778899', hex_code='#778899')
+    named = Color(name='Red', hex_code='#FF0000')
+    db.add_all([hexonly, empty, solo, named])
+    await db.flush()
+    await make_filament(db, maker.id, [hexonly], ['Sky Blue'], designation='a')
+    await make_filament(db, maker.id, [hexonly], ['sky blue'], designation='b')
+    await make_filament(db, maker.id, [hexonly], [' Ocean '], designation='c')
+    await make_filament(db, maker.id, [empty], None, color_name='Moss', designation='d')
+    await make_filament(db, maker.id, [empty, named], None, color_name='Ignored', designation='e')
+    await make_filament(db, maker.id, [solo], ['#778899'], designation='f')
+    await make_filament(db, maker.id, [named], ['Crimson', 'x'][:1], designation='g')
+    await make_filament(db, maker.id, [named], ['crimson'], designation='h')
+    await make_filament(db, maker.id, [named], ['RED'], designation='i')
+    await make_filament(db, maker.id, [named], ['Crimson'], designation='j')
+    await db.commit()
+    return hexonly, empty, solo, named
+
+
+@pytest.mark.asyncio
+async def test_snapshot_reports_unnamed_and_hidden_names_with_stable_tokens(auth_client, db_session):
+    from app.services.color_cleanup import snapshot
+    client, _ = auth_client
+    hexonly, empty, solo, named = await hints_setup(db_session)
+    data = await preview(client)
+    unnamed = {u['id']: u for u in data['unnamed']}
+    assert set(unnamed) == {hexonly.id, empty.id, solo.id}
+    # Ties are alphabetical ("Sky Blue" vs "sky blue" are the same key; most common spelling wins).
+    assert unnamed[hexonly.id]['suggestion'] == 'Ocean' or unnamed[hexonly.id]['suggestion'] in ('Sky Blue', 'sky blue')
+    assert unnamed[hexonly.id]['filament_count'] == 3
+    assert unnamed[empty.id] == {'id': empty.id, 'suggestion': 'Moss', 'filament_count': 2}
+    assert unnamed[solo.id]['suggestion'] is None
+    hidden = {(h['color_id'], h['name']): h['filament_count'] for h in data['hidden_names']}
+    assert hidden[(named.id, 'Crimson')] == 3
+    assert not any(k[1] == 'RED' for k in hidden)
+    # Names already offered as the suggestion are not listed twice.
+    assert not any(k[0] == empty.id for k in hidden)
+    # Tokens do not depend on the extra fields, and the locked path skips the queries.
+    full = await snapshot(db_session)
+    scoped = await snapshot(db_session, [hexonly.id, named.id], lock=False)
+    locked = await snapshot(db_session, [hexonly.id, named.id], lock=True)
+    assert scoped.unnamed == [] and locked.unnamed == [] and locked.hidden_names == []
+    assert {i.id: i.token for i in locked.items} == {i.id: i.token for i in full.items if i.id in (hexonly.id, named.id)}
+    assert {i['id']: i['token'] for i in data['items']} == {i.id: i.token for i in full.items}
+
+
+@pytest.mark.asyncio
+async def test_suggestion_tie_is_alphabetical(auth_client, db_session):
+    client, _ = auth_client
+    maker = Manufacturer(name='TieMaker')
+    color = Color(name='#010203', hex_code='#010203')
+    db_session.add_all([maker, color])
+    await db_session.flush()
+    await make_filament(db_session, maker.id, [color], ['Zed'], designation='z')
+    await make_filament(db_session, maker.id, [color], ['Alpha'], designation='a')
+    await db_session.commit()
+    data = await preview(client)
+    assert data['unnamed'][0]['suggestion'] == 'Alpha'
+
+
+@pytest.mark.asyncio
+async def test_rename_unnamed_applies_all_or_nothing(auth_client, db_session):
+    client, csrf = auth_client
+    hexonly, empty, solo, named = await hints_setup(db_session)
+    hexonly_id, empty_id, solo_id, named_id = hexonly.id, empty.id, solo.id, named.id
+    data = await preview(client)
+    tokens = {i['id']: i['token'] for i in data['items']}
+    headers = {'X-CSRF-Token': csrf}
+    # A real-named color is rejected and nothing changes.
+    bad = await client.post('/api/v1/colors/rename-unnamed', headers=headers, json={'items': [
+        {'id': hexonly_id, 'token': tokens[hexonly_id], 'name': 'Sky'}, {'id': named_id, 'token': tokens[named_id], 'name': 'Other'},
+    ]})
+    assert bad.status_code == 409
+    assert (await client.post('/api/v1/colors/rename-unnamed', headers=headers, json={'items': [
+        {'id': hexonly_id, 'token': tokens[hexonly_id], 'name': '#ABC'}]})).status_code == 422
+    ok = await client.post('/api/v1/colors/rename-unnamed', headers=headers, json={'items': [
+        {'id': hexonly_id, 'token': tokens[hexonly_id], 'name': ' Sky '}, {'id': empty_id, 'token': tokens[empty_id], 'name': 'Moss'},
+    ]})
+    assert ok.status_code == 200, ok.text
+    assert ok.json() == {'changed': 2}
+    db_session.expire_all()
+    assert (await db_session.get(Color, hexonly_id)).name == 'Sky'
+    assert (await db_session.get(Color, empty_id)).name == 'Moss'
+    assert (await db_session.get(Color, solo_id)).name == '#778899'
+    # Stale token after the rename.
+    stale = await client.post('/api/v1/colors/rename-unnamed', headers=headers, json={'items': [
+        {'id': hexonly_id, 'token': tokens[hexonly_id], 'name': 'Again'}]})
+    assert stale.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_rename_unnamed_name_collision(auth_client, db_session):
+    client, csrf = auth_client
+    hexonly, empty, solo, named = await hints_setup(db_session)
+    hexonly_id, empty_id, taken_hex = hexonly.id, empty.id, hexonly.hex_code
+    db_session.add(Color(name='Taken', hex_code=taken_hex))
+    await db_session.commit()
+    data = await preview(client)
+    tokens = {i['id']: i['token'] for i in data['items']}
+    response = await client.post('/api/v1/colors/rename-unnamed', headers={'X-CSRF-Token': csrf}, json={'items': [
+        {'id': empty_id, 'token': tokens[empty_id], 'name': 'Fine'}, {'id': hexonly_id, 'token': tokens[hexonly_id], 'name': 'Taken'},
+    ]})
+    assert response.status_code == 409
+    assert response.json()['detail']['code'] == 'color_name_collision'
+    db_session.expire_all()
+    assert (await db_session.get(Color, empty_id)).name == ''
+
+
+async def act_as_reader(client, db_session):
+    from app.core.middleware import invalidate_auth_caches
+    from app.core.security import generate_token_secret, hash_token
+    from app.models import User, UserSession
+
+    user = User(email='hint-reader@example.test', display_name='Reader', is_active=True, is_superadmin=False)
+    db_session.add(user)
+    await db_session.flush()
+    secret = generate_token_secret()
+    session = UserSession(user_id=user.id, session_token_hash=hash_token(secret))
+    db_session.add(session)
+    await db_session.commit()
+    client.cookies.set('session_id', f'sess.{session.id}.{secret}')
+    invalidate_auth_caches()
+
+
+@pytest.mark.asyncio
+async def test_rename_and_adopt_require_permissions(auth_client, db_session):
+    client, csrf = auth_client
+    hexonly, *_ = await hints_setup(db_session)
+    data = await preview(client)
+    token = next(i['token'] for i in data['items'] if i['id'] == hexonly.id)
+    await act_as_reader(client, db_session)
+    headers = {'X-CSRF-Token': csrf}
+    assert (await client.post('/api/v1/colors/rename-unnamed', headers=headers, json={'items': [
+        {'id': hexonly.id, 'token': token, 'name': 'Sky'}]})).status_code == 403
+    assert (await client.post('/api/v1/colors/adopt-names', headers=headers, json={'items': [
+        {'color_id': hexonly.id, 'token': token, 'name': 'Sky Blue'}]})).status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_adopt_creates_color_moves_matching_assignments_and_keeps_override(auth_client, db_session):
+    client, csrf = auth_client
+    hexonly, empty, solo, named = await hints_setup(db_session)
+    data = await preview(client)
+    named_id, named_hex = named.id, named.hex_code
+    token = next(i['token'] for i in data['items'] if i['id'] == named_id)
+    response = await client.post('/api/v1/colors/adopt-names', headers={'X-CSRF-Token': csrf}, json={'items': [
+        {'color_id': named_id, 'token': token, 'name': 'Crimson'}]})
+    assert response.status_code == 200, response.text
+    assert response.json() == {'changed': 3}
+    db_session.expire_all()
+    crimson = (await db_session.execute(select(Color).where(Color.name == 'Crimson'))).scalar_one()
+    assert crimson.hex_code == named_hex
+    links = (await db_session.execute(select(FilamentColor).where(FilamentColor.color_id == crimson.id))).scalars().all()
+    assert sorted(link.display_name_override for link in links) == ['Crimson', 'Crimson', 'crimson']
+    assert await db_session.get(Color, named_id) is not None
+    remaining = (await db_session.execute(select(FilamentColor).where(FilamentColor.color_id == named_id))).scalars().all()
+    assert sorted(link.display_name_override or '' for link in remaining) == ['', 'RED']
+    # The token changed with the move, so the old one is rejected.
+    again = await client.post('/api/v1/colors/adopt-names', headers={'X-CSRF-Token': csrf}, json={'items': [
+        {'color_id': named_id, 'token': token, 'name': 'RED'}]})
+    assert again.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_adopt_uses_existing_color_case_insensitively_and_supports_several_names(auth_client, db_session):
+    client, csrf = auth_client
+    hexonly, empty, solo, named = await hints_setup(db_session)
+    named_id = named.id
+    existing = Color(name='crimson', hex_code=named.hex_code)
+    db_session.add(existing)
+    await db_session.commit()
+    existing_id = existing.id
+    await db_session.execute(update(FilamentColor).where(FilamentColor.display_name_override == 'RED').values(display_name_override='Ruby'))
+    await db_session.commit()
+    data = await preview(client)
+    token = next(i['token'] for i in data['items'] if i['id'] == named_id)
+    response = await client.post('/api/v1/colors/adopt-names', headers={'X-CSRF-Token': csrf}, json={'items': [
+        {'color_id': named_id, 'token': token, 'name': 'Crimson'}, {'color_id': named_id, 'token': token, 'name': 'Ruby'},
+    ]})
+    assert response.status_code == 200, response.text
+    assert response.json() == {'changed': 4}
+    db_session.expire_all()
+    assert len((await db_session.execute(select(Color).where(func_lower_name('crimson')))).scalars().all()) == 1
+    moved = (await db_session.execute(select(FilamentColor).where(FilamentColor.color_id == existing_id))).scalars().all()
+    assert len(moved) == 3
+    red = (await db_session.execute(select(Color).where(Color.name == 'Ruby'))).scalar_one()
+    assert red.id != named_id
+
+
+def func_lower_name(value):
+    from sqlalchemy import func
+    return func.lower(Color.name) == value
+
+
+@pytest.mark.asyncio
+async def test_adopt_rejects_mismatched_tokens_per_color(auth_client, db_session):
+    client, csrf = auth_client
+    _, _, _, named = await hints_setup(db_session)
+    named_id = named.id
+    data = await preview(client)
+    token = next(i['token'] for i in data['items'] if i['id'] == named_id)
+    response = await client.post('/api/v1/colors/adopt-names', headers={'X-CSRF-Token': csrf}, json={'items': [
+        {'color_id': named_id, 'token': token, 'name': 'Crimson'}, {'color_id': named_id, 'token': 'f' * 64, 'name': 'RED'},
+    ]})
+    assert response.status_code == 409

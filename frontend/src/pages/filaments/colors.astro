@@ -16,7 +16,7 @@ import Layout from '../../layouts/Layout.astro'
       <PluginUiLaunchers surface="colors.library" />
       <span data-inventory-count></span>
       <InventoryFilterReset scope="columns" />
-      <button id="btn-review-colors" class="fm-btn fm-btn-outline"><svg width="18" height="18" aria-hidden="true"><use href="/icons.svg?v=4#icon-broom" /></svg><span data-i18n="colors.cleanup.review">Duplicates</span></button>
+      <button id="btn-review-colors" class="fm-btn fm-btn-outline"><svg width="18" height="18" aria-hidden="true"><use href="/icons.svg?v=4#icon-broom" /></svg><span data-i18n="colors.cleanup.review">Clean up</span></button>
       <button id="btn-new" class="fm-btn fm-btn-primary" data-i18n="colors.addColor">Add Color</button>
     </div>
   </div>
@@ -528,6 +528,8 @@ import Layout from '../../layouts/Layout.astro'
       reload: () => loadColors(), signal: panelSignal,
       canDelete: !!user && hasPermission(user, 'colors:delete'),
       canSelect: !!user && hasPermission(user, 'colors:update'),
+      canRename: !!user && hasPermission(user, 'colors:update'),
+      canAdopt: !!user && ['colors:create', 'filaments:update'].every(permission => hasPermission(user, permission)),
       onSelectionChange: () => selectionTools?.updateEligibility(),
       canMerge: !!user && ['colors:update', 'colors:delete', 'filaments:update'].every(permission => hasPermission(user, permission)),
     })

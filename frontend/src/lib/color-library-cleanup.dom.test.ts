@@ -279,3 +279,106 @@ it('keeps the draft available and blocks merge through repeated failed review re
   expect(merge.disabled).toBe(false)
   expect(control.commands).toHaveLength(1)
 })
+
+async function setupTabs(extra: Record<string, unknown>, flags: { canMerge?: boolean; canDelete?: boolean; canRename?: boolean; canAdopt?: boolean } = {}, status = 200) {
+  document.body.innerHTML = await colorCleanupFixture()
+  const dialog = document.querySelector('dialog')!
+  dialog.showModal = () => { dialog.open = true }
+  dialog.close = () => { dialog.open = false; dialog.dispatchEvent(new Event('close')) }
+  const items = [{ ...item(1), name: '<i>Used</i>', usage_count: 3 }, item(2), item(3), { ...item(4), name: '', hex_code: '#112233' }, { ...item(5), name: '', hex_code: '#445566' }]
+  const commands: { url: string; body: any }[] = []
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
+    if (options?.method === 'POST') {
+      commands.push({ url, body: JSON.parse(String(options.body)) })
+      return { ok: status === 200, status, json: async () => status === 200 ? {} : { detail: { message: 'Reload and check again' } } }
+    }
+    return { ok: true, json: async () => ({ items: structuredClone(items), groups: [], ...extra }) }
+  }))
+  const reload = vi.fn(async () => {})
+  const controller = new AbortController(); controllers.push(controller)
+  bindColorCleanup({ scope: document.body, getColors: () => items, getVisible: () => items, reload, signal: controller.signal,
+    canMerge: true, canDelete: true, canRename: true, canAdopt: true, ...flags })
+  return { dialog, commands, reload }
+}
+const tabs = () => [...document.querySelectorAll('[data-cleanup-tab]')].map(el => el.textContent)
+const change = (selector: string, checked: boolean) => { const el = document.querySelector<HTMLInputElement>(selector)!; el.checked = checked; el.dispatchEvent(new Event('change', { bubbles: true })) }
+const tab = (name: string) => click(`[data-cleanup-tab="${name}"]`)
+const fixtureExtra = {
+  unnamed: [{ id: 4, suggestion: 'Navy <b>', filament_count: 2 }, { id: 5, suggestion: null, filament_count: 1 }],
+  hidden_names: [{ color_id: 1, name: 'Shown <b>name</b>', filament_count: 4 }, { color_id: 2, name: 'Other', filament_count: 1 }],
+}
+
+it('shows four tabs with counts and keeps duplicates as default', async () => {
+  await setupTabs(fixtureExtra)
+  await click('#btn-review-colors')
+  expect(tabs()).toEqual(['Duplicates (0)', 'Unused (4)', 'Unnamed (2)', 'Hidden names (2)'])
+  expect(document.querySelector('[data-cleanup-tab="duplicates"]')!.getAttribute('aria-selected')).toBe('true')
+})
+it('hides tabs without the needed permissions', async () => {
+  await setupTabs(fixtureExtra, { canDelete: false, canRename: false, canAdopt: true })
+  await click('#btn-review-colors')
+  expect(tabs()).toEqual(['Duplicates (0)', 'Hidden names (2)'])
+})
+it('unused tab: checks all by default, deletes only checked ones after confirmation, stays on the tab', async () => {
+  const control = await setupTabs(fixtureExtra)
+  await click('#btn-review-colors'); await tab('unused')
+  const act = document.querySelector<HTMLButtonElement>('[data-cleanup-act]')!
+  expect(act.textContent).toContain('Delete 4')
+  change('[data-unused-entry="2"]', false)
+  expect(act.textContent).toContain('Delete 3')
+  await click('[data-cleanup-none]'); expect(act.disabled).toBe(true)
+  await click('[data-cleanup-all]'); expect(act.textContent).toContain('Delete 4')
+  change('[data-unused-entry="2"]', false)
+  await click('[data-cleanup-act]')
+  expect(control.commands).toHaveLength(0)
+  await click('[data-cleanup-confirm-delete]')
+  await vi.waitFor(() => expect(control.commands).toHaveLength(1))
+  expect(control.commands[0].url).toBe('/api/v1/colors/bulk-delete')
+  expect(control.commands[0].body.records.map((r: { id: number }) => r.id)).toEqual([3, 4, 5])
+  await vi.waitFor(() => expect(document.querySelector('[data-cleanup-tab="unused"]')!.getAttribute('aria-selected')).toBe('true'))
+  expect(control.dialog.open).toBe(true)
+})
+it('unnamed tab: prefilled suggestions, only checked and filled rows are renamed, output escaped', async () => {
+  const control = await setupTabs(fixtureExtra)
+  await click('#btn-review-colors'); await tab('unnamed')
+  expect(document.querySelector<HTMLInputElement>('[data-unnamed-name="4"]')!.value).toBe('Navy <b>')
+  expect(document.querySelector<HTMLInputElement>('[data-unnamed-check="5"]')!.checked).toBe(false)
+  expect(control.dialog.querySelector('#color-cleanup-content b')).toBeNull()
+  const input = document.querySelector<HTMLInputElement>('[data-unnamed-name="5"]')!
+  input.value = '  Rose  '; input.dispatchEvent(new Event('input', { bubbles: true }))
+  expect(document.querySelector<HTMLButtonElement>('[data-cleanup-act]')!.textContent).toContain('Rename 1')
+  change('[data-unnamed-check="5"]', true)
+  expect(document.querySelector<HTMLButtonElement>('[data-cleanup-act]')!.textContent).toContain('Rename 2')
+  change('[data-unnamed-check="4"]', false)
+  await click('[data-cleanup-act]')
+  await vi.waitFor(() => expect(control.commands).toHaveLength(1))
+  expect(control.commands[0]).toEqual({ url: '/api/v1/colors/rename-unnamed', body: { items: [{ id: 5, token: String(5).padStart(64, '0'), name: 'Rose' }] } })
+  await vi.waitFor(() => expect(control.reload).toHaveBeenCalled())
+  expect(document.querySelector('[data-cleanup-tab="unnamed"]')!.getAttribute('aria-selected')).toBe('true')
+})
+it('hidden names tab: explains, adopts only checked entries with their tokens', async () => {
+  const control = await setupTabs(fixtureExtra)
+  await click('#btn-review-colors'); await tab('hidden')
+  expect(control.dialog.textContent).toContain('These names exist only on the filament and are missing from the library.')
+  expect(control.dialog.querySelector('#color-cleanup-content b')).toBeNull()
+  change('[data-hidden-check="1"]', false)
+  expect(document.querySelector<HTMLButtonElement>('[data-cleanup-act]')!.textContent).toContain('Adopt 1')
+  await click('[data-cleanup-act]')
+  await vi.waitFor(() => expect(control.commands).toHaveLength(1))
+  expect(control.commands[0]).toEqual({ url: '/api/v1/colors/adopt-names', body: { items: [{ color_id: 1, token: String(1).padStart(64, '0'), name: 'Shown <b>name</b>' }] } })
+})
+it('shows the server message on 409 and offers refresh while staying on the tab', async () => {
+  const control = await setupTabs(fixtureExtra, {}, 409)
+  await click('#btn-review-colors'); await tab('hidden'); await click('[data-cleanup-act]')
+  await vi.waitFor(() => expect(control.dialog.textContent).toContain('Reload and check again'))
+  expect(control.reload).not.toHaveBeenCalled()
+  await click('[data-cleanup-refresh]')
+  expect(document.querySelector('[data-cleanup-tab="hidden"]')!.getAttribute('aria-selected')).toBe('true')
+})
+it('treats missing unnamed and hidden_names fields as empty lists', async () => {
+  const control = await setupTabs({})
+  await click('#btn-review-colors')
+  expect(tabs()).toEqual(['Duplicates (0)', 'Unused (4)', 'Unnamed (0)', 'Hidden names (0)'])
+  await tab('unnamed'); expect(control.dialog.textContent).toContain('No unnamed colors.')
+  await tab('hidden'); expect(control.dialog.textContent).toContain('No hidden names.')
+})

@@ -43,6 +43,14 @@ class ManufacturerCreate(BaseModel):
     spool_width_mm: FiniteFloat | None = None
     spool_material: str | None = None
     custom_fields: dict[str, Any] | None = None
+    fdb_protected: bool = False
+    fdb_protect_filaments: bool = False
+
+    @model_validator(mode="after")
+    def _inherit_needs_protection(self):
+        if not self.fdb_protected:
+            self.fdb_protect_filaments = False
+        return self
 
 
 class ManufacturerUpdate(BaseModel):
@@ -53,6 +61,8 @@ class ManufacturerUpdate(BaseModel):
     spool_width_mm: FiniteFloat | None = None
     spool_material: str | None = None
     custom_fields: dict[str, Any] | None = None
+    fdb_protected: bool | None = None
+    fdb_protect_filaments: bool | None = None
 
 
 class ManufacturerSummaryResponse(BaseModel):
@@ -69,6 +79,8 @@ class ManufacturerSummaryResponse(BaseModel):
     spool_width_mm: float | None = None
     spool_material: str | None = None
     custom_fields: dict[str, Any] | None
+    fdb_protected: bool = False
+    fdb_protect_filaments: bool = False
 
     @computed_field
     @property
@@ -243,6 +255,7 @@ class FilamentCreate(FilamentStandardProperties):
         optional_entity_definitions_field()
     )
     colors: list[FilamentColorEntry] | None = None
+    fdb_protected: bool = False
 
 
 class ResolveFilamentFromTagRequest(BaseModel):
@@ -306,6 +319,7 @@ class FilamentUpdate(FilamentStandardProperties):
     bed_temp_range_c: NumericRange | None = None
     color_mode: str | None = None
     multi_color_style: str | None = None
+    fdb_protected: bool | None = None
     custom_fields: dict[str, Any] | None = None
     custom_field_definitions: EntityExtraFieldDefinitions | None = (
         optional_entity_definitions_field()
@@ -338,6 +352,7 @@ class FilamentResponse(FilamentStandardProperties):
     bed_temp_range_c: NumericRange | None = None
     color_mode: str
     multi_color_style: str | None
+    fdb_protected: bool = False
     custom_fields: dict[str, Any] | None
     custom_field_definitions: EntityExtraFieldDefinitions | None = (
         optional_entity_definitions_field(omit_none=True)
@@ -362,6 +377,12 @@ class FilamentDetailResponse(FilamentResponse):
     spool_count: int = 0
     spool_status_ids: list[int] = []
     colors: list[FilamentColorResponse] = []
+
+    @computed_field
+    @property
+    def fdb_protected_by_manufacturer(self) -> bool:
+        m = self.manufacturer
+        return bool(m and m.fdb_protected and m.fdb_protect_filaments)
 
 
 class FilamentListItem(FilamentDetailResponse):

@@ -52,7 +52,7 @@ try {
  await library.getByRole('button',{name:'Library tool 0 — Fixture',exact:true}).waitFor()
  assert.equal(await library.locator('[data-plugin-hook-actions] > button').count(),3)
  await page.locator('[data-color-select]').first().waitFor()
- assert.equal(await page.getByRole('button',{name:'Duplicates',exact:true}).isVisible(),true)
+ assert.equal(await page.getByRole('button',{name: 'Clean up', exact: true}).isVisible(),true)
  const toolbarGeometry = await page.locator('.fm-colors-library').evaluate(root => {
   const summary=root.querySelector('.plugin-launcher-overflow > summary').getBoundingClientRect()
   const icon=root.querySelector('[data-plugin-hook-actions] > button').getBoundingClientRect()

@@ -97,6 +97,15 @@ const dependencies = {
   escapeExtraFieldHtml: extraFields.escapeHtml,
   // FilaMan-DB control in the header is covered by filamentdb-contrib tests.
   mountContributeControl: async () => undefined,
+  protectionOf: () => null,
+  protectionLockHtml: () => '',
+  fetchLinkIssues: async () => null,
+  isFdbLinked: () => false,
+  linkIssueNoticeHtml: () => '',
+  bindLinkIssueNotice: () => undefined,
+  loadContribContext: async () => ({ pluginActive: false, canContribute: false }),
+  getMe: async () => null,
+  hasPermission: () => false,
 }
 const markup = new Map<string, string>()
 export function clearState() {

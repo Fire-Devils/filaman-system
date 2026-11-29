@@ -106,6 +106,8 @@ describe('shared manufacturer dialog', () => {
           spool_material: 'Cardboard',
           spool_outer_diameter_mm: 200,
           spool_width_mm: 65,
+          fdb_protected: false,
+          fdb_protect_filaments: false,
         }),
       }),
     )

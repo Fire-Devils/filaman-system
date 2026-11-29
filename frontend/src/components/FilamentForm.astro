@@ -58,7 +58,7 @@ type InputAttributes = HTMLAttributes<'input'>
             <h2 class="filament-spec-title" data-i18n={section.titleKey}>{t(section.titleKey)}</h2>
             <div class="filament-form-section-body">
               {section.key === 'spool' && <div id="filament-spool-profile" class="filament-spool-profile" hidden data-dirty-key="filamentdb_spool_profile_id filamentdb_spool_image_file">
-                <div class="spool-profile-heading"><span class="fm-label" data-i18n="filamentdbLookup.spoolType">Spool type</span><button type="button" class="fm-btn fm-btn-fdb spool-profile-choose" aria-expanded="false" aria-controls="filament-spool-profile-lookup" data-i18n="filamentdbLookup.chooseSpoolType">Choose spool type</button></div>
+                <div class="spool-profile-heading"><span class="fm-label" data-i18n="filamentdbLookup.spoolType">Spool type</span><button type="button" class="fm-btn fm-btn-fdb spool-profile-choose" aria-expanded="false" aria-controls="filament-spool-profile-lookup" data-i18n="filamentdbLookup.chooseSpoolType" data-i18n-tooltip="filamentdbLookup.chooseSpoolTypeTooltip">Choose spool type</button></div>
                 <div class="spool-profile-summary"><span role="status" aria-live="polite"></span><span class="spool-profile-preview"></span><button type="button" class="fm-btn fm-btn-fdb spool-profile-clear" hidden data-i18n="filamentdbLookup.matchSpoolType">Match entered values</button></div>
                 <div id="filament-spool-profile-lookup" class="spool-profile-lookup" hidden></div>
               </div>}
@@ -79,7 +79,7 @@ type InputAttributes = HTMLAttributes<'input'>
                 return (
                   <Tag class:list={{ 'filament-required-field': field.required, 'filament-form-wide': field.key === 'designation', 'filament-form-check': field.kind === 'checkbox', 'filament-form-number': field.kind === 'number' || field.kind === 'range' }} data-dirty-key={field.key}>
                     {field.kind === 'checkbox' ? (
-                      <><input id={id} name={id} type="checkbox" class="fm-checkbox" /><span data-i18n={field.labelKey}>{t(field.labelKey)}</span></>
+                      <><input id={id} name={id} type="checkbox" class="fm-checkbox" /><span data-i18n={field.labelKey}>{t(field.labelKey)}</span>{field.hintKey && <small class="fm-field-hint" data-i18n={field.hintKey}>{t(field.hintKey)}</small>}{field.key === 'fdb_protected' && <small class="fm-field-hint" hidden data-fdb-protected-inherited data-i18n="fdbContrib.protectInherited">{t('fdbContrib.protectInherited')}</small>}</>
                     ) : (
                       <>
                         <label for={field.kind === 'range' ? field.rangePrefix + '_value' : id} class="fm-label">

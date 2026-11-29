@@ -43,7 +43,7 @@ const { compactPicker = false } = Astro.props
         <span data-i18n="colors.title">Color Library</span>
       </a>
       <a id="spool-selection-import" href="/spools/new?from_tag=1" class="fm-btn fm-btn-outline spool-selection-only" hidden data-i18n="spools.importFromTag">Import from Tag</a>
-      <button id="btn-fdb-match" type="button" class="fm-btn fm-btn-fdb hidden" data-i18n="fdbContrib.bulkMatchButton">Match with FilaMan-DB</button>
+      <button id="btn-fdb-match" type="button" class="fm-btn fm-btn-fdb hidden" data-i18n="fdbContrib.bulkMatchButton" data-i18n-tooltip="fdbContrib.bulkMatchTooltipFilament">Match with FilaMan-DB</button>
       <a id="add-filament" href="/filaments/new" class="fm-btn fm-btn-primary" data-i18n="filaments.addFilament">
         Add Filament
       </a>
@@ -201,13 +201,14 @@ const { compactPicker = false } = Astro.props
     import type { AppDialogs } from '../../lib/form-dialog'
     import { mountPanel } from '../../lib/panel-navigation'
     import { openBulkMatchDialog } from '../../lib/filamentdb-bulk-match'
-    import { fetchContributionsFresh, loadContribContext, fdbLinkCell, fdbContribCell, fdbFilterValues, fdbContribFilterValues, type ContribRef } from '../../lib/filamentdb-contrib'
+    import { ensureFdbTooltip, fetchContributionsFresh, loadContribContext, fetchLinkIssues, protectionOf, type LinkIssue, fdbLinkCell, fdbContribCell, fdbFilterValues, fdbContribFilterValues, type ContribRef } from '../../lib/filamentdb-contrib'
     import { openBulkSendDialog } from '../../lib/filamentdb-bulk'
     import { mountConnectBanner } from '../../lib/filamentdb-connect-banner'
 
     mountPanel('filaments', async (panelSignal) => {
     const dialogWindow = window as unknown as AppDialogs
     await initI18n()
+    ensureFdbTooltip()
 
     const pickerCard = document.querySelector('[data-filament-picker]')
     const compactPicker = pickerCard !== null
@@ -251,6 +252,7 @@ const { compactPicker = false } = Astro.props
     const sortStorageKey = `filaman-sort-${storageScope}`
     const selectedFilamentIds = new Set<number>()
     const filamentContribEntries = new Map<number, ContribRef>()
+    let filamentLinkIssues = new Map<number, LinkIssue>()
     const selectedPickerFilaments = new Map<number, Pick<Filament, 'id' | 'manufacturer_id' | 'designation' | 'material_type' | 'record_token'>>()
 
     // Map frontend sort keys to backend sort_by values; empty string = client-side only (not server-sortable)
@@ -448,7 +450,7 @@ const { compactPicker = false } = Astro.props
       if (key === 'subgroup') return filament.material_subgroup
       if (key === 'weight') return filament.raw_material_weight_g
       if (key === 'density') return filament.density_g_cm3
-      if (key === 'fdb_link') return fdbFilterValues(filament.custom_fields)
+      if (key === 'fdb_link') return fdbFilterValues(filament.custom_fields, filamentLinkIssues.get(filament.id), protectionOf('filament', filament))
       if (key === 'fdb_contrib') return fdbContribFilterValues(filamentContribEntries.get(filament.id)?.status)
       return null
     }
@@ -669,7 +671,7 @@ const { compactPicker = false } = Astro.props
           <td class="col-spool_outer" style="padding: 12px;">${f.spool_outer_diameter_mm != null ? `${f.spool_outer_diameter_mm} mm` : '-'}</td>
           <td class="col-spool_width" style="padding: 12px;">${f.spool_width_mm != null ? `${f.spool_width_mm} mm` : '-'}</td>
           <td class="col-spool_material" style="padding: 12px;">${escapeHtml(f.spool_material || '-')}</td>
-          <td class="col-fdb_link" style="padding: 12px;">${fdbLinkCell(f.custom_fields)}</td>
+          <td class="col-fdb_link" style="padding: 12px;">${fdbLinkCell(f.custom_fields, filamentLinkIssues.get(f.id), protectionOf('filament', f))}</td>
           <td class="col-fdb_contrib" style="padding: 12px;">${fdbContribCell(filamentContribEntries.get(f.id))}</td>
           ${filamentExtraFields.map((field) => {
             const value = getExtraFieldColumnValue(f.custom_fields, field.key)
@@ -884,6 +886,8 @@ const { compactPicker = false } = Astro.props
           options: [
             { value: 'linked', label: t('fdbContrib.filterLinked') },
             { value: 'unlinked', label: t('fdbContrib.filterUnlinked') },
+            { value: 'link_issue', label: t('fdbContrib.filterLinkIssue') },
+            { value: 'protected', label: t('fdbContrib.filterProtected') },
           ],
           searchable: false,
           onApply: (value) => applyColumnFilter('fdb_link', value),
@@ -1354,8 +1358,22 @@ const { compactPicker = false } = Astro.props
     async function reloadAfterFdbChange() {
       await refreshFilamentContrib()
       await loadFilaments(true)
+      void loadFilamentLinkIssues()
     }
     void refreshFilamentContrib()
+    // Kaputte Verknuepfungen einmalig nachladen (blockiert nichts; Fehler/fehlender Endpunkt: wie bisher).
+    async function loadFilamentLinkIssues() {
+      if (compactPicker || selectForSpool) return
+      const context = await loadContribContext()
+      if (!context.pluginActive) return
+      const result = await fetchLinkIssues()
+      if (!result || panelSignal.aborted) return
+      const hadIssues = filamentLinkIssues.size > 0
+      filamentLinkIssues = result.filament
+      // Neu rendern statt Zellen patchen: Schloss und inzwischen behobene Warnungen stimmen sonst nicht.
+      if (hadIssues || filamentLinkIssues.size > 0) applyFiltersAndRender()
+    }
+    void loadFilamentLinkIssues()
     document.getElementById('bulk-btn-fdb')?.addEventListener('click', () => {
       if (selectedFilamentIds.size === 0) return
       void openBulkSendDialog({

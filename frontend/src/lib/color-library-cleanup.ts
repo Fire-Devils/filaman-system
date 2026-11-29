@@ -7,9 +7,13 @@ import { isAbortError } from './abort'
 
 export type LibraryColor = { id: number; name: string; hex_code: string; usage_count: number; custom_fields?: Record<string, unknown> | null }
 export type CleanupColor = LibraryColor & { token: string }
-type Snapshot = { items: CleanupColor[]; groups: number[][] }
+export type UnnamedColor = { id: number; suggestion: string | null; filament_count: number }
+export type HiddenName = { color_id: number; name: string; filament_count: number }
+type Snapshot = { items: CleanupColor[]; groups: number[][]; unnamed: UnnamedColor[]; hidden_names: HiddenName[] }
+type Tab = 'duplicates' | 'unused' | 'unnamed' | 'hidden'
+const TABS: Tab[] = ['duplicates', 'unused', 'unnamed', 'hidden']
 
-export function bindColorCleanup({ scope, getColors, getVisible, reload, signal, canMerge, canDelete, canSelect = false, onSelectionChange }: {
+export function bindColorCleanup({ scope, getColors, getVisible, reload, signal, canMerge, canDelete, canSelect = false, canRename = false, canAdopt = false, onSelectionChange }: {
   scope: HTMLElement
   getColors: () => LibraryColor[]
   getVisible: () => LibraryColor[]
@@ -18,6 +22,8 @@ export function bindColorCleanup({ scope, getColors, getVisible, reload, signal,
   canMerge: boolean
   canDelete: boolean
   canSelect?: boolean
+  canRename?: boolean
+  canAdopt?: boolean
   onSelectionChange?: () => void
 }) {
   const find = <T extends HTMLElement>(selector: string) => scope.querySelector<T>(selector)!
@@ -37,7 +43,12 @@ export function bindColorCleanup({ scope, getColors, getVisible, reload, signal,
   const selection = new Set<number>()
   let busy = false
   let request = 0
-  let snapshot: Snapshot = { items: [], groups: [] }
+  let snapshot: Snapshot = { items: [], groups: [], unnamed: [], hidden_names: [] }
+  let tab: Tab = 'duplicates'
+  let returnTab: Tab | undefined
+  const unusedOff = new Set<number>()
+  const renameDraft = new Map<number, { checked: boolean; name: string }>()
+  const hiddenOff = new Set<string>()
   const skipped = new Set<string>()
   let groupIndex = 0
   let mode: 'duplicates' | 'selected' | 'delete' = 'duplicates'
@@ -52,6 +63,82 @@ export function bindColorCleanup({ scope, getColors, getVisible, reload, signal,
   let feedback: HTMLElement | undefined
   const wheel = bindColorPickerPopup(find('#cleanup-picker-popup'), hex, signal)
   const formDialog = bindFormDialog(dialog, { canClose: () => !busy })
+  const tabList = document.createElement('div')
+  tabList.className = 'fm-cleanup-tabs'
+  tabList.setAttribute('aria-label', t('colors.cleanup.tabs'))
+  tabList.hidden = true
+  content.before(tabList)
+  const tabAllowed = (value: Tab) => value === 'duplicates' || (value === 'unused' ? canDelete : value === 'unnamed' ? canRename : canAdopt)
+  const tabKey = (value: Tab) => ({ duplicates: 'tabDuplicates', unused: 'tabUnused', unnamed: 'tabUnnamed', hidden: 'tabHidden' })[value]
+  const unusedItems = () => snapshot.items.filter(color => color.usage_count === 0)
+  const hiddenKey = (row: HiddenName) => `${row.color_id}|${row.name}`
+  const tabCount = (value: Tab) => value === 'duplicates' ? snapshot.groups.length : value === 'unused' ? unusedItems().length
+    : value === 'unnamed' ? snapshot.unnamed.length : snapshot.hidden_names.length
+  function renderTabs() {
+    tabList.hidden = mode !== 'duplicates'
+    tabList.setAttribute('role', 'tablist')
+    tabList.innerHTML = TABS.filter(tabAllowed).map(value => `<button type="button" role="tab" id="cleanup-tab-${value}" data-cleanup-tab="${value}" aria-selected="${value === tab}" tabindex="${value === tab ? 0 : -1}" class="fm-btn ${value === tab ? 'fm-btn-primary' : 'fm-btn-outline'}">${t(`colors.cleanup.${tabKey(value)}`)} (${tabCount(value)})</button>`).join('')
+    content.setAttribute('role', 'tabpanel')
+    content.setAttribute('aria-labelledby', `cleanup-tab-${tab}`)
+  }
+  const swatchRow = (color: { hex_code: string }) => `<span class="fm-cleanup-swatch" style="background:${toColorSwatchBackground(color.hex_code)}"></span>`
+  const itemById = (id: number) => snapshot.items.find(color => color.id === id)
+  const bulkButtons = () => `<div class="fm-cleanup-bulk"><button type="button" data-cleanup-all class="fm-btn fm-btn-outline">${t('colors.cleanup.all')}</button> <button type="button" data-cleanup-none class="fm-btn fm-btn-outline">${t('colors.cleanup.none')}</button></div>`
+
+  function renderUnused() {
+    const rows = unusedItems()
+    if (!rows.length) { content.innerHTML = `<p role="status">${t('colors.cleanup.noUnused')}</p>`; return }
+    content.innerHTML = `<p class="fm-field-hint">${t('colors.cleanup.unusedHint')}</p>${bulkButtons()}
+      <ul class="fm-cleanup-rows">${rows.map(color => `<li class="fm-cleanup-row"><label><input type="checkbox" class="fm-checkbox" data-unused-entry="${color.id}" aria-label="${escapeHtml(t('colors.cleanup.rowSelect', { name: color.name }))}" ${unusedOff.has(color.id) ? '' : 'checked'} />
+        ${swatchRow(color)}<strong>${escapeHtml(color.name)}</strong> <code>${escapeHtml(color.hex_code)}</code></label></li>`).join('')}</ul>
+      <button type="button" data-cleanup-act class="fm-btn fm-btn-danger"></button>`
+  }
+
+  function renderUnnamed() {
+    const rows = snapshot.unnamed.filter(row => itemById(row.id))
+    if (!rows.length) { content.innerHTML = `<p role="status">${t('colors.cleanup.noUnnamed')}</p>`; return }
+    for (const row of rows) if (!renameDraft.has(row.id)) renameDraft.set(row.id, { checked: !!row.suggestion, name: row.suggestion ?? '' })
+    content.innerHTML = `<p class="fm-field-hint">${t('colors.cleanup.unnamedHint')}</p>${bulkButtons()}
+      <ul class="fm-cleanup-rows">${rows.map(row => { const color = itemById(row.id)!; const draft = renameDraft.get(row.id)!
+        return `<li class="fm-cleanup-row"><label><input type="checkbox" class="fm-checkbox" data-unnamed-check="${row.id}" aria-label="${escapeHtml(t('colors.cleanup.rowSelect', { name: color.hex_code }))}" ${draft.checked ? 'checked' : ''} />
+          ${swatchRow(color)}<code>${escapeHtml(color.hex_code)}</code></label>
+          <span class="fm-field-hint">${t('colors.cleanup.filamentCount', { count: row.filament_count })}</span>
+          <input type="text" class="fm-input" maxlength="100" data-unnamed-name="${row.id}" value="${escapeHtml(draft.name)}" placeholder="${escapeHtml(t('colors.cleanup.noSuggestion'))}" aria-label="${escapeHtml(t('colors.cleanup.nameFor', { hex: color.hex_code }))}" /></li>` }).join('')}</ul>
+      <button type="button" data-cleanup-act class="fm-btn fm-btn-primary"></button>`
+    content.querySelectorAll<HTMLInputElement>('[data-unnamed-name]').forEach(input => { input.value = renameDraft.get(Number(input.dataset.unnamedName))?.name ?? '' })
+  }
+
+  function renderHidden() {
+    const rows = snapshot.hidden_names.filter(row => itemById(row.color_id))
+    if (!rows.length) { content.innerHTML = `<p role="status">${t('colors.cleanup.noHidden')}</p>`; return }
+    content.innerHTML = `<p class="fm-field-hint">${t('colors.cleanup.hiddenHint')}</p>${bulkButtons()}
+      <ul class="fm-cleanup-rows">${rows.map((row, index) => { const color = itemById(row.color_id)!
+        return `<li class="fm-cleanup-row"><label><input type="checkbox" class="fm-checkbox" data-hidden-check="${index}" aria-label="${escapeHtml(t('colors.cleanup.rowSelect', { name: row.name }))}" ${hiddenOff.has(hiddenKey(row)) ? '' : 'checked'} />
+          ${swatchRow(color)}<span>${escapeHtml(color.name)} &rarr; <strong>${escapeHtml(row.name)}</strong></span></label>
+          <span class="fm-field-hint">${t('colors.cleanup.filamentCount', { count: row.filament_count })}</span></li>` }).join('')}</ul>
+      <button type="button" data-cleanup-act class="fm-btn fm-btn-primary"></button>`
+  }
+
+  const unusedChosen = () => unusedItems().filter(color => !unusedOff.has(color.id))
+  const renameChosen = () => snapshot.unnamed.filter(row => itemById(row.id) && renameDraft.get(row.id)?.checked && renameDraft.get(row.id)!.name.trim())
+  const hiddenChosen = () => snapshot.hidden_names.filter(row => itemById(row.color_id) && !hiddenOff.has(hiddenKey(row)))
+  function syncTab() {
+    const act = content.querySelector<HTMLButtonElement>('[data-cleanup-act]')
+    if (!act || mode !== 'duplicates') return
+    const count = tab === 'unused' ? unusedChosen().length : tab === 'unnamed' ? renameChosen().length : hiddenChosen().length
+    const key = tab === 'unused' ? 'deleteN' : tab === 'unnamed' ? 'renameN' : 'adoptN'
+    const icon_ = tab === 'unused' ? icon('trash') : ''
+    act.innerHTML = `${icon_}${t(`colors.cleanup.${key}`, { count })}`
+    act.disabled = busy || count === 0
+  }
+
+  function renderTab() {
+    feedback?.remove(); mergeForm.hidden = true; wheel.close()
+    renderTabs()
+    if (tab === 'duplicates') renderGroup(true)
+    else { incompleteReview = false; if (tab === 'unused') renderUnused(); else if (tab === 'unnamed') renderUnnamed(); else renderHidden(); syncTab() }
+  }
+
   const record = (color: CleanupColor) => ({ id: color.id, token: color.token })
   const label = (index: number) => index < 26 ? String.fromCharCode(65 + index) : String(index + 1)
   const icon = (name: string) => `<svg width="18" height="18" aria-hidden="true"><use href="/icons.svg?v=3#icon-${name}" /></svg>`
@@ -85,6 +172,7 @@ export function bindColorCleanup({ scope, getColors, getVisible, reload, signal,
       .forEach(element => { element.disabled = value })
     if (!value) { wheel.sync(); syncSelection() }
     syncMerge()
+    syncTab()
   }
 
   function syncSelection() {
@@ -184,7 +272,7 @@ export function bindColorCleanup({ scope, getColors, getVisible, reload, signal,
 
   function renderDelete() {
     feedback?.remove()
-    mergeForm.hidden = true; wheel.close()
+    mergeForm.hidden = true; wheel.close(); tabList.hidden = true
     const count = deleteRecords.length
     const warning = t(count === 1 ? 'colors.cleanup.confirmDeleteOne' : 'colors.cleanup.confirmDelete', { count })
     content.innerHTML = `<p class="fm-alert-error" role="note">${warning}</p>
@@ -193,10 +281,14 @@ export function bindColorCleanup({ scope, getColors, getVisible, reload, signal,
         : deleteRecords.length ? action('data-cleanup-confirm-delete', 'common.delete') : `<p>${t('colors.noColors')}</p>`}`
   }
 
-  async function open(nextMode: typeof mode, keepSkipped = false) {
+  async function open(nextMode: typeof mode, keepSkipped = false, nextTab?: Tab) {
     if (busy) return
     mode = nextMode
+    if (nextTab) tab = nextTab
+    if (!tabAllowed(tab)) tab = 'duplicates'
     if (!keepSkipped) {
+      returnTab = undefined
+      unusedOff.clear(); renameDraft.clear(); hiddenOff.clear()
       skipped.clear(); reviewKey = ''; incompleteReview = false
       if (nextMode === 'delete') deleteIds = new Set(selection)
       if (nextMode === 'selected') selectedIds = new Set(selection)
@@ -205,7 +297,7 @@ export function bindColorCleanup({ scope, getColors, getVisible, reload, signal,
     title.dataset.i18n = mode === 'selected' ? 'colors.cleanup.merge' : 'colors.cleanup.title'
     title.textContent = t(title.dataset.i18n)
     const preserveDraftOnFailure = keepSkipped && !!reviewKey && !mergeForm.hidden
-    mergeForm.hidden = true; wheel.close()
+    mergeForm.hidden = true; wheel.close(); tabList.hidden = true
     feedback?.remove()
     const current = ++request
     content.innerHTML = `<p role="status">${t('common.loading')}</p>`
@@ -216,8 +308,9 @@ export function bindColorCleanup({ scope, getColors, getVisible, reload, signal,
       if (!response.ok) throw new Error(t('colors.failedLoad'))
       const data: Snapshot = await response.json()
       if (signal.aborted || current !== request) return
-      snapshot = { ...data, groups: data.groups.filter(ids => !skipped.has(ids.join(','))) }
-      if (mode !== 'delete') { groupIndex = 0; renderGroup(keepSkipped) }
+      snapshot = { ...data, groups: data.groups.filter(ids => !skipped.has(ids.join(','))), unnamed: data.unnamed ?? [], hidden_names: data.hidden_names ?? [] }
+      if (mode === 'duplicates') { groupIndex = 0; renderTabs(); if (tab === 'duplicates') renderGroup(keepSkipped); else renderTab() }
+      else if (mode !== 'delete') { groupIndex = 0; renderGroup(keepSkipped) }
       else { deleteRecords = snapshot.items.filter(color => deleteIds.has(color.id)); renderDelete() }
     } catch (err) {
       if (!signal.aborted && !isAbortError(err)) {
@@ -252,14 +345,20 @@ export function bindColorCleanup({ scope, getColors, getVisible, reload, signal,
       if (mode === 'duplicates' && path === 'combine') {
         reviewKey = ''
         await open('duplicates', true)
+      } else if (path === 'rename-unnamed' || path === 'adopt-names') {
+        renameDraft.clear()
+        await open('duplicates', true, tab)
+      } else if (path === 'bulk-delete' && returnTab) {
+        const back = returnTab
+        await open('duplicates', true, back)
       } else formDialog.close()
     } catch (err) {
       if (!signal.aborted && !isAbortError(err)) error(err instanceof Error ? err.message : t('colors.cleanup.failed'))
     } finally { if (!signal.aborted) setBusy(false) }
   }
 
-  find('#btn-review-colors').hidden = !canMerge && !canDelete
-  find('#btn-review-colors').addEventListener('click', () => { void open('duplicates') }, { signal })
+  find('#btn-review-colors').hidden = !canMerge && !canDelete && !canRename && !canAdopt
+  find('#btn-review-colors').addEventListener('click', () => { void open('duplicates', false, 'duplicates') }, { signal })
   find('#color-delete-selected').addEventListener('click', () => { if (canDelete && selection.size) void open('delete') }, { signal })
   find('#color-merge-selected').addEventListener('click', () => { if (canMerge && selection.size >= 2) void open('selected') }, { signal })
   find('#color-select-matching').addEventListener('click', () => { getVisible().forEach(color => selection.add(color.id)); syncSelection() }, { signal })
@@ -281,6 +380,13 @@ export function bindColorCleanup({ scope, getColors, getVisible, reload, signal,
   }, { signal })
   content.addEventListener('change', event => {
     const target = event.target
+    if (target instanceof HTMLInputElement && mode === 'duplicates' && tab !== 'duplicates') {
+      if (target.hasAttribute('data-unused-entry')) { const id = Number(target.dataset.unusedEntry); if (target.checked) unusedOff.delete(id); else unusedOff.add(id) }
+      else if (target.hasAttribute('data-unnamed-check')) { const draft = renameDraft.get(Number(target.dataset.unnamedCheck)); if (draft) draft.checked = target.checked }
+      else if (target.hasAttribute('data-hidden-check')) { const row = snapshot.hidden_names[Number(target.dataset.hiddenCheck)]; if (row) { if (target.checked) hiddenOff.delete(hiddenKey(row)); else hiddenOff.add(hiddenKey(row)) } }
+      syncTab()
+      return
+    }
     if (target instanceof HTMLInputElement && target.hasAttribute('data-merge-entry')) {
       const id = Number(target.dataset.mergeEntry)
       if (target.checked) mergeIds.add(id); else mergeIds.delete(id)
@@ -291,6 +397,23 @@ export function bindColorCleanup({ scope, getColors, getVisible, reload, signal,
       }
       syncMerge()
     }
+  }, { signal })
+  content.addEventListener('input', event => {
+    const target = event.target
+    if (target instanceof HTMLInputElement && target.hasAttribute('data-unnamed-name')) {
+      const draft = renameDraft.get(Number(target.dataset.unnamedName))
+      if (draft) draft.name = target.value
+      syncTab()
+    }
+  }, { signal })
+  tabList.addEventListener('keydown', event => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+    const buttons = [...tabList.querySelectorAll<HTMLButtonElement>('[data-cleanup-tab]')]
+    const at = buttons.findIndex(button => button === document.activeElement)
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (at + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length
+    event.preventDefault()
+    buttons[next]?.focus()
+    buttons[next]?.click()
   }, { signal })
   mergeForm.addEventListener('change', event => {
     if (event.target === survivor) prefill()
@@ -316,11 +439,40 @@ export function bindColorCleanup({ scope, getColors, getVisible, reload, signal,
     const button = (event.target as Element).closest<HTMLButtonElement>('button')
     if (!button || busy) return
     if (button.hasAttribute('data-cleanup-refresh')) { void open(mode, true); return }
+    if (button.hasAttribute('data-cleanup-tab')) {
+      tab = button.dataset.cleanupTab as Tab
+      renderTab()
+      tabList.querySelector<HTMLButtonElement>(`[data-cleanup-tab="${tab}"]`)?.focus()
+      return
+    }
     if (!content.contains(button)) return
+    if (button.hasAttribute('data-cleanup-all') || button.hasAttribute('data-cleanup-none')) {
+      const on = button.hasAttribute('data-cleanup-all')
+      if (tab === 'unused') unusedItems().forEach(color => on ? unusedOff.delete(color.id) : unusedOff.add(color.id))
+      else if (tab === 'unnamed') snapshot.unnamed.forEach(row => { const draft = renameDraft.get(row.id); if (draft) draft.checked = on })
+      else snapshot.hidden_names.forEach(row => on ? hiddenOff.delete(hiddenKey(row)) : hiddenOff.add(hiddenKey(row)))
+      content.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach(input => { input.checked = on })
+      syncTab()
+      return
+    }
+    if (button.hasAttribute('data-cleanup-act')) {
+      if (tab === 'unused' && canDelete) {
+        deleteRecords = unusedChosen(); if (!deleteRecords.length) return
+        deleteIds = new Set(deleteRecords.map(color => color.id)); returnTab = 'unused'; mode = 'delete'; renderDelete()
+      } else if (tab === 'unnamed' && canRename) {
+        const items = renameChosen().map(row => ({ id: row.id, token: itemById(row.id)!.token, name: renameDraft.get(row.id)!.name.trim() }))
+        if (items.length) void command('rename-unnamed', { items })
+      } else if (tab === 'hidden' && canAdopt) {
+        const items = hiddenChosen().map(row => ({ color_id: row.color_id, token: itemById(row.color_id)!.token, name: row.name }))
+        if (items.length) void command('adopt-names', { items })
+      }
+      return
+    }
     if (button.hasAttribute('data-cleanup-skip')) { skipped.add(snapshot.groups[groupIndex].join(',')); groupIndex++; renderGroup(); return }
     if (button.hasAttribute('data-cleanup-delete-one')) {
       deleteIds = new Set([Number(button.dataset.cleanupDeleteOne)])
       deleteRecords = groupColors().filter(color => deleteIds.has(color.id))
+      returnTab = undefined
       mode = 'delete'; renderDelete(); return
     }
     if (button.hasAttribute('data-cleanup-confirm-delete') && canDelete) {

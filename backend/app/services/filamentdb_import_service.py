@@ -6,6 +6,7 @@ import hashlib
 import logging
 import os
 import tempfile
+import time
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Any, ClassVar, Literal
@@ -14,14 +15,26 @@ from uuid import uuid4
 import httpx
 from sqlalchemy import String, cast, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import load_only, selectinload
 
 from app.core.cache import response_cache
 from app.models.filament import Color, Filament, FilamentColor, Manufacturer
 from app.models.filamentdb_contribution import FilamentDBContribution
 from app.services.bambu_idx import clear_bambu_idx_for_filament
-from app.services.filamentdb_contribution_service import mark_in_sync
+from app.services.filamentdb_contribution_service import _same_value, mark_in_sync
 from app.services.extra_field_validation import normalize_numeric_range
+from app.services.fdb_color_library import (
+    ColorLibrary,
+    color_key,
+    colors_diff,
+    fdb_color_entries,
+    real_name,
+)
+from app.services.fdb_protection import (
+    filament_is_protected,
+    protected_filament_ids,
+    protected_manufacturer_ids,
+)
 from app.services.filamentdb_field_mapping import standard_filamentdb_fields
 from app.services.material_presets import apply_defaults_to_new_filament
 from app.services.spoolman_projection import catalog_promotion_aliases
@@ -250,6 +263,77 @@ async def apply_manufacturer_redirects(
     return out
 
 
+async def collect_link_issues(
+    db: AsyncSession,
+    all_mfrs: list[Manufacturer],
+    *,
+    fil_active: dict[int, bool],
+    mfr_active: dict[int, bool],
+    mfr_names: dict[int, str],
+    conflicted: dict[int, dict[str, Any]],
+    check_fils: bool,
+    check_mfrs: bool,
+) -> list[dict[str, Any]]:
+    """Tote/inaktive/konfliktbehaftete Verknuepfungen lokaler Filamente und Hersteller.
+
+    ``check_fils``/``check_mfrs``: Absicherung gegen kaputte Payloads (leere Liste
+    macht nie alles zu "missing"). Reine Lesefunktion.
+    """
+    link_issues: list[dict[str, Any]] = []
+    # All rows, not just the one per ID in ``linked``: several may share a dead ID.
+    linked_rows = await db.execute(
+        select(Filament.id, Filament.designation, Filament.custom_fields, Manufacturer.name)
+        .outerjoin(Manufacturer, Manufacturer.id == Filament.manufacturer_id)
+        .where(Filament.custom_fields.isnot(None))
+        .order_by(Filament.id)
+    )
+    for fil_id, designation, fil_cf, mfr_name in linked_rows.all():
+        raw = fil_cf.get("filamentdb_id") if isinstance(fil_cf, dict) else None
+        try:
+            fdb_id = int(raw)
+        except (TypeError, ValueError):
+            continue
+        reason = None
+        if check_fils and fdb_id not in fil_active:
+            reason = "missing"
+        elif fdb_id in fil_active and not fil_active[fdb_id]:
+            reason = "inactive"
+        if reason:
+            link_issues.append(
+                {
+                    "entity": "filament",
+                    "local_id": fil_id,
+                    "name": designation or "",
+                    "manufacturer_name": mfr_name or "",
+                    "fdb_id": fdb_id,
+                    "reason": reason,
+                }
+            )
+    for mfr in all_mfrs:
+        stored_id = _fdb_id_of(mfr)
+        if stored_id is None:
+            continue
+        issue: dict[str, Any] | None = None
+        if mfr.id in conflicted:
+            c = conflicted[mfr.id]
+            issue = {
+                "reason": "merge_conflict",
+                "target_fdb_id": c["to_id"],
+                "target_name": (mfr_names.get(c["to_id"]) or None),
+                "conflict_local_id": c["conflict_local_id"],
+                "conflict_local_name": c["conflict_local_name"],
+            }
+        elif check_mfrs and stored_id not in mfr_active:
+            issue = {"reason": "missing"}
+        elif stored_id in mfr_active and not mfr_active[stored_id]:
+            issue = {"reason": "inactive"}
+        if issue:
+            link_issues.append(
+                {"entity": "manufacturer", "local_id": mfr.id, "name": mfr.name, "fdb_id": stored_id, **issue}
+            )
+    return link_issues
+
+
 async def find_local_manufacturer(
     db: AsyncSession,
     fdb_mfr_id: int | None,
@@ -290,7 +374,7 @@ async def find_local_manufacturer(
         found = next((m for m in manufacturers if m.id == only and _usable(m)), None)
     if found is None and name:
         found = next((m for m in manufacturers if m.name.lower() == name.lower() and _usable(m)), None)
-    if found is not None and stamp:
+    if found is not None and stamp and not found.fdb_protected:
         stamp_filamentdb_id(found, fdb_mfr_id)
     return found
 
@@ -413,6 +497,7 @@ class FilamentDBImportService:
     """Service fuer den Import aus der FilamentDB."""
 
     def __init__(self, db: AsyncSession):
+        self._color_lib: ColorLibrary | None = None
         self.db = db
 
     # ------------------------------------------------------------------ #
@@ -523,44 +608,41 @@ class FilamentDBImportService:
     # ------------------------------------------------------------------ #
 
     @staticmethod
-    def _extract_colors(filaments: list[dict[str, Any]]) -> list[dict[str, str]]:
-        """Eindeutige Farben aus FilamentDB-Filamenten extrahieren."""
-        seen: set[str] = set()
-        colors: list[dict[str, str]] = []
+    def _extract_colors(filaments: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Eindeutige Farben (Hex + echter Name) aus FilamentDB-Filamenten extrahieren.
 
+        ``named`` ist False, wenn die FilamentDB keinen echten Namen liefert; solche Eintraege
+        werden beim Import einem vorhandenen Eintrag mit gleichem Hex zugeordnet.
+        """
+        seen: set[tuple[str, str]] = set()
+        colors: list[dict[str, Any]] = []
         for fil in filaments:
-            fil_colors = fil.get("colors", [])
-            if not fil_colors:
-                # Fallback auf top-level color_name / hex_color
-                hex_code = fil.get("hex_color")
-                color_name = fil.get("color_name")
-                if hex_code:
-                    key = hex_code.lower()
-                    if key not in seen:
-                        seen.add(key)
-                        colors.append(
-                            {
-                                "name": color_name or hex_code.upper(),
-                                "hex_code": hex_code,
-                            }
-                        )
-                continue
-
-            for c in fil_colors:
-                hex_code = c.get("hex_code")
-                if not hex_code:
+            for entry in fdb_color_entries(fil):
+                key = color_key(entry["hex_code"], entry["name"])
+                if key in seen:
                     continue
-                key = hex_code.lower()
-                if key not in seen:
-                    seen.add(key)
-                    colors.append(
-                        {
-                            "name": c.get("color_name") or hex_code.upper(),
-                            "hex_code": hex_code,
-                        }
-                    )
-
+                seen.add(key)
+                colors.append(
+                    {
+                        "name": entry["name"] or str(entry["hex_code"]).upper(),
+                        "hex_code": entry["hex_code"],
+                        "named": entry["name"] is not None,
+                    }
+                )
         return colors
+
+    async def _color_library(self) -> ColorLibrary:
+        if self._color_lib is None:
+            self._color_lib = await ColorLibrary.load(self.db)
+        return self._color_lib
+
+    async def _mark_colors_exist(self, colors: list[dict[str, Any]]) -> None:
+        """Je Farbe ``_exists`` setzen: gibt es Hex + Name (bzw. bei unbenannten der Hex) schon?"""
+        library = await self._color_library()
+        for c in colors:
+            c["_exists"] = (
+                library.find(c["hex_code"], c["name"]) if c.get("named") else library.find_unnamed(c["hex_code"])
+            ) is not None
 
     # ------------------------------------------------------------------ #
     #  Leichtgewichtige Vorschau (nur Hersteller + Materialien)
@@ -779,6 +861,7 @@ class FilamentDBImportService:
             filtered_filaments.append(fil)
 
         colors = self._extract_colors(filtered_filaments)
+        await self._mark_colors_exist(colors)
 
         return FilamentsByManufacturer(
             snapshot_id=snapshot.snapshot_id,
@@ -803,6 +886,25 @@ class FilamentDBImportService:
         ("density_g_cm3", "density_g_cm3", "density_g_cm3"),
         ("color_mode", "color_mode", "color_mode"),
     ]
+
+    async def _local_colors(self, filament_ids: list[int]) -> dict[int, list[tuple[str, str | None]]]:
+        """(Hex, wirksamer Name) je Position pro Filament, eine Abfrage.
+
+        Wirksamer Name = display_name_override, sonst Name des Bibliothekseintrags.
+        """
+        colors: dict[int, list[tuple[str, str | None]]] = defaultdict(list)
+        if not filament_ids:
+            return colors
+        rows = await self.db.execute(
+            select(FilamentColor.filament_id, Color.hex_code, Color.name, FilamentColor.display_name_override)
+            .join(Color, Color.id == FilamentColor.color_id)
+            .where(FilamentColor.filament_id.in_(filament_ids))
+            .order_by(FilamentColor.filament_id, FilamentColor.position)
+        )
+        for filament_id, hex_code, name, override in rows.all():
+            effective = override.strip() if isinstance(override, str) and override.strip() else name
+            colors[filament_id].append((hex_code or "", effective))
+        return colors
 
     async def diff_filaments(
         self,
@@ -961,6 +1063,8 @@ class FilamentDBImportService:
         for fid, row in foreign_by_fdb_id.items():
             local_by_fdb_id.setdefault(fid, row)
 
+        local_colors = await self._local_colors([row.id for row in local_by_fdb_id.values()])
+
         # Diff erstellen
         results: list[dict[str, Any]] = []
         for fdb_id in filament_ids:
@@ -982,6 +1086,21 @@ class FilamentDBImportService:
                         "changes": [],
                         "identical": True,
                         "not_found": True,
+                    }
+                )
+                continue
+
+            if filament_is_protected(local, local.manufacturer):
+                # Geschuetzt: erkannt (kein Duplikat), aber nie als Aenderung angeboten.
+                results.append(
+                    {
+                        "fdb_id": fdb_id,
+                        "local_id": local.id,
+                        "designation": designation,
+                        "manufacturer_name": mfr_name,
+                        "changes": [],
+                        "identical": True,
+                        "protected": True,
                     }
                 )
                 continue
@@ -1093,6 +1212,10 @@ class FilamentDBImportService:
                         }
                     )
 
+            color_change = colors_diff(fdb_f, local_colors.get(local.id, []))
+            if color_change is not None:
+                changes.append(color_change)
+
             results.append(
                 {
                     "fdb_id": fdb_id,
@@ -1126,6 +1249,7 @@ class FilamentDBImportService:
         filaments = copy.deepcopy(data.get("filaments", []))
         spool_profiles = copy.deepcopy(data.get("spool_profiles", []))
         colors = self._extract_colors(filaments)
+        await self._mark_colors_exist(colors)
 
         # -- Duplikat-Abgleich: Manufacturers --
         existing_mfr_result = await self.db.execute(select(Manufacturer))
@@ -1262,6 +1386,7 @@ class FilamentDBImportService:
             "spool_material",
             "logo",
             "label_logo",
+            "name",
         }
     )
     # Logo-Feld -> (FDB-Flag, URL-Unterordner, lokales Attribut, Dateisuffix)
@@ -1484,74 +1609,22 @@ class FilamentDBImportService:
             if check_fils
             else []
         )
-        link_issues: list[dict[str, Any]] = []
-        # All rows, not just the one per ID in ``linked``: several may share a dead ID.
-        linked_rows = await self.db.execute(
-            select(Filament)
-            .where(Filament.custom_fields.isnot(None))
-            .order_by(Filament.id)
-            .options(selectinload(Filament.manufacturer))
-        )
-        for fil in linked_rows.scalars().all():
-            raw = fil.custom_fields.get("filamentdb_id") if isinstance(fil.custom_fields, dict) else None
-            try:
-                fdb_id = int(raw)
-            except (TypeError, ValueError):
-                continue
-            reason = None
-            if check_fils and fdb_id not in fdb_fils:
-                reason = "missing"
-            elif fdb_id in fdb_fils and not _is_active(fdb_fils[fdb_id]):
-                reason = "inactive"
-            if reason:
-                link_issues.append(
-                    {
-                        "entity": "filament",
-                        "local_id": fil.id,
-                        "name": fil.designation or "",
-                        "manufacturer_name": fil.manufacturer.name if fil.manufacturer else "",
-                        "fdb_id": fdb_id,
-                        "reason": reason,
-                    }
-                )
         conflicted = {c["local_id"]: c for c in redirected["conflicts"]}
-        for mfr in all_mfrs:
-            stored_id = _fdb_id_of(mfr)
-            if stored_id is None:
-                continue
-            issue: dict[str, Any] | None = None
-            if mfr.id in conflicted:
-                c = conflicted[mfr.id]
-                issue = {
-                    "reason": "merge_conflict",
-                    "target_fdb_id": c["to_id"],
-                    "target_name": (fdb_mfr_names.get(c["to_id"]) or None),
-                    "conflict_local_id": c["conflict_local_id"],
-                    "conflict_local_name": c["conflict_local_name"],
-                }
-            elif check_mfrs and stored_id not in fdb_mfr_all:
-                issue = {"reason": "missing"}
-            elif stored_id in fdb_mfr_all and not _is_active(fdb_mfr_all[stored_id]):
-                issue = {"reason": "inactive"}
-            if issue:
-                link_issues.append(
-                    {"entity": "manufacturer", "local_id": mfr.id, "name": mfr.name, "fdb_id": stored_id, **issue}
-                )
-
-        # Lokale Farben je Filament (Hex in Positionsreihenfolge)
-        local_colors: dict[int, list[str]] = defaultdict(list)
-        if found:
-            color_rows = await self.db.execute(
-                select(FilamentColor.filament_id, Color.hex_code)
-                .join(Color, Color.id == FilamentColor.color_id)
-                .where(FilamentColor.filament_id.in_([r["local_id"] for r in found]))
-                .order_by(FilamentColor.filament_id, FilamentColor.position)
-            )
-            for filament_id, hex_code in color_rows.all():
-                local_colors[filament_id].append((hex_code or "").lower())
+        link_issues = await collect_link_issues(
+            self.db,
+            all_mfrs,
+            fil_active={fid: _is_active(f) for fid, f in fdb_fils.items()},
+            mfr_active={mid: _is_active(m) for mid, m in fdb_mfr_all.items()},
+            mfr_names=fdb_mfr_names,
+            conflicted=conflicted,
+            check_fils=check_fils,
+            check_mfrs=check_mfrs,
+        )
 
         groups: dict[int, dict[str, Any]] = {}
         identical_count = 0
+        protected_filaments = 0
+        protected_fdb_fils: set[int] = set()
         for r in found:
             fil_data = fdb_fils.get(r["fdb_id"])
             if not fil_data:
@@ -1563,12 +1636,11 @@ class FilamentDBImportService:
             local_fil = linked.get(r["fdb_id"])
             if local_fil is not None and local_fil.manufacturer_id:
                 group["local_mfr_ids"].add(local_fil.manufacturer_id)
+            if r.get("protected"):
+                protected_filaments += 1
+                protected_fdb_fils.add(r["fdb_id"])
+                continue
             changes = list(r["changes"])
-            fdb_hex = self._fdb_color_hexes(fil_data)
-            if fdb_hex and fdb_hex != local_colors.get(r["local_id"], []):
-                changes.append(
-                    {"field": "colors", "old": local_colors.get(r["local_id"], []), "new": fdb_hex}
-                )
             if not changes:
                 identical_count += 1
                 continue
@@ -1581,11 +1653,45 @@ class FilamentDBImportService:
                 }
             )
 
+        # Auch Hersteller ohne verknuepftes Filament pruefen (aktiv, ohne Merge-Konflikt).
+        for m in all_mfrs:
+            stored_id = _fdb_id_of(m)
+            if (
+                stored_id is not None
+                and stored_id in fdb_mfr_all
+                and _is_active(fdb_mfr_all[stored_id])
+                and m.id not in conflicted
+                and stored_id not in groups
+            ):
+                groups[stored_id] = {"filaments": [], "local_mfr_ids": {m.id}}
+        linked_manufacturer_count = sum(1 for m in all_mfrs if _fdb_id_of(m) is not None)
+        # Spulenprofil-IDs je FDB-Hersteller einmal vorab sammeln.
+        profile_ids_by_mfr: dict[int, list[int]] = defaultdict(list)
+        for f in data.get("filaments", []):
+            f_mfr = _resolve_mfr_id(f)
+            if not f_mfr:
+                continue
+            sp = _resolve_spool_profile(f, sp_map)
+            if sp and sp.get("id"):
+                profile_ids_by_mfr[f_mfr].append(sp["id"])
+        name_max = Manufacturer.__table__.c.name.type.length or 255
+
         manufacturers: list[dict[str, Any]] = []
         pending: list[tuple[int, dict[str, Any], Manufacturer | None, str, list[dict[str, Any]], dict]] = []
         warnings: list[str] = []
         logo_cache: dict[tuple[int, str], bytes] = {}
         logo_ts: dict[tuple[int, str], str] = {}
+        sendable_by_mfr: dict[int, list[dict[str, Any]]] = {}
+        contrib_status = {
+            lid: st
+            for lid, st in (
+                await self.db.execute(
+                    select(FilamentDBContribution.local_id, FilamentDBContribution.status).where(
+                        FilamentDBContribution.entity_type == "manufacturer"
+                    )
+                )
+            ).all()
+        }
         for fdb_mfr_id, group in groups.items():
             name = fdb_mfr_names.get(fdb_mfr_id, "")
             mfr_changes: list[dict[str, Any]] = []
@@ -1593,19 +1699,51 @@ class FilamentDBImportService:
             mfr = await find_local_manufacturer(
                 self.db, fdb_mfr_id, name, group["local_mfr_ids"], warnings, manufacturers=all_mfrs
             )
-            if mfr is not None:
+            if mfr is not None and mfr.fdb_protected:
+                pass  # geschuetzt: weder Aenderungen noch sendbare Felder, nur die Gruppe bleibt
+            elif mfr is not None:
                 fdb_mfr = next((m for m in data.get("manufacturers", []) if m.get("id") == fdb_mfr_id), {})
+                if (
+                    _fdb_id_of(mfr) == fdb_mfr_id
+                    and _is_active(fdb_mfr)
+                    and mfr.id not in conflicted
+                    and name
+                    and len(name) <= name_max
+                    and name != mfr.name
+                ):
+                    taken = next(
+                        (
+                            o
+                            for o in all_mfrs
+                            if o.id != mfr.id and o.name.casefold() == name.casefold()
+                        ),
+                        None,
+                    )
+                    if taken is None:
+                        mfr_changes.append({"field": "name", "old": mfr.name, "new": name})
+                    else:
+                        warnings.append(
+                            f"FilamentDB-Hersteller '{name}': Der Name wird nicht uebernommen, weil bereits "
+                            f"der lokale Hersteller '{taken.name}' (ID {taken.id}) so heisst. "
+                            f"Bitte beide Hersteller zusammenfuehren oder einen umbenennen."
+                        )
+                if _fdb_id_of(mfr) == fdb_mfr_id and _is_active(fdb_mfr) and mfr.id not in conflicted:
+                    # Lokale Werte, die von der FilamentDB abweichen (auch wenn dort leer): sendbar.
+                    sendable_by_mfr[fdb_mfr_id] = [
+                        {"field": fld, "local": local_val, "remote": fdb_val}
+                        for fld, local_val, fdb_val in (
+                            ("name", mfr.name, fdb_mfr.get("name")),
+                            ("url", mfr.url, fdb_mfr.get("website")),
+                        )
+                        if isinstance(local_val, str)
+                        and local_val.strip()
+                        and not _same_value(local_val, fdb_val)
+                    ]
                 website = (fdb_mfr.get("website") or "").strip() or None
                 if website and website != mfr.url:
                     mfr_changes.append({"field": "url", "old": mfr.url, "new": website})
                 # Haeufigstes Spulenprofil des Herstellers (wie beim Import)
-                profile_ids = [
-                    sp["id"]
-                    for f in data.get("filaments", [])
-                    if _resolve_mfr_id(f) == fdb_mfr_id
-                    for sp in [_resolve_spool_profile(f, sp_map)]
-                    if sp and sp.get("id")
-                ]
+                profile_ids = profile_ids_by_mfr.get(fdb_mfr_id, [])
                 if profile_ids:
                     sp_data = sp_map.get(Counter(profile_ids).most_common(1)[0][0]) or {}
                     for sp_key, attr in self._MFR_SPOOL_FIELDS:
@@ -1622,14 +1760,18 @@ class FilamentDBImportService:
             pending.append((fdb_mfr_id, group, mfr, name, mfr_changes, fdb_mfr))
 
         logo_changes = await self._fetch_logo_changes(
-            [(m, f) for _, _, m, _, _, f in pending if m is not None], warnings, logo_cache, logo_ts
+            [(m, f) for _, _, m, _, _, f in pending if m is not None and not m.fdb_protected],
+            warnings,
+            logo_cache,
+            logo_ts,
         )
         if self.db.dirty:
             await self.db.commit()
         for fdb_mfr_id, group, mfr, name, mfr_changes, _fdb_mfr in pending:
             if mfr is not None:
                 mfr_changes.extend(logo_changes.get(mfr.id, []))
-            if not mfr_changes and not group["filaments"]:
+            sendable_fields = sendable_by_mfr.get(fdb_mfr_id, [])
+            if not mfr_changes and not group["filaments"] and not sendable_fields:
                 continue
             manufacturers.append(
                 {
@@ -1637,6 +1779,8 @@ class FilamentDBImportService:
                     "local_id": mfr.id if mfr is not None else None,
                     "name": mfr.name if mfr is not None else name,
                     "changes": mfr_changes,
+                    "sendable_fields": sendable_fields,
+                    "contribution_status": contrib_status.get(mfr.id) if mfr is not None else None,
                     "filaments": group["filaments"],
                 }
             )
@@ -1644,11 +1788,18 @@ class FilamentDBImportService:
         return {
             "snapshot_id": snapshot.snapshot_id,
             "linked_count": len(linked),
+            "linked_manufacturer_count": linked_manufacturer_count,
             "unlinked_count": unlinked_count,
             "identical_count": identical_count,
+            "protected": {
+                "manufacturers": sum(1 for m in all_mfrs if m.fdb_protected and _fdb_id_of(m) is not None),
+                "filaments": protected_filaments,
+            },
             "missing_in_db": missing,
             "link_issues": link_issues,
             "relinked": redirected["relinked"],
+            "_protected_fdb_fils": protected_fdb_fils,
+            "_protected_fdb_mfrs": {_fdb_id_of(m) for m in all_mfrs if m.fdb_protected and _fdb_id_of(m) is not None},
             "manufacturers": manufacturers,
             "warnings": warnings,
             "_logo_cache": logo_cache,
@@ -1710,7 +1861,12 @@ class FilamentDBImportService:
             return True
 
         # Mehrere lokale Filamente koennen dieselbe FDB-ID tragen; alle gelten als verknuepft.
-        unlinked = [fil for fil in rows.scalars().all() if not _has_catalog_id(fil)]
+        # Geschuetzte Filamente werden nicht zur Verknuepfung vorgeschlagen.
+        unlinked = [
+            fil
+            for fil in rows.scalars().all()
+            if not _has_catalog_id(fil) and not filament_is_protected(fil, fil.manufacturer)
+        ]
         local_colors: dict[int, list[str]] = defaultdict(list)
         if unlinked:
             color_rows = await self.db.execute(
@@ -1796,6 +1952,9 @@ class FilamentDBImportService:
             if fil is None:
                 warnings.append(f"Filament #{local_id} existiert nicht.")
                 continue
+            if filament_is_protected(fil, fil.manufacturer):
+                warnings.append(f"Filament #{local_id} ist vor dem Abgleich geschuetzt, nicht verknuepft.")
+                continue
             cf = fil.custom_fields
             if not replace and isinstance(cf, dict) and cf.get("filamentdb_id") not in (None, ""):
                 warnings.append(f"Filament #{local_id} ist bereits verknuepft.")
@@ -1826,6 +1985,7 @@ class FilamentDBImportService:
             new_cf["filamentdb_id"] = fdb_id
             fil.custom_fields = new_cf
             claimed.setdefault(fdb_id, local_id)
+            await self.db.flush()
             await mark_in_sync(self.db, "filament", local_id)
             done += 1
         await self.db.commit()
@@ -1834,8 +1994,11 @@ class FilamentDBImportService:
     async def diff_linked_filaments(self, snapshot_id: str | None = None) -> dict[str, Any]:
         """Alle mit der FilamentDB verknuepften lokalen Filamente abgleichen."""
         detail = await self._linked_detail(snapshot_id)
-        detail.pop("_logo_cache", None)
-        detail.pop("_logo_ts", None)
+        snap = response_cache.get(SYNC_CACHE_KEY)
+        if isinstance(snap, dict) and isinstance(snap.get("data"), dict):
+            remember_link_check_side(snap["data"])
+        for key in ("_logo_cache", "_logo_ts", "_protected_fdb_fils", "_protected_fdb_mfrs"):
+            detail.pop(key, None)
         return detail
 
     async def update_linked_filaments(
@@ -1855,6 +2018,7 @@ class FilamentDBImportService:
         result = ImportResult()
         if not filaments and not manufacturers:
             return result
+        self._color_lib = None
         detail = await self._linked_detail(snapshot_id)
         snapshot = await self._fetch_sync_data(snapshot_id=detail["snapshot_id"])
         fdb_fils = {f["id"]: f for f in snapshot.data.get("filaments", []) if f.get("id")}
@@ -1864,6 +2028,9 @@ class FilamentDBImportService:
         for req in filaments or []:
             fdb_id = req.get("fdb_id")
             entry = fil_index.get(fdb_id)
+            if fdb_id in detail["_protected_fdb_fils"]:
+                result.warnings.append(f"FilamentDB #{fdb_id}: vor dem Abgleich geschuetzt, nicht geschrieben")
+                continue
             if entry is None:
                 result.warnings.append(
                     f"FilamentDB #{fdb_id}: nicht verknuepft oder ohne Abweichung, ignoriert"
@@ -1877,14 +2044,19 @@ class FilamentDBImportService:
             chosen = {f: copy.deepcopy(known[f]) for f in wanted if f in known}
             if not chosen:
                 continue
-            await self._apply_linked_filament_changes(
+            if await self._apply_linked_filament_changes(
                 entry["local_id"], fdb_fils[fdb_id], chosen, result
-            )
-            result.filaments_updated += 1
+            ):
+                result.filaments_updated += 1
 
         for req in manufacturers or []:
             fdb_mfr_id = req.get("fdb_manufacturer_id")
             group = mfr_index.get(fdb_mfr_id)
+            if fdb_mfr_id in detail["_protected_fdb_mfrs"]:
+                result.warnings.append(
+                    f"FilamentDB-Hersteller #{fdb_mfr_id}: vor dem Abgleich geschuetzt, nicht geschrieben"
+                )
+                continue
             if group is None or not group.get("local_id") or not group["changes"]:
                 result.warnings.append(
                     f"FilamentDB-Hersteller #{fdb_mfr_id}: nicht verknuepft oder ohne Abweichung, ignoriert"
@@ -1903,7 +2075,29 @@ class FilamentDBImportService:
             mfr = await self.db.get(Manufacturer, group["local_id"])
             if mfr is None:
                 continue
+            if mfr.fdb_protected:  # Gegenprobe direkt am Datensatz
+                result.warnings.append(f"Hersteller '{mfr.name}': vor dem Abgleich geschuetzt, nicht geschrieben")
+                continue
+            wrote = False
             for field_name, value in chosen.items():
+                if field_name == "name":
+                    new_name = (value or "").strip()
+                    others = (
+                        await self.db.execute(
+                            select(Manufacturer.id, Manufacturer.name).where(Manufacturer.id != mfr.id)
+                        )
+                    ).all()
+                    clash = next((n for _i, n in others if n.casefold() == new_name.casefold()), None)
+                    if not new_name or clash is not None:
+                        result.warnings.append(
+                            f"Name fuer '{mfr.name}' nicht uebernommen: "
+                            f"'{clash or new_name}' ist bereits vergeben"
+                        )
+                        continue
+                    mfr.name = new_name
+                    await self.db.flush()
+                    wrote = True
+                    continue
                 if field_name in self._LOGO_KINDS:
                     content = detail["_logo_cache"].get((mfr.id, field_name))
                     err = self._check_logo_bytes(content) if content is not None else "nicht geladen"
@@ -1915,8 +2109,13 @@ class FilamentDBImportService:
                     self._write_logo(mfr, field_name, content)
                     self._set_logo_ts(mfr, field_name, detail["_logo_ts"].get((mfr.id, field_name)))
                     result.logos_downloaded += 1
+                    wrote = True
                     continue
                 setattr(mfr, field_name, value)
+                wrote = True
+            if not wrote:
+                continue
+            await self.db.flush()
             result.manufacturers_updated += 1
             await mark_in_sync(self.db, "manufacturer", mfr.id)
 
@@ -1929,12 +2128,18 @@ class FilamentDBImportService:
         fil_data: dict[str, Any],
         chosen: dict[str, Any],
         result: ImportResult,
-    ) -> None:
-        """Nur die gewaehlten, im Diff berechneten Felder in ein Filament schreiben."""
+    ) -> bool:
+        """Nur die gewaehlten, im Diff berechneten Felder in ein Filament schreiben.
+
+        False, wenn nichts geschrieben wurde (nicht gefunden oder geschuetzt).
+        """
         local = await self.db.get(Filament, local_id)
         if local is None:
             result.errors.append(f"Lokales Filament {local_id} nicht gefunden")
-            return
+            return False
+        if await protected_filament_ids(self.db, [local_id]):
+            result.warnings.append(f"Filament {local_id}: vor dem Abgleich geschuetzt, nicht geschrieben")
+            return False
         promoted: dict[str, Any] = {}
         for field_name, value in chosen.items():
             if field_name == "colors":
@@ -1961,6 +2166,7 @@ class FilamentDBImportService:
             await self._create_filament_colors(local.id, fil_data, color_map)
         await self.db.flush()
         await mark_in_sync(self.db, "filament", local.id)
+        return True
 
     # ------------------------------------------------------------------ #
     #  Import ausfuehren
@@ -1990,6 +2196,7 @@ class FilamentDBImportService:
             snapshot_id: Optionale Snapshot-ID fuer Cache-Reuse.
         """
         result = ImportResult()
+        self._color_lib = None
         snapshot = await self._fetch_sync_data(snapshot_id=snapshot_id)
         redirected = await apply_manufacturer_redirects(
             self.db, parse_manufacturer_redirects(snapshot.data)
@@ -2154,38 +2361,31 @@ class FilamentDBImportService:
     # ------------------------------------------------------------------ #
 
     async def _import_colors(
-        self, colors: list[dict[str, str]], result: ImportResult
-    ) -> dict[str, int]:
-        """Farben importieren. Gibt hex_code (lowercase) -> FilaMan-Color-ID."""
-        color_map: dict[str, int] = {}
+        self, colors: list[dict[str, Any]], result: ImportResult
+    ) -> dict[tuple[str, str], int]:
+        """Farben importieren: je (Hex, echter Name) ein Bibliothekseintrag.
 
-        # Existierende Farben laden
-        existing_result = await self.db.execute(select(Color))
-        for color in existing_result.scalars().all():
-            color_map[color.hex_code.lower()] = color.id
+        Gibt ``color_key(hex, name)`` -> FilaMan-Color-ID zurueck (Name-Teil leer bei Farben ohne
+        echten Namen). Benannte Farben werden zuerst verarbeitet, damit unbenannte Farben mit
+        gleichem Hex einen echten Namen bevorzugen. Bestehende Eintraege bleiben unveraendert.
+        """
+        color_map: dict[tuple[str, str], int] = {}
+        library = await self._color_library()
+        valid = [c for c in colors if isinstance(c, dict) and c.get("hex_code")]
+        valid.sort(key=lambda c: not c.get("named", True))
 
-        for color_data in colors:
-            if not isinstance(color_data, dict):
+        for color_data in valid:
+            named = color_data.get("named", True)
+            name = real_name(color_data.get("name")) if named else None
+            key = color_key(color_data["hex_code"], name)
+            if key in color_map:
                 continue
-
-            hex_code = (color_data.get("hex_code") or "").lower()
-            if not hex_code:
-                continue
-
-            if hex_code in color_map:
+            color_id, created = await library.resolve(self.db, color_data["hex_code"], name)
+            color_map[key] = color_id
+            if created:
+                result.colors_created += 1
+            else:
                 result.colors_skipped += 1
-                continue
-
-            name = color_data.get("name", hex_code.upper())
-            new_color = Color(
-                name=name,
-                hex_code=hex_code,
-            )
-            self.db.add(new_color)
-            await self.db.flush()
-
-            color_map[hex_code] = new_color.id
-            result.colors_created += 1
 
         return color_map
 
@@ -2322,6 +2522,7 @@ class FilamentDBImportService:
 
             pending.append((fil_data, filaman_mfr_id, material_key, designation, existing_fil))
 
+        protected_ids = await protected_filament_ids(self.db)
         claimed_catalog_ids: dict[int, int] = {}
         for fil_data, filaman_mfr_id, material_key, designation, existing_fil in pending:
             fdb_id = fil_data.get("id")
@@ -2336,6 +2537,16 @@ class FilamentDBImportService:
                     continue
                 if fdb_id:
                     fil_map[fdb_id] = existing_fil.id
+
+                if existing_fil.id in protected_ids:
+                    # Geschuetzt: erkannt (kein Duplikat), aber nie veraendert.
+                    if fdb_id and fdb_id in update_id_set:
+                        result.warnings.append(
+                            f"FilamentDB #{fdb_id}: lokales Filament #{existing_fil.id} ist vor dem Abgleich "
+                            "geschuetzt, nicht aktualisiert."
+                        )
+                    result.filaments_skipped += 1
+                    continue
 
                 # Update wenn gewuenscht
                 if fdb_id and fdb_id in update_id_set:
@@ -2567,9 +2778,9 @@ class FilamentDBImportService:
         self,
         filament_id: int,
         fil_data: dict[str, Any],
-        color_map: dict[str, int],
+        color_map: dict[tuple[str, str], int],
     ) -> None:
-        """Farb-Zuordnungen fuer ein Filament erstellen."""
+        """Farb-Zuordnungen fuer ein Filament erstellen (je Farbe der passende Bibliothekseintrag)."""
         # Defensiv alte Zuordnungen entfernen: SQLite kann IDs wiederverwenden,
         # und aeltere Datenbanken koennen dadurch noch verwaiste Farbzeilen haben.
         await self.db.execute(
@@ -2577,40 +2788,14 @@ class FilamentDBImportService:
         )
         await self.db.flush()
 
-        fil_colors = fil_data.get("colors", [])
-
-        if not fil_colors:
-            # Fallback: top-level hex_color
-            hex_code = fil_data.get("hex_color")
-            if hex_code:
-                color_id = color_map.get(hex_code.lower())
-                if color_id:
-                    fc = FilamentColor(
-                        filament_id=filament_id,
-                        color_id=color_id,
-                        position=1,
-                    )
-                    self.db.add(fc)
-            await self.db.flush()
-            return
-
         used_positions: set[int] = set()
         next_position = 1
-        for c in fil_colors:
-            hex_code = c.get("hex_code")
-            if not hex_code:
-                continue
-
-            color_id = color_map.get(hex_code.lower())
+        for entry in fdb_color_entries(fil_data):
+            color_id = color_map.get(color_key(entry["hex_code"], entry["name"]))
             if not color_id:
                 continue
 
-            raw_position = c.get("position", 0)
-            try:
-                position = int(raw_position) if raw_position is not None else 0
-            except (TypeError, ValueError):
-                position = 0
-
+            position = entry["position"]
             # Bei doppelter, ungueltiger oder fehlender Position: naechste freie vergeben
             if position < 1 or position in used_positions:
                 while next_position in used_positions:
@@ -2619,15 +2804,18 @@ class FilamentDBImportService:
 
             used_positions.add(position)
             next_position = max(next_position, position + 1)
-            display_name = c.get("color_name")
+            override = entry["override"]
+            if isinstance(override, str):
+                override = override[:100]
 
-            fc = FilamentColor(
-                filament_id=filament_id,
-                color_id=color_id,
-                position=position,
-                display_name_override=display_name,
+            self.db.add(
+                FilamentColor(
+                    filament_id=filament_id,
+                    color_id=color_id,
+                    position=position,
+                    display_name_override=override,
+                )
             )
-            self.db.add(fc)
 
         await self.db.flush()
 
@@ -2676,7 +2864,7 @@ class FilamentDBImportService:
                 select(Manufacturer).where(Manufacturer.id == filaman_mfr_id)
             )
             mfr = mfr_result.scalar_one_or_none()
-            if not mfr:
+            if not mfr or mfr.fdb_protected:
                 continue
 
             # Nur ueberschreiben wenn noch nicht gesetzt
@@ -2701,6 +2889,7 @@ class FilamentDBImportService:
     ) -> None:
         """Hersteller-Logos von der FilamentDB herunterladen."""
         LOGO_DIR.mkdir(parents=True, exist_ok=True)
+        protected_mfrs = await protected_manufacturer_ids(self.db)
 
         async with httpx.AsyncClient(timeout=HTTP_TIMEOUT) as client:
             for mfr_data in manufacturers:
@@ -2716,7 +2905,7 @@ class FilamentDBImportService:
                     continue
 
                 filaman_mfr_id = manufacturer_map.get(fdb_id)
-                if not filaman_mfr_id:
+                if not filaman_mfr_id or filaman_mfr_id in protected_mfrs:
                     continue
 
                 # Download web logo
@@ -2788,3 +2977,111 @@ class FilamentDBImportService:
                                 f"Label-Logo-Download fuer '{mfr_data.get('name', '?')}' "
                                 f"fehlgeschlagen: {e}"
                             )
+
+
+# ---------------------------------------------------------------------- #
+#  Leichter Verknuepfungs-Check fuer die Listen (nur lesend)
+# ---------------------------------------------------------------------- #
+
+LINK_CHECK_TTL_SECONDS = 3600
+LINK_CHECK_ERROR_TTL_SECONDS = 300
+_link_check_cache: dict[str, Any] = {}
+_link_check_lock = asyncio.Lock()
+
+
+def reset_link_check_cache() -> None:
+    _link_check_cache.clear()
+
+
+def _light_side(data: dict[str, Any]) -> dict[str, Any]:
+    """Nur IDs, Aktiv-Flags, Namen und Redirects der DB-Seite behalten (nicht den Snapshot)."""
+    return {
+        "fils": {f["id"]: _is_active(f) for f in data.get("filaments", []) if f.get("id")},
+        "mfrs": {m["id"]: _is_active(m) for m in data.get("manufacturers", []) if m.get("id")},
+        "names": {m["id"]: (m.get("name") or "").strip() for m in data.get("manufacturers", []) if m.get("id")},
+        "redirects": parse_manufacturer_redirects(data),
+        "has_fils": bool(data.get("filaments")),
+        "has_mfrs": bool(data.get("manufacturers")),
+    }
+
+
+def remember_link_check_side(data: dict[str, Any]) -> None:
+    """Nach einem frischen Sync (z. B. diff-linked) den leichten Cache auffrischen."""
+    _link_check_cache.clear()
+    _link_check_cache["side"] = _light_side(data)
+    _link_check_cache["expires"] = time.monotonic() + LINK_CHECK_TTL_SECONDS
+
+
+async def _link_check_side(db: AsyncSession) -> dict[str, Any] | None:
+    now = time.monotonic()
+    if _link_check_cache.get("error_until", 0) > now:
+        return None
+    if _link_check_cache.get("side") is not None and _link_check_cache.get("expires", 0) > now:
+        return _link_check_cache["side"]
+    async with _link_check_lock:
+        now = time.monotonic()
+        if _link_check_cache.get("error_until", 0) > now:
+            return None
+        if _link_check_cache.get("side") is not None and _link_check_cache.get("expires", 0) > now:
+            return _link_check_cache["side"]
+        try:
+            snapshot = await FilamentDBImportService(db)._fetch_sync_data()
+        except Exception:  # noqa: BLE001 - nie fuer Fehler "missing" melden
+            logger.warning("FilamentDB link check: sync failed", exc_info=True)
+            _link_check_cache.clear()
+            _link_check_cache["error_until"] = time.monotonic() + LINK_CHECK_ERROR_TTL_SECONDS
+            return None
+        remember_link_check_side(snapshot.data)
+        return _link_check_cache["side"]
+
+
+async def link_issues_overview(db: AsyncSession) -> dict[str, Any]:
+    """Tote Verknuepfungen fuer die Listen. ``available`` false: DB nicht erreichbar/leer."""
+    empty: dict[str, Any] = {"available": False, "manufacturers": [], "filaments": []}
+    mfrs = list(
+        (
+            await db.execute(
+                select(Manufacturer)
+                .options(load_only(Manufacturer.id, Manufacturer.name, Manufacturer.custom_fields))
+                .order_by(Manufacturer.id)
+            )
+        ).scalars().all()
+    )
+    has_mfr_links = any(_fdb_id_of(m) is not None for m in mfrs)
+    fil_cfs = (
+        await db.execute(select(Filament.custom_fields).where(Filament.custom_fields.isnot(None)))
+    ).scalars().all()
+    has_fil_links = any(isinstance(cf, dict) and cf.get("filamentdb_id") not in (None, "") for cf in fil_cfs)
+    if not has_mfr_links and not has_fil_links:
+        return {"available": True, "manufacturers": [], "filaments": []}
+    side = await _link_check_side(db)
+    if side is None or not (side["has_fils"] or side["has_mfrs"]):
+        return empty
+    resolved = await apply_manufacturer_redirects(db, side["redirects"], mfrs, write=False)
+    conflicted = {c["local_id"]: c for c in resolved["conflicts"]}
+    resolvable = {r["local_id"]: r["to_id"] for r in resolved["relinked"]}
+    # Hersteller mit aufloesbarem Redirect gelten nicht als Problem.
+    checked = [m for m in mfrs if m.id not in resolvable]
+    issues = await collect_link_issues(
+        db,
+        checked,
+        fil_active=side["fils"],
+        mfr_active=side["mfrs"],
+        mfr_names=side["names"],
+        conflicted=conflicted,
+        check_fils=side["has_fils"],
+        check_mfrs=side["has_mfrs"],
+    )
+    return {
+        "available": True,
+        "manufacturers": [
+            {"local_id": i["local_id"], "fdb_id": i["fdb_id"], "reason": i["reason"]}
+            for i in issues
+            if i["entity"] == "manufacturer"
+        ],
+        "filaments": [
+            {"local_id": i["local_id"], "fdb_id": i["fdb_id"], "reason": i["reason"]}
+            for i in issues
+            if i["entity"] == "filament"
+        ],
+    }

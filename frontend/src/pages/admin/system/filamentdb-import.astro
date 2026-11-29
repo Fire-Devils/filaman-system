@@ -16,7 +16,7 @@ import FormSection from '../../../components/FormSection.astro'
   <div id="step-sync-linked">
     <FormSection titleKey="filamentdb.syncLinkedTitle" title="Sync local filaments">
     <p class="fm-field-hint" data-i18n="filamentdb.syncLinkedDesc">Checks all local filaments linked to the FilamentDB for updates. No new filaments or manufacturers are created.</p>
-    <button style="justify-self: start;" id="btn-sync-linked" class="fm-btn fm-btn-fdb" data-i18n="filamentdb.syncLinkedCheck">Check for updates</button>
+    <button style="justify-self: start;" id="btn-sync-linked" class="fm-btn fm-btn-fdb" data-i18n="filamentdb.syncLinkedCheck" data-i18n-tooltip="filamentdb.syncLinkedTooltip">Check for updates</button>
     <div id="sync-linked-result" style="display: none;"></div>
     <div id="unlinked-area" style="display: none;"></div>
     </FormSection>
@@ -115,6 +115,7 @@ import FormSection from '../../../components/FormSection.astro'
 
   <script>
     import { t, initI18n } from '../../../lib/i18n'
+    import { ensureFdbTooltip, loadContribContext, openContributeDialog, statusBadge } from '../../../lib/filamentdb-contrib'
     import { getAbortSignal, isAbortError } from '../../../lib/abort'
     import { checkFilamentDbActive, createFilamentDbLookup, fuzzyTokenScore, FILAMENTDB_SITE_URL, type LookupInstance } from '../../../lib/filamentdb-lookup'
     import { toColorSwatchBackground } from '../../../lib/colors'
@@ -122,6 +123,7 @@ import FormSection from '../../../components/FormSection.astro'
 
     mountPanel('filamentdb-import', async (panelSignal) => {
     await initI18n()
+    ensureFdbTooltip()
 
     // Check if plugin is active — redirect to system page if disabled
     const pluginActive = await checkFilamentDbActive()
@@ -178,6 +180,8 @@ import FormSection from '../../../components/FormSection.astro'
       name: string
       changes: LinkedChange[]
       filaments: LinkedFilament[]
+      sendable_fields?: { field: string; local: unknown; remote: unknown }[]
+      contribution_status?: string | null
     }
     interface LinkIssue {
       entity: 'filament' | 'manufacturer'
@@ -196,6 +200,8 @@ import FormSection from '../../../components/FormSection.astro'
       linked_count: number
       unlinked_count: number
       identical_count: number
+      linked_manufacturer_count?: number
+      protected?: { manufacturers?: number | unknown[]; filaments?: number | unknown[] } | null
       missing_in_db?: { fdb_id: number; designation: string; manufacturer_name: string }[]
       link_issues?: LinkIssue[]
       relinked?: { local_id: number; name: string; from_id: number; to_id: number }[]
@@ -979,8 +985,8 @@ import FormSection from '../../../components/FormSection.astro'
                 ${r.changes.map(c => `
                   <tr style="border-top: 1px solid var(--border);">
                     <td style="padding: 3px 8px; color: var(--text-muted);">${escapeHtml(fieldLabel(c.field))}</td>
-                    <td style="padding: 3px 8px; color: var(--error-text);">${c.old != null ? escapeHtml(String(c.old)) : '<em style="opacity: 0.5;">-</em>'}</td>
-                    <td style="padding: 3px 8px; color: var(--accent-2, green);">${c.new != null ? escapeHtml(String(c.new)) : '<em style="opacity: 0.5;">-</em>'}</td>
+                    <td style="padding: 3px 8px; color: var(--error-text);">${c.old != null ? (c.field === 'colors' && Array.isArray(c.old) ? formatLinkedValue(c.old, c.field) : escapeHtml(String(c.old))) : '<em style="opacity: 0.5;">-</em>'}</td>
+                    <td style="padding: 3px 8px; color: var(--accent-2, green);">${c.new != null ? (c.field === 'colors' && Array.isArray(c.new) ? formatLinkedValue(c.new, c.field) : escapeHtml(String(c.new))) : '<em style="opacity: 0.5;">-</em>'}</td>
                   </tr>
                 `).join('')}
               </tbody>
@@ -1001,7 +1007,19 @@ import FormSection from '../../../components/FormSection.astro'
       return `<div style="padding: 12px; font-size: 0.9rem; color: ${error ? 'var(--error-text)' : 'var(--text-muted)'};">${escapeHtml(text)}</div>`
     }
 
-    function formatLinkedValue(v: unknown): string {
+    // Farbaenderungen: Liste aus Strings (Hex) ODER Objekten {hex_code, name}; jeweils Farbfeld + Hex + Name.
+    function formatColorsValue(v: unknown[]): string {
+      return v.map(entry => {
+        const obj = entry && typeof entry === 'object' ? entry as { hex_code?: unknown; hex?: unknown; name?: unknown } : null
+        const hex = String(obj ? (obj.hex_code ?? obj.hex ?? '') : entry ?? '')
+        const name = obj && obj.name != null ? String(obj.name) : ''
+        const swatch = /^#?[0-9a-f]{6,8}$/i.test(hex) ? `<span class="fdb-color-swatch" style="display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: middle; background: ${toColorSwatchBackground(hex.startsWith('#') ? hex : '#' + hex)}; border: 1px solid var(--border);"></span> ` : ''
+        return `<span class="fdb-color-value" style="white-space: nowrap;">${swatch}${escapeHtml(hex)}${name ? ` ${escapeHtml(name)}` : ''}</span>`
+      }).join(', ')
+    }
+
+    function formatLinkedValue(v: unknown, field?: string): string {
+      if (field === 'colors' && Array.isArray(v) && v.length) return formatColorsValue(v)
       if (v === null || v === undefined || v === '') return '<em style="opacity: 0.5;">-</em>'
       return escapeHtml(typeof v === 'object' ? (Array.isArray(v) ? v.join(', ') : JSON.stringify(v)) : String(v))
     }
@@ -1037,10 +1055,12 @@ import FormSection from '../../../components/FormSection.astro'
     }
 
     function renderLinkedChange(c: LinkedChange, attrs: string, mfrLocalId?: number | null): string {
-      const oldHtml = formatImageValue(c, 'old', mfrLocalId) ?? formatLinkedValue(c.old)
-      const newHtml = formatImageValue(c, 'new', mfrLocalId) ?? formatLinkedValue(c.new)
+      // Lokale Umbenennungen koennen Absicht sein: Herstellername nie vorausgewaehlt.
+      const isMfrRename = c.field === 'name' && attrs.includes('data-scope="mfr"')
+      const oldHtml = formatImageValue(c, 'old', mfrLocalId) ?? formatLinkedValue(c.old, c.field)
+      const newHtml = formatImageValue(c, 'new', mfrLocalId) ?? formatLinkedValue(c.new, c.field)
       return `<label style="display: flex; align-items: baseline; gap: 8px; padding: 2px 0; font-size: 0.8rem;">
-        <input type="checkbox" class="chg-cb" ${attrs} data-field="${escapeHtml(c.field)}" checked />
+        <input type="checkbox" class="chg-cb" ${attrs} data-field="${escapeHtml(c.field)}" ${isMfrRename ? '' : 'checked'} />
         <span style="min-width: 160px; color: var(--text-muted);">${escapeHtml(fieldLabel(c.field))}</span>
         <span style="color: var(--error-text);">${oldHtml}</span>
         <span aria-hidden="true">&rarr;</span>
@@ -1048,15 +1068,37 @@ import FormSection from '../../../components/FormSection.astro'
       </label>`
     }
 
+    let canContribute = false
+    const hasSelectable = (g: LinkedManufacturer) => g.changes.length + g.filaments.reduce((n, f) => n + f.changes.length, 0) > 0
+
+    function renderSendable(g: LinkedManufacturer): string {
+      const fields = g.sendable_fields ?? []
+      if (!fields.length) return ''
+      const rows = fields.map(sf => `<div style="display: flex; gap: 8px; font-size: 0.8rem; padding: 2px 0;">
+        <span style="min-width: 160px; color: var(--text-muted);">${escapeHtml(fieldLabel(sf.field))}</span>
+        <span>${escapeHtml(t('filamentdb.sendableLocal'))}: ${formatLinkedValue(sf.local)}</span>
+        <span>${escapeHtml(t('filamentdb.sendableRemote'))}: ${formatLinkedValue(sf.remote)}</span></div>`).join('')
+      const pending = g.contribution_status === 'pending' || g.contribution_status === 'waiting'
+      const action = pending
+        ? statusBadge({ status: g.contribution_status! })
+        : canContribute && g.local_id
+          ? `<button type="button" class="fm-btn fm-btn-fdb fm-btn-sm btn-mfr-send" data-local-id="${Number(g.local_id)}" data-tooltip="${escapeHtml(t('filamentdb.sendableTooltip'))}">${escapeHtml(t('filamentdb.sendableButton'))}</button>`
+          : ''
+      return `<div class="linked-sendable" style="margin-bottom: 8px; border-top: 1px solid var(--border); padding-top: 6px;">
+        <div style="font-size: 0.85rem; font-weight: 500;">${escapeHtml(t('filamentdb.sendableTitle'))}</div>${rows}
+        <div class="linked-sendable-action" style="margin-top: 6px;">${action}</div></div>`
+    }
+
     function renderLinkedGroups(groups: LinkedManufacturer[]): string {
       return groups.map(g => {
         const mid = g.fdb_manufacturer_id
         const total = g.changes.length + g.filaments.reduce((n, f) => n + f.changes.length, 0)
+        const selectable = hasSelectable(g)
         let html = `<details class="linked-group" data-mfr-id="${mid}" style="border: 1px solid var(--border); border-radius: var(--radius-sm); margin-bottom: 8px;">
           <summary style="padding: 8px 14px; cursor: pointer; background: var(--bg-soft); display: flex; align-items: center; gap: 8px;">
-            <input type="checkbox" class="mfr-cb" data-mfr-id="${mid}" checked />
+            ${selectable ? `<input type="checkbox" class="mfr-cb" data-mfr-id="${mid}" checked />` : ''}
             <strong style="font-size: 0.9rem;">${escapeHtml(g.name)}</strong>
-            <span style="font-size: 0.75rem; color: var(--text-muted);">(${total} ${escapeHtml(t('filamentdb.differences'))})</span>
+            <span style="font-size: 0.75rem; color: var(--text-muted);">(${selectable ? total : (g.sendable_fields?.length ?? 0)} ${escapeHtml(t('filamentdb.differences'))})</span>
           </summary><div style="padding: 8px 14px;">`
         if (g.changes.length) {
           html += `<div style="margin-bottom: 8px;"><div style="font-size: 0.85rem; font-weight: 500;">${escapeHtml(t('filamentdb.syncLinkedMfrData'))}</div>`
@@ -1072,6 +1114,7 @@ import FormSection from '../../../components/FormSection.astro'
           html += f.changes.map(c => renderLinkedChange(c, `data-scope="fil" data-mfr-id="${mid}" data-fdb-id="${f.fdb_id}"`)).join('')
           html += '</div></div>'
         }
+        html += renderSendable(g)
         return html + '</div></details>'
       }).join('')
     }
@@ -1105,6 +1148,16 @@ import FormSection from '../../../components/FormSection.astro'
         root.querySelectorAll<HTMLInputElement>('.chg-cb').forEach(b => { b.checked = v })
         refresh()
       }
+      root.querySelectorAll<HTMLButtonElement>('.btn-mfr-send').forEach(btn => btn.addEventListener('click', () => {
+        void openContributeDialog({
+          type: 'manufacturer',
+          localId: Number(btn.dataset.localId),
+          onDone: entry => {
+            const slot = btn.closest('.linked-sendable-action')
+            if (slot) slot.innerHTML = statusBadge(entry)
+          },
+        })
+      }))
       document.getElementById('linked-sel-all')?.addEventListener('click', () => setAll(true))
       document.getElementById('linked-sel-none')?.addEventListener('click', () => setAll(false))
       refresh()
@@ -1149,20 +1202,29 @@ import FormSection from '../../../components/FormSection.astro'
           throw new Error(data.detail?.message || t('filamentdb.syncLinkedFailed'))
         }
         const data: LinkedDiff = await response.json()
+        canContribute = (await loadContribContext()).canContribute
         linkedSnapshotId = data.snapshot_id ?? null
         const changed = data.manufacturers.reduce((n, g) => n + g.filaments.length, 0)
+        const changedMfrs = data.manufacturers.filter(g => g.changes.length > 0).length
 
         let html = `<div style="padding: 8px 0; font-size: 0.9rem;">${escapeHtml(
           t('filamentdb.syncLinkedSummary', {
             linked: data.linked_count, changed, identical: data.identical_count, unlinked: data.unlinked_count,
           }),
-        )}</div>`
+        )}${data.linked_manufacturer_count != null
+          ? `<br>${escapeHtml(t('filamentdb.syncLinkedMfrSummary', { linked: data.linked_manufacturer_count, changed: changedMfrs }))}`
+          : ''}</div>`
+        const countOf = (v: number | unknown[] | undefined) => Array.isArray(v) ? v.length : Number(v) || 0
+        const protectedCount = countOf(data.protected?.manufacturers) + countOf(data.protected?.filaments)
+        if (protectedCount > 0) {
+          html += `<div style="padding: 0 0 8px; font-size: 0.85rem; color: var(--text-muted);">${escapeHtml(t('filamentdb.syncLinkedProtected', { count: protectedCount }))}</div>`
+        }
         if (data.warnings?.length) {
           html += `<ul style="padding-left: 20px; font-size: 0.85rem; color: var(--text-muted);">${data.warnings.map(w => `<li>${escapeHtml(w)}</li>`).join('')}</ul>`
         }
         if (data.unlinked_count > 0) {
           html += `<div style="padding-bottom: 8px; font-size: 0.85rem; color: var(--text-muted);">${escapeHtml(t('filamentdb.syncLinkedUnlinkedHint'))}
-            <button id="btn-unlinked-check" class="fdb-mini-btn" style="margin-left: 6px;">${escapeHtml(t('filamentdb.unlinkedCheck'))}</button></div>`
+            <button id="btn-unlinked-check" class="fdb-mini-btn" style="margin-left: 6px;" data-tooltip="${escapeHtml(t('filamentdb.unlinkedCheckTooltip'))}">${escapeHtml(t('filamentdb.unlinkedCheck'))}</button></div>`
         }
         const linkIssues = data.link_issues ?? []
         if (data.relinked?.length) {
@@ -1176,12 +1238,13 @@ import FormSection from '../../../components/FormSection.astro'
         if (data.manufacturers.length === 0) {
           html += linkedMsg(t(linkIssues.length > 0 ? 'filamentdb.syncLinkedNoDiffIssues' : 'filamentdb.syncLinkedUpToDate'))
         } else {
-          html += `<div style="display: flex; gap: 6px; margin-bottom: 8px;">
+          const anySelectable = data.manufacturers.some(hasSelectable)
+          html += `${anySelectable ? `<div style="display: flex; gap: 6px; margin-bottom: 8px;">
             <button class="fdb-mini-btn" id="linked-sel-all">${escapeHtml(t('filamentdb.selectAll'))}</button>
             <button class="fdb-mini-btn" id="linked-sel-none">${escapeHtml(t('filamentdb.deselectAll'))}</button>
-          </div><div id="sync-linked-tree">${renderLinkedGroups(data.manufacturers)}</div>
-          <button id="btn-sync-linked-apply" class="fm-btn fm-btn-fdb" style="margin-top: 12px;">${escapeHtml(t('filamentdb.syncLinkedUpdateSelected'))}</button>
-          <div id="sync-linked-done" style="margin-top: 12px;"></div>`
+          </div>` : ''}<div id="sync-linked-tree">${renderLinkedGroups(data.manufacturers)}</div>
+          ${anySelectable ? `<button id="btn-sync-linked-apply" class="fm-btn fm-btn-fdb" style="margin-top: 12px;">${escapeHtml(t('filamentdb.syncLinkedUpdateSelected'))}</button>
+          <div id="sync-linked-done" style="margin-top: 12px;"></div>` : ''}`
         }
         if (linkIssues.length > 0) html += renderLinkIssues(linkIssues)
         out.innerHTML = html
@@ -1473,7 +1536,7 @@ import FormSection from '../../../components/FormSection.astro'
         const result: ImportResult = await response.json()
         const errors = result.errors ?? []
         const warnings = result.warnings ?? []
-        let html = `<div style="font-size: 0.9rem; color: ${errors.length ? 'var(--error-text)' : 'var(--accent-2)'};">${escapeHtml(t('filamentdb.syncLinkedDone', { count: result.filaments_updated }))}</div>`
+        let html = `<div style="font-size: 0.9rem; color: ${errors.length ? 'var(--error-text)' : 'var(--accent-2)'};">${escapeHtml(t('filamentdb.syncLinkedDone', { count: result.filaments_updated, manufacturers: result.manufacturers_updated ?? 0 }))}</div>`
         if (warnings.length) {
           html += `<ul style="padding-left: 20px; font-size: 0.85rem; color: var(--text-muted);">${warnings.map(w => `<li>${escapeHtml(w)}</li>`).join('')}</ul>`
         }

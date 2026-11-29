@@ -169,7 +169,7 @@ try {
         }
       }
       if (url.includes('filaments/') && (url.includes('edit=1') || url.endsWith('new'))) {
-        assert.ok(await page.locator('.filament-form-check').evaluate(row => row.querySelector('span').getBoundingClientRect().right < row.querySelector('input').getBoundingClientRect().left), 'Checkbox label stays on the left, consistent with numeric rows')
+        assert.ok(await page.locator('.filament-form-check').evaluateAll(rows => rows.length > 0 && rows.every(row => row.querySelector('span').getBoundingClientRect().right < row.querySelector('input').getBoundingClientRect().left)), 'Checkbox label stays on the left, consistent with numeric rows')
         assert.ok(await page.locator('.filament-form-number').evaluateAll(rows => rows.every(row => {
           const bounds = row.getBoundingClientRect()
           const label = row.querySelector('.fm-label').getBoundingClientRect()

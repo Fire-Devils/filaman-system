@@ -8,7 +8,7 @@ import InventoryFilterReset from '../../components/InventoryFilterReset.astro'
   <div class="fm-list-toolbar">
     <h1 data-i18n="manufacturers.title">Manufacturers</h1>
     <div class="fm-list-controls" data-help-slot>
-      <button id="btn-fdb-match" class="fm-btn fm-btn-fdb hidden" data-i18n="fdbContrib.bulkMatchButton">Match with FilaMan-DB</button>
+      <button id="btn-fdb-match" class="fm-btn fm-btn-fdb hidden" data-i18n="fdbContrib.bulkMatchButton" data-i18n-tooltip="fdbContrib.bulkMatchTooltipManufacturer">Match with FilaMan-DB</button>
       <button id="btn-new" class="fm-btn fm-btn-primary" data-i18n="manufacturers.addManufacturer">
         Add Manufacturer
       </button>
@@ -99,13 +99,15 @@ import InventoryFilterReset from '../../components/InventoryFilterReset.astro'
     import { createManufacturerDialog, type Manufacturer } from '../../lib/manufacturer-dialog'
     import type { AppDialogs } from '../../lib/form-dialog'
     import { mountPanel } from '../../lib/panel-navigation'
+    import { api } from '../../lib/api'
     import { openBulkMatchDialog } from '../../lib/filamentdb-bulk-match'
     import { mountConnectBanner } from '../../lib/filamentdb-connect-banner'
-    import { fetchContributionsFresh, loadContribContext, openContributeDialog, sendButtonLabel, sendButtonMode, fdbLinkCell, fdbContribCell, fdbFilterValues, fdbContribFilterValues, type ContribRef } from '../../lib/filamentdb-contrib'
+    import { ensureFdbTooltip, fetchContributionsFresh, loadContribContext, openContributeDialog, sendButtonLabel, rowSendMode, isFdbLinked, fetchLinkIssues, protectionOf, type LinkIssue, fdbLinkCell, fdbContribCell, fdbFilterValues, fdbContribFilterValues, type ContribRef } from '../../lib/filamentdb-contrib'
 
     mountPanel('manufacturers', async (panelSignal) => {
     const dialogWindow = window as unknown as AppDialogs
     await initI18n()
+    ensureFdbTooltip()
     await initCurrency()
 
     const filamentDbActive = await checkFilamentDbActive()
@@ -113,19 +115,41 @@ import InventoryFilterReset from '../../components/InventoryFilterReset.astro'
     void mountConnectBanner(document.getElementById('fdb-connect-banner'), panelSignal)
     const fdbContext = await loadContribContext()
     const fdbStatuses = new Map<number, ContribRef>()
+    // Ergebnis von /contributions/sendable je Hersteller (nur verknuepfte Zeilen im Modus 'update'); wird bei jedem Neuladen verworfen.
+    let linkIssues = new Map<number, LinkIssue>()
+    let sendableCache = new Map<number, boolean>()
+    let sendableEpoch = 0
+    function resetSendable() { sendableCache = new Map(); sendableEpoch++ }
     async function loadFdbStatuses() {
       if (!fdbContext.canContribute) return
       try {
         fdbStatuses.clear()
+        resetSendable()
         for (const entry of await fetchContributionsFresh('manufacturer')) fdbStatuses.set(entry.local_id, entry)
       } catch { /* Status ist optional */ }
     }
     await loadFdbStatuses()
+    // Kaputte Verknuepfungen einmalig nachladen (blockiert nichts; Fehler/fehlender Endpunkt: wie bisher).
+    async function loadLinkIssues() {
+      if (!fdbContext.pluginActive) return
+      const result = await fetchLinkIssues()
+      if (!result || panelSignal.aborted) return
+      linkIssues = result.manufacturer
+      document.querySelectorAll<HTMLElement>('tr[data-manufacturer-id]').forEach(row => {
+        const mf = manufacturers.find(m => m.id === Number(row.dataset.manufacturerId))
+        const cell = row.querySelector('.col-fdb_link')
+        if (mf && cell) cell.innerHTML = fdbLinkCell(mf.custom_fields, linkIssues.get(mf.id), protectionOf('manufacturer', mf))
+        if (mf && linkIssues.has(mf.id)) row.querySelector('.btn-fdb-send')?.remove()
+      })
+      if (isColumnFilterActive(columnFilters.fdb_link)) void loadManufacturers(false)
+    }
     // Nach Senden/Abgleich Status UND Hersteller (custom_fields.filamentdb_id) neu laden, sonst fehlt das Verknuepft-Haekchen.
     async function reloadAfterFdbChange() {
       await loadFdbStatuses()
       invalidateCachePrefix(CACHE_KEYS.MANUFACTURERS)
+      invalidateCachePrefix(CACHE_KEYS.FILAMENTS)
       await loadManufacturers(false)
+      void loadLinkIssues()
     }
     if (fdbContext.canContribute) {
       const matchButton = document.getElementById('btn-fdb-match')
@@ -137,7 +161,8 @@ import InventoryFilterReset from '../../components/InventoryFilterReset.astro'
     const manufacturerDialog = createManufacturerDialog({
       filamentDbActive,
       signal: panelSignal,
-      onSaved: () => { if (!panelSignal.aborted) return loadManufacturers() },
+      getLinkIssue: id => linkIssues.get(id) ?? null,
+      onSaved: () => { if (!panelSignal.aborted) return reloadAfterFdbChange() },
     })
 
     type ManufacturerRow = Manufacturer & {
@@ -275,7 +300,7 @@ import InventoryFilterReset from '../../components/InventoryFilterReset.astro'
       if (key === 'total_price') return manufacturer.total_price_available
       if (key === 'archived') return manufacturer.archived_spool_count
       if (key === 'spool_weight') return manufacturer.empty_spool_weight_g
-      if (key === 'fdb_link') return fdbFilterValues(manufacturer.custom_fields)
+      if (key === 'fdb_link') return fdbFilterValues(manufacturer.custom_fields, linkIssues.get(manufacturer.id), protectionOf('manufacturer', manufacturer))
       if (key === 'fdb_contrib') return fdbContribFilterValues(fdbStatuses.get(manufacturer.id)?.status)
       return null
     }
@@ -330,6 +355,39 @@ import InventoryFilterReset from '../../components/InventoryFilterReset.astro'
       void manufacturerList.load(inventoryLocalPages(() => sortManufacturers(filterManufacturers(manufacturers)), false, getFilterValues().search || Object.values(columnFilters).some(isColumnFilterActive) ? () => manufacturers.length : undefined), reset)
     }
 
+    /** Verknuepfte Zeilen im Modus 'update' zeigen den Knopf erst, wenn /sendable nicht false meldet. */
+    function needsSendableCheck(mf: ManufacturerRow): boolean {
+      return isFdbLinked(mf.custom_fields) && rowSendMode('manufacturer', mf.custom_fields, fdbStatuses.get(mf.id), linkIssues.get(mf.id), protectionOf('manufacturer', mf)) === 'update'
+    }
+    function sendButtonHtml(mf: ManufacturerRow): string {
+      const mode = rowSendMode('manufacturer', mf.custom_fields, fdbStatuses.get(mf.id), linkIssues.get(mf.id), protectionOf('manufacturer', mf))
+      if (!mode) return ''
+      if (needsSendableCheck(mf) && sendableCache.get(mf.id) !== true) return ''
+      return `<button type="button" class="fm-btn fm-btn-fdb fm-btn-sm btn-fdb-send" data-id="${mf.id}">${escapeHtml(sendButtonLabel(mode))}</button>`
+    }
+    function insertSendButton(mf: ManufacturerRow) {
+      const actions = document.querySelector<HTMLElement>(`tr[data-manufacturer-id="${mf.id}"] .fm-row-actions`)
+      if (!actions || actions.querySelector('.btn-fdb-send') || linkIssues.has(mf.id)) return
+      actions.insertAdjacentHTML('afterbegin', sendButtonHtml(mf))
+    }
+    async function resolveSendables(items: ManufacturerRow[]) {
+      const epoch = sendableEpoch
+      const queue = items.filter(mf => needsSendableCheck(mf) && !sendableCache.has(mf.id))
+      const worker = async () => {
+        for (let mf = queue.shift(); mf; mf = queue.shift()) {
+          let sendable = true
+          try {
+            const res = await api.post<{ sendable?: boolean }>('/filamentdb/contributions/sendable', { type: 'manufacturer', local_id: mf.id })
+            if (res?.sendable === false) sendable = false
+          } catch { /* Fehler: Knopf wie bisher */ }
+          if (epoch !== sendableEpoch || panelSignal.aborted) return
+          sendableCache.set(mf.id, sendable)
+          if (sendable) insertSendButton(mf)
+        }
+      }
+      await Promise.all([worker(), worker(), worker(), worker()])
+    }
+
     function renderManufacturerRows(items: ManufacturerRow[], append: boolean) {
       const tbody = document.getElementById('manufacturers-table')!
       if (!items.length) {
@@ -359,10 +417,10 @@ import InventoryFilterReset from '../../components/InventoryFilterReset.astro'
           <td class="col-total_price" style="font-family: monospace;">${mf.total_price_available != null ? formatPrice(mf.total_price_available, getCurrency()) : '-'}</td>
           <td class="col-archived" style="color: var(--text-muted);">${mf.archived_spool_count ?? '-'}</td>
           <td class="col-spool_weight" style="font-family: monospace;">${mf.empty_spool_weight_g != null ? mf.empty_spool_weight_g + 'g' : '-'}</td>
-          <td class="col-fdb_link">${fdbLinkCell(mf.custom_fields)}</td>
+          <td class="col-fdb_link">${fdbLinkCell(mf.custom_fields, linkIssues.get(mf.id), protectionOf('manufacturer', mf))}</td>
           <td class="col-fdb_contrib">${fdbContribCell(fdbStatuses.get(mf.id))}</td>
           <td style="text-align: right;">
-            <span class="fm-row-actions">${fdbContext.canContribute && sendButtonMode(fdbStatuses.get(mf.id)) ? `<button type="button" class="fm-btn fm-btn-fdb fm-btn-sm btn-fdb-send" data-id="${mf.id}">${escapeHtml(sendButtonLabel(sendButtonMode(fdbStatuses.get(mf.id))!))}</button>` : ''}${tableAction('edit', { id: mf.id })}${tableAction('delete', { id: mf.id })}</span>
+            <span class="fm-row-actions">${fdbContext.canContribute ? sendButtonHtml(mf) : ''}${tableAction('edit', { id: mf.id })}${tableAction('delete', { id: mf.id })}</span>
           </td>
         </tr>
       `
@@ -371,6 +429,10 @@ import InventoryFilterReset from '../../components/InventoryFilterReset.astro'
       else tbody.innerHTML = rows
 
       mfrReorder.applyOrder()
+      if (fdbContext.canContribute) {
+        // Cache-Treffer sofort, Rest nachtraeglich; veraltete Antworten verwirft resolveSendables ueber die Epoche.
+        void resolveSendables(items)
+      }
     }
 
     document.getElementById('manufacturers-table')!.addEventListener('click', async event => {
@@ -517,6 +579,8 @@ import InventoryFilterReset from '../../components/InventoryFilterReset.astro'
           options: [
             { value: 'linked', label: t('fdbContrib.filterLinked') },
             { value: 'unlinked', label: t('fdbContrib.filterUnlinked') },
+            { value: 'link_issue', label: t('fdbContrib.filterLinkIssue') },
+            { value: 'protected', label: t('fdbContrib.filterProtected') },
           ],
           searchable: false,
           onApply: (value) => applyColumnFilter('fdb_link', value),
@@ -609,7 +673,7 @@ import InventoryFilterReset from '../../components/InventoryFilterReset.astro'
 
     setupSortableHeaders()
     if (sortKey && sortDirection) updateSortIndicators()
-    loadManufacturers(false)
+    loadManufacturers(false).then(() => loadLinkIssues())
 
     // Live-Update via SSE: Hersteller automatisch neu laden
     let _mfrReloadTimer: ReturnType<typeof setTimeout> | null = null

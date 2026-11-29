@@ -11,6 +11,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
@@ -37,6 +38,14 @@ class Manufacturer(Base, TimestampMixin):
     label_logo_file: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
     custom_fields: Mapped[dict[str, Any] | None] = mapped_column(nullable=True)
+
+    # Schutz vor dem FilaMan-DB-Abgleich (nur automatische/Sammelwege; manuell bleibt alles erlaubt)
+    fdb_protected: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
+    fdb_protect_filaments: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
 
     filaments: Mapped[list["Filament"]] = relationship(back_populates="manufacturer")
 
@@ -138,6 +147,9 @@ class Filament(Base, TimestampMixin):
     multi_color_style: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
     custom_fields: Mapped[dict[str, Any] | None] = mapped_column(nullable=True)
+    fdb_protected: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
     custom_field_definitions: Mapped[dict[str, Any] | None] = mapped_column(
         JSON, nullable=True
     )

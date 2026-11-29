@@ -3,16 +3,18 @@
 import hashlib
 import json
 from contextlib import asynccontextmanager
+from collections import Counter
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, JsonValue, field_validator, model_validator
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import DBSession, PrincipalDep, RequirePermission
 from app.core.event_bus import event_bus
 from app.models import Color, Filament, FilamentColor
+from app.services.filamentdb_contribution_service import is_hex_only_name
 from app.utils.colors import normalize_hex_color
 
 router = APIRouter()
@@ -56,9 +58,82 @@ class CleanupColor(BaseModel):
     token: str
 
 
+class UnnamedColor(BaseModel):
+    id: int
+    suggestion: str | None
+    filament_count: int
+
+
+class HiddenName(BaseModel):
+    color_id: int
+    name: str
+    filament_count: int
+
+
 class CleanupSnapshot(BaseModel):
     items: list[CleanupColor]
     groups: list[list[int]]
+    unnamed: list[UnnamedColor] = Field(default_factory=list)
+    hidden_names: list[HiddenName] = Field(default_factory=list)
+
+
+def _real_name(value: str | None) -> str | None:
+    """Trimmed value if it is a usable real color name (1..100 chars, not just a hex code)."""
+    name = (value or "").strip()
+    if not name or len(name) > 100 or is_hex_only_name(name):
+        return None
+    return name
+
+
+def _is_unnamed(name: str | None) -> bool:
+    return not (name or "").strip() or is_hex_only_name(name)
+
+
+def _most_common(names: list[str]) -> str:
+    counts = Counter(names)
+    return min(counts, key=lambda n: (-counts[n], n))
+
+
+class RenameItem(BaseModel):
+    id: int = Field(gt=0)
+    token: str = Field(min_length=64, max_length=64)
+    name: str = Field(min_length=1, max_length=100)
+
+    @field_validator("name")
+    @classmethod
+    def real_name(cls, value: str) -> str:
+        name = value.strip()
+        if not name or is_hex_only_name(name):
+            raise ValueError("Enter a real color name")
+        return name
+
+
+class RenameUnnamedRequest(BaseModel):
+    items: list[RenameItem] = Field(min_length=1, max_length=1000)
+
+    @model_validator(mode="after")
+    def unique_ids(self):
+        if len({item.id for item in self.items}) != len(self.items):
+            raise ValueError("Review each color once")
+        return self
+
+
+class AdoptItem(BaseModel):
+    color_id: int = Field(gt=0)
+    token: str = Field(min_length=64, max_length=64)
+    name: str = Field(min_length=1, max_length=100)
+
+    @field_validator("name")
+    @classmethod
+    def real_name(cls, value: str) -> str:
+        name = value.strip()
+        if not name or is_hex_only_name(name):
+            raise ValueError("Enter a real color name")
+        return name
+
+
+class AdoptNamesRequest(BaseModel):
+    items: list[AdoptItem] = Field(min_length=1, max_length=1000)
 
 
 class CleanupResult(BaseModel):
@@ -102,7 +177,57 @@ async def snapshot(db, ids: list[int] | None = None, *, lock: bool = False) -> C
         key = duplicate_key(color.hex_code)
         if key is not None:
             groups.setdefault(key, []).append(color.id)
-    return CleanupSnapshot(items=items, groups=[group for group in groups.values() if len(group) > 1])
+    snap = CleanupSnapshot(items=items, groups=[group for group in groups.values() if len(group) > 1])
+    if not lock and ids is None:
+        snap.unnamed, snap.hidden_names = await _name_hints(db, colors, links)
+    return snap
+
+
+async def _name_hints(db, colors, links) -> tuple[list[UnnamedColor], list[HiddenName]]:
+    # links rows: [link_id, filament_id, position, override, created_at]
+    unnamed_colors = [c for c in colors if _is_unnamed(c.name)]
+    solo_names: dict[int, list[str]] = {}
+    if unnamed_colors:
+        filament_ids = {row[1] for c in unnamed_colors for row in links.get(c.id, [])}
+        if filament_ids:
+            totals: dict[int, int] = {}
+            for fid, count in (await db.execute(
+                select(FilamentColor.filament_id, func.count()).where(FilamentColor.filament_id.in_(filament_ids)).group_by(FilamentColor.filament_id)
+            )).all():
+                totals[fid] = count
+            names = {fid: name for fid, name in (await db.execute(
+                select(Filament.id, Filament.manufacturer_color_name).where(Filament.id.in_(filament_ids))
+            )).all()}
+            for c in unnamed_colors:
+                for row in links.get(c.id, []):
+                    real = _real_name(names.get(row[1]))
+                    if real and totals.get(row[1]) == 1:
+                        solo_names.setdefault(c.id, []).append(real)
+    unnamed: list[UnnamedColor] = []
+    suggestions: dict[int, str] = {}
+    for c in unnamed_colors:
+        overrides = [n for n in (_real_name(row[3]) for row in links.get(c.id, [])) if n]
+        pool = overrides or solo_names.get(c.id, [])
+        suggestion = _most_common(pool)[:100] if pool else None
+        if suggestion:
+            suggestions[c.id] = suggestion
+        unnamed.append(UnnamedColor(id=c.id, suggestion=suggestion, filament_count=len({row[1] for row in links.get(c.id, [])})))
+    hidden: list[HiddenName] = []
+    for c in colors:
+        own = (c.name or "").strip().lower()
+        groups: dict[str, list[tuple[str, int]]] = {}
+        for row in links.get(c.id, []):
+            real = _real_name(row[3])
+            if real and real.lower() != own:
+                groups.setdefault(real.lower(), []).append((real, row[1]))
+        for key, entries in groups.items():
+            if suggestions.get(c.id, "").lower() == key:
+                continue
+            hidden.append(HiddenName(
+                color_id=c.id, name=_most_common([e[0] for e in entries]),
+                filament_count=len({e[1] for e in entries}),
+            ))
+    return unnamed, hidden
 
 
 def conflict():
@@ -213,3 +338,72 @@ async def _merge_reviewed_colors(data: MergeRequest, db, *, hex_code: str | None
             raise
     await event_bus.publish({"event": "colors_changed"}, {"event": "filaments_changed"})
     return CleanupResult(changed=len(source_ids))
+
+
+@router.post("/rename-unnamed", response_model=CleanupResult, dependencies=[RequirePermission("colors:update")])
+async def rename_unnamed_colors(data: RenameUnnamedRequest, db: DBSession):
+    records = [ReviewedColor(id=item.id, token=item.token) for item in data.items]
+    async with reviewed_transaction(db, records) as colors:
+        by_id = {color.id: color for color in colors}
+        if any(not _is_unnamed(by_id[item.id].name) for item in data.items):
+            raise conflict()
+        targets = [(item.name, by_id[item.id].hex_code) for item in data.items]
+        if len(set(targets)) != len(targets):
+            raise name_collision()
+        for item in data.items:
+            collision = await db.scalar(select(Color.id).where(
+                Color.name == item.name, Color.hex_code == by_id[item.id].hex_code, Color.id != item.id,
+            ).limit(1))
+            if collision is not None:
+                raise name_collision()
+        try:
+            for item in data.items:
+                await db.execute(update(Color).where(Color.id == item.id).values(name=item.name))
+        except IntegrityError as exc:
+            if _is_name_collision(exc):
+                raise name_collision() from exc
+            raise
+    await event_bus.publish({"event": "colors_changed"})
+    return CleanupResult(changed=len(data.items))
+
+
+@router.post("/adopt-names", response_model=CleanupResult, dependencies=[
+    RequirePermission("colors:create"), RequirePermission("filaments:update"),
+])
+async def adopt_names(data: AdoptNamesRequest, db: DBSession):
+    tokens: dict[int, str] = {}
+    for item in data.items:
+        if tokens.setdefault(item.color_id, item.token) != item.token:
+            raise conflict()
+    records = [ReviewedColor(id=cid, token=token) for cid, token in tokens.items()]
+    moved = 0
+    async with reviewed_transaction(db, records) as colors:
+        by_id = {color.id: color for color in colors}
+        now = datetime.now(UTC)
+        try:
+            for item in data.items:
+                source = by_id[item.color_id]
+                same_hex = Color.hex_code == source.hex_code
+                target_id = await db.scalar(select(Color.id).where(Color.name == item.name, same_hex).limit(1))
+                if target_id is None:
+                    target_id = await db.scalar(select(Color.id).where(func.lower(Color.name) == item.name.lower(), same_hex).order_by(Color.id).limit(1))
+                if target_id is None:
+                    target = Color(name=item.name, hex_code=source.hex_code)
+                    db.add(target)
+                    await db.flush()
+                    target_id = target.id
+                if target_id == source.id:
+                    continue
+                links = (await db.execute(select(FilamentColor).where(FilamentColor.color_id == source.id))).scalars().all()
+                matching = [link for link in links if (link.display_name_override or "").strip().lower() == item.name.lower()]
+                if not matching:
+                    continue
+                await db.execute(update(Filament).where(Filament.id.in_({link.filament_id for link in matching})).values(updated_at=now))
+                await db.execute(update(FilamentColor).where(FilamentColor.id.in_([link.id for link in matching])).values(color_id=target_id))
+                moved += len(matching)
+        except IntegrityError as exc:
+            if _is_name_collision(exc):
+                raise name_collision() from exc
+            raise
+    await event_bus.publish({"event": "colors_changed"}, {"event": "filaments_changed"})
+    return CleanupResult(changed=moved)

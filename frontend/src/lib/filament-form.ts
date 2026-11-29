@@ -37,7 +37,7 @@ import {
 const CUSTOM_TYPE_VALUE = '__custom__'
 const pluginFields = new Map<string, Pick<FilamentField, 'kind' | 'required' | 'options' | 'min' | 'max'>>(
   filamentSections.flatMap(section => section.fields)
-    .filter(field => !['price', 'price_currency', 'is_discontinued'].includes(field.key))
+    .filter(field => !['price', 'price_currency', 'is_discontinued', 'fdb_protected'].includes(field.key))
     .map(field => [field.key, field]),
 )
 pluginFields.set('manufacturer_color_name', { kind: 'text' })
@@ -1102,6 +1102,8 @@ export function createFilamentFormController(options: {
     }
     if (hasValue('is_abrasive')) setField('is_abrasive', data.is_abrasive == null ? '' : String(data.is_abrasive))
     if (hasValue('is_discontinued')) input('is_discontinued').checked = !!data.is_discontinued
+    if (hasValue('fdb_protected')) input('fdb_protected').checked = source !== 'duplicate' && !!data.fdb_protected
+    if (source !== 'catalog' && source !== 'duplicate') form.querySelector<HTMLElement>('[data-fdb-protected-inherited]')?.toggleAttribute('hidden', !data.fdb_protected_by_manufacturer)
     if (hasValue('color_mode')) {
       colorModeRadios.forEach((radio) => { radio.checked = radio.value === (data.color_mode || 'single') })
       syncColorMode()
@@ -1186,6 +1188,7 @@ export function createFilamentFormController(options: {
       if (mode === 'edit' || values !== null) scalar[key] = values
     }
     scalar.is_discontinued = formData.get('is_discontinued') === 'on'
+    scalar.fdb_protected = formData.get('fdb_protected') === 'on'
     if (mode === 'edit' || colorMode === 'multi') {
       scalar.multi_color_style = colorMode === 'multi' ? formData.get('multi_color_style') || null : null
     }

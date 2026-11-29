@@ -44,6 +44,7 @@ from app.api.v1.printers import (
 from app.core.async_tasks import finish_on_cancel
 from app.core.cache import response_cache
 from app.core.config import settings
+from app.core.event_bus import event_bus
 from app.core.file_lock import FileLockBusy
 from app.core.security import Principal
 from app.core.seeds import BUILTIN_PLUGINS, DEPRECATED_PLUGINS
@@ -1346,6 +1347,14 @@ async def filamentdb_link_filaments(
         )
 
 
+async def _publish_import_events(outcome: Any) -> None:
+    """Dieselben Events wie die normalen PATCH-/POST-Wege, damit offene Ansichten nachladen."""
+    if outcome.manufacturers_updated or outcome.manufacturers_created or outcome.logos_downloaded:
+        await event_bus.publish({"event": "manufacturers_changed"})
+    if outcome.filaments_updated or outcome.filaments_created:
+        await event_bus.publish({"event": "filaments_changed"})
+
+
 @router.post(
     "/filamentdb-import/update-linked",
     response_model=FilamentDBImportResultResponse,
@@ -1359,11 +1368,13 @@ async def filamentdb_update_linked(
     await _require_filamentdb_active(db)
     service = FilamentDBImportService(db)
     try:
-        return await service.update_linked_filaments(
+        outcome = await service.update_linked_filaments(
             [f.model_dump() for f in body.filaments],
             [m.model_dump() for m in body.manufacturers],
             snapshot_id=body.snapshot_id,
         )
+        await _publish_import_events(outcome)
+        return outcome
     except FilamentDBImportError as e:
         logger.warning("FilamentDB Update-Linked Error: %s", e, exc_info=True)
         raise HTTPException(
@@ -1419,6 +1430,7 @@ async def filamentdb_execute(
             skip_fuzzy_ids=body.skip_fuzzy_ids,
             snapshot_id=body.snapshot_id,
         )
+        await _publish_import_events(result)
         return result
     except FilamentDBImportError as e:
         logger.warning("FilamentDB Import Execution Error: %s", e, exc_info=True)

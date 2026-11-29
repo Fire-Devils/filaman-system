@@ -599,7 +599,7 @@ async def test_create_filament_colors_replaces_stale_rows_for_reused_filament_id
                 }
             ]
         },
-        {"#0000ff": new_color.id},
+        {("#0000FF", "silk blue"): new_color.id},
     )
     await db_session.commit()
 
@@ -1146,7 +1146,7 @@ async def test_diff_linked_groups_changes_by_manufacturer(db_session):
         c["field"] for c in fil["changes"]
     }
     colors = next(c for c in fil["changes"] if c["field"] == "colors")
-    assert (colors["old"], colors["new"]) == ([], ["#ff0000"])
+    assert (colors["old"], colors["new"]) == ([], [{"hex_code": "#ff0000", "name": "Red"}])
 
 
 @pytest.mark.asyncio
@@ -1643,3 +1643,218 @@ async def test_find_without_stamp_leaves_manufacturer_untouched(db_session):
     await db_session.flush()
     assert await find_local_manufacturer(db_session, 8, "lookup only", stamp=False) is mfr
     assert mfr.custom_fields is None
+
+
+# ─── Farbbibliothek: je (Hex, Name) ein Eintrag ───────────────────────────
+
+
+def _fdb_fil(fid, colors=None, **extra):
+    return {
+        "id": fid, "manufacturer_id": 5, "material_id": 6, "designation": f"Fil {fid}",
+        "diameter_mm": 1.75, "color_mode": "single", "colors": colors or [], **extra,
+    }
+
+
+async def _lib(db_session):
+    rows = (await db_session.execute(select(Color).order_by(Color.id))).scalars().all()
+    return [(c.name, c.hex_code.upper()) for c in rows]
+
+
+@pytest.mark.asyncio
+async def test_import_colors_creates_entry_per_hex_and_name(db_session):
+    db_session.add(Color(name="Rot", hex_code="#FF0000"))
+    await db_session.commit()
+    service = FilamentDBImportService(db_session)
+    fils = [
+        _fdb_fil(1, [{"hex_code": "#ff0000", "color_name": "Rot", "position": 1}]),  # exakt vorhanden
+        _fdb_fil(2, [{"hex_code": "#FF0000FF", "color_name": "  rot ", "position": 1}]),  # case-insensitiv
+        _fdb_fil(3, [{"hex_code": "#ff0000", "color_name": "Feuerrot", "position": 1}]),  # zweiter Name
+        _fdb_fil(4, [{"hex_code": "#ff0000", "color_name": "Feuerrot", "position": 1}]),  # Duplikat
+    ]
+    result = ImportResult()
+    cmap = await service._import_colors(service._extract_colors(fils), result)
+    await db_session.commit()
+    assert await _lib(db_session) == [("Rot", "#FF0000"), ("Feuerrot", "#FF0000")]
+    assert (result.colors_created, result.colors_skipped) == (1, 1)
+    assert cmap[("#FF0000", "rot")] != cmap[("#FF0000", "feuerrot")]
+
+
+@pytest.mark.asyncio
+async def test_import_colors_unnamed_reuses_existing_never_renames(db_session):
+    db_session.add_all([Color(name="#00FF00", hex_code="#00FF00"), Color(name="Gruen", hex_code="#00ff00"),
+                        Color(name="#0000FF", hex_code="#0000FF")])
+    await db_session.commit()
+    service = FilamentDBImportService(db_session)
+    fils = [
+        _fdb_fil(1, [{"hex_code": "#00ff00", "color_name": "#00ff00", "position": 1}]),  # nur Hex
+        _fdb_fil(2, [{"hex_code": "#0000ff", "color_name": "Blau", "position": 1}]),  # echter Name, nur unbenannter da
+        _fdb_fil(3, [{"hex_code": "#123456", "position": 1}]),  # unbekannt, ohne Namen
+    ]
+    cmap = await service._import_colors(service._extract_colors(fils), ImportResult())
+    await db_session.commit()
+    lib = await _lib(db_session)
+    assert ("#0000FF", "#0000FF") in lib and ("Blau", "#0000FF") in lib  # nicht umbenannt, neu angelegt
+    assert ("#123456", "#123456") in lib
+    gruen = (await db_session.execute(select(Color.id).where(Color.name == "Gruen"))).scalar_one()
+    assert cmap[("#00FF00", "")] == gruen  # bevorzugt der Eintrag mit echtem Namen
+
+
+@pytest.mark.asyncio
+async def test_mono_filament_uses_color_name_for_nameless_color(db_session):
+    service = FilamentDBImportService(db_session)
+    fils = [
+        _fdb_fil(1, [{"hex_code": "#abcdef", "position": 1}], color_name="Eisblau"),
+        _fdb_fil(2, [], hex_color="#112233", color_name="Nachtblau"),
+        _fdb_fil(3, [{"hex_code": "#aa0000", "position": 1}, {"hex_code": "#00aa00", "position": 2}],
+                 color_name="Mehrfarbig"),
+    ]
+    await service._import_colors(service._extract_colors(fils), ImportResult())
+    await db_session.commit()
+    lib = await _lib(db_session)
+    assert ("Eisblau", "#ABCDEF") in lib and ("Nachtblau", "#112233") in lib
+    assert ("#AA0000", "#AA0000") in lib and ("#00AA00", "#00AA00") in lib  # mehrfarbig: kein Rueckfall
+
+
+@pytest.mark.asyncio
+async def test_extract_and_preview_mark_existing_colors(db_session):
+    db_session.add(Color(name="Rot", hex_code="#FF0000"))
+    await db_session.commit()
+    service = FilamentDBImportService(db_session)
+    colors = service._extract_colors([
+        _fdb_fil(1, [{"hex_code": "#ff0000", "color_name": "Rot", "position": 1}]),
+        _fdb_fil(2, [{"hex_code": "#ff0000", "color_name": "Feuerrot", "position": 1}]),
+    ])
+    await service._mark_colors_exist(colors)
+    assert [(c["name"], c["_exists"]) for c in colors] == [("Rot", True), ("Feuerrot", False)]
+
+
+@pytest.mark.asyncio
+async def test_create_filament_colors_points_at_matching_named_entry(db_session):
+    mfr = Manufacturer(name="M")
+    db_session.add_all([mfr, Color(name="Rot", hex_code="#FF0000")])
+    await db_session.flush()
+    fil = Filament(manufacturer_id=mfr.id, designation="X", material_type="PLA", diameter_mm=1.75, color_mode="single")
+    db_session.add(fil)
+    await db_session.flush()
+    service = FilamentDBImportService(db_session)
+    data = _fdb_fil(1, [{"hex_code": "#ff0000", "color_name": "Feuerrot", "position": 1}])
+    cmap = await service._import_colors(service._extract_colors([data]), ImportResult())
+    await service._create_filament_colors(fil.id, data, cmap)
+    await db_session.commit()
+    fc = (await db_session.execute(select(FilamentColor).where(FilamentColor.filament_id == fil.id))).scalar_one()
+    color = await db_session.get(Color, fc.color_id)
+    assert color.name == "Feuerrot" and fc.display_name_override == "Feuerrot"
+
+
+# ─── Abgleich: Farbname je Position ───────────────────────────────────────
+
+
+async def _linked_color_fixture(db_session, *, fdb_colors, local=None, **extra):
+    service, linked, mfr = await _linked_fixture(db_session)
+    if local:
+        for pos, (name, hex_code, override) in enumerate(local, start=1):
+            color = Color(name=name, hex_code=hex_code)
+            db_session.add(color)
+            await db_session.flush()
+            db_session.add(FilamentColor(filament_id=linked.id, color_id=color.id, position=pos,
+                                         display_name_override=override))
+        await db_session.commit()
+    snap = response_cache.get(SYNC_CACHE_KEY)
+    fil = next(f for f in snap["data"]["filaments"] if f["id"] == 71)
+    fil["colors"] = fdb_colors
+    fil.update(extra)
+    return service, linked
+
+
+def _colors_change(out):
+    [group] = out["manufacturers"]
+    [fil] = group["filaments"]
+    return next((c for c in fil["changes"] if c["field"] == "colors"), None)
+
+
+@pytest.mark.asyncio
+async def test_diff_colors_name_difference_is_change_with_objects(db_session):
+    service, _ = await _linked_color_fixture(
+        db_session,
+        fdb_colors=[{"hex_code": "#FF0000", "color_name": "Feuerrot", "position": 1}],
+        local=[("Rot", "#FF0000", None)],
+    )
+    change = _colors_change(await service.diff_linked_filaments(snapshot_id="linked"))
+    assert change == {
+        "field": "colors",
+        "old": [{"hex_code": "#ff0000", "name": "Rot"}],
+        "new": [{"hex_code": "#ff0000", "name": "Feuerrot"}],
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "fdb_name,override",
+    [(None, None), ("#ff0000", None), ("ROT", None), (" Rot ", None), ("Feuerrot", "feuerrot")],
+)
+async def test_diff_colors_no_false_alarm(db_session, fdb_name, override):
+    entry = {"hex_code": "#ff0000", "position": 1}
+    if fdb_name is not None:
+        entry["color_name"] = fdb_name
+    service, _ = await _linked_color_fixture(
+        db_session, fdb_colors=[entry], local=[("Rot", "#FF0000", override)]
+    )
+    assert _colors_change(await service.diff_linked_filaments(snapshot_id="linked")) is None
+
+
+@pytest.mark.asyncio
+async def test_diff_colors_mono_without_colors_list_uses_color_name(db_session):
+    service, _ = await _linked_color_fixture(
+        db_session, fdb_colors=[], local=[("Rot", "#FF0000", None)], hex_color="#ff0000", color_name="Feuerrot"
+    )
+    change = _colors_change(await service.diff_linked_filaments(snapshot_id="linked"))
+    assert change is not None and change["new"] == [{"hex_code": "#ff0000", "name": "Feuerrot"}]
+
+
+@pytest.mark.asyncio
+async def test_diff_filaments_and_linked_detail_agree_on_colors(db_session):
+    service, linked = await _linked_color_fixture(
+        db_session,
+        fdb_colors=[{"hex_code": "#FF0000", "color_name": "Feuerrot", "position": 1}],
+        local=[("Rot", "#FF0000", None)],
+    )
+    diff = await service.diff_filaments([71], snapshot_id="linked")
+    direct = next(c for c in diff.results[0]["changes"] if c["field"] == "colors")
+    assert direct == _colors_change(await service.diff_linked_filaments(snapshot_id="linked"))
+
+
+@pytest.mark.asyncio
+async def test_apply_colors_then_rediff_is_identical(db_session):
+    service, linked = await _linked_color_fixture(
+        db_session,
+        fdb_colors=[
+            {"hex_code": "#FF0000", "color_name": "Feuerrot", "position": 1},
+            {"hex_code": "#00ff00", "color_name": "#00ff00", "position": 2},
+        ],
+        local=[("Rot", "#FF0000", None)],
+    )
+    lib_before = await _lib(db_session)
+    result = await service.update_linked_filaments([{"fdb_id": 71, "fields": ["colors"]}], [], snapshot_id="linked")
+    assert result.filaments_updated == 1
+    lib_after = await _lib(db_session)
+    assert set(lib_before) <= set(lib_after) and ("Feuerrot", "#FF0000") in lib_after  # Rot unveraendert
+    out = await FilamentDBImportService(db_session).diff_linked_filaments(snapshot_id="linked")
+    assert all(c["field"] != "colors" for g in out["manufacturers"] for f in g["filaments"] for c in f["changes"])
+    diff = await FilamentDBImportService(db_session).diff_filaments([71], snapshot_id="linked")
+    assert all(c["field"] != "colors" for c in diff.results[0]["changes"])
+
+
+@pytest.mark.asyncio
+async def test_protected_filament_colors_untouched(db_session):
+    service, linked = await _linked_color_fixture(
+        db_session,
+        fdb_colors=[{"hex_code": "#FF0000", "color_name": "Feuerrot", "position": 1}],
+        local=[("Rot", "#FF0000", None)],
+    )
+    linked.fdb_protected = True
+    await db_session.commit()
+    out = await service.diff_linked_filaments(snapshot_id="linked")
+    assert out["protected"]["filaments"] == 1
+    result = await service.update_linked_filaments([{"fdb_id": 71, "fields": ["colors"]}], [], snapshot_id="linked")
+    assert result.filaments_updated == 0
+    assert await _lib(db_session) == [("Rot", "#FF0000")]

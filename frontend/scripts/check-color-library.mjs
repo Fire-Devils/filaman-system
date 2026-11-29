@@ -106,7 +106,7 @@ try {
     await page.getByRole('button', { name: 'Select all matching', exact: true }).waitFor()
     await page.getByRole('button', { name: 'Clear column filters', exact: true }).click()
     await page.waitForFunction(() => document.querySelector('[data-inventory-count]').textContent === '75 colors')
-    await page.getByRole('button', { name: 'Duplicates', exact: true }).click()
+    await page.getByRole('button', { name: 'Clean up', exact: true }).click()
     const cleanup = page.getByRole('dialog', { name: 'Color cleanup' })
     await cleanup.locator('[data-merge-entry]').first().waitFor()
     assert.equal(await cleanup.locator('[data-merge-entry]').count(), 3)

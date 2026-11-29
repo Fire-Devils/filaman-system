@@ -112,6 +112,12 @@ export function translatePage(root: ParentNode = document): void {
     }
   })
 
+  // Translate custom tooltips (data-tooltip, styled by ensureFdbTooltip)
+  root.querySelectorAll('[data-i18n-tooltip]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-tooltip')
+    if (key) el.setAttribute('data-tooltip', t(key))
+  })
+
   // Translate accessible names
   root.querySelectorAll('[data-i18n-aria-label]').forEach((el) => {
     const key = el.getAttribute('data-i18n-aria-label')

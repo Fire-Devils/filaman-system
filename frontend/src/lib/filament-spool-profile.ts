@@ -1,3 +1,4 @@
+import { ensureFdbTooltip } from './filamentdb-contrib'
 import { request } from './api'
 import { setFormFieldValue } from './detail-edit'
 import { escapeHtml } from './extra-fields'
@@ -34,6 +35,7 @@ export function matchSpoolProfile(values: ReelValues, profiles: SpoolProfile[]):
 }
 
 export function createSpoolProfilePicker(form: HTMLFormElement, onChange: (id: number | null, image: string | null) => void) {
+  ensureFdbTooltip()
   const host = form.querySelector<HTMLElement>('#filament-spool-profile')!
   const status = host.querySelector<HTMLElement>('[role="status"]')!
   const preview = host.querySelector<HTMLElement>('.spool-profile-preview')!

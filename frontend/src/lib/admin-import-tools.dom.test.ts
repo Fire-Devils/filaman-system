@@ -10,6 +10,10 @@ const dependencies = {
   initI18n: async () => {},
   t: (key: string) => key,
   getAbortSignal: () => new AbortController().signal,
+  ensureFdbTooltip: () => {},
+  loadContribContext: async () => ({ canContribute: true }),
+  openContributeDialog: vi.fn(),
+  statusBadge: (entry: { status: string }) => `<span class="fdb-status" data-fdb-status="${entry.status}">${entry.status}</span>`,
 }
 
 it('connects Spoolman preview, import and offline repair through the page controls', async () => {
@@ -153,4 +157,76 @@ it('keeps the row and shows the server message when a link action fails', async 
   await vi.waitFor(() => expect(document.querySelector('.link-issue-error')?.textContent).toBe('Nope'))
   expect(document.querySelectorAll('.link-issue-row')).toHaveLength(1)
   expect(document.querySelector<HTMLButtonElement>('[data-link-action="unlink"]')?.disabled).toBe(false)
+})
+
+async function bootDiff(manufacturers: unknown[], extra: Record<string, unknown> = {}, deps: Record<string, unknown> = {}) {
+  const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/diff-linked')) {
+      return Response.json({
+        snapshot_id: 'snap', linked_count: 2, unlinked_count: 0, identical_count: 0, linked_manufacturer_count: 2,
+        manufacturers, link_issues: [], relinked: [], ...extra,
+      })
+    }
+    if (url.endsWith('/update-linked')) return Response.json({ filaments_updated: 0, manufacturers_updated: 1, errors: [], warnings: [] })
+    return Response.json({}, { status: init?.method === 'DELETE' ? 204 : 200 })
+  })
+  vi.stubGlobal('fetch', fetch)
+  await bootAstroPage('admin/system/filamentdb-import', {
+    ...dependencies, checkFilamentDbActive: async () => true, isAbortError: () => false,
+    toColorSwatchBackground: () => '', createFilamentDbLookup: vi.fn(), fuzzyTokenScore: () => 0,
+    FILAMENTDB_SITE_URL: 'https://db.example', ...deps,
+  })
+  document.querySelector<HTMLButtonElement>('#btn-sync-linked')!.click()
+  await vi.waitFor(() => expect(document.getElementById('sync-linked-result')?.textContent).not.toContain('syncLinkedLoading'))
+  return { fetch }
+}
+
+it('shows manufacturer groups without filaments, preselects all but the name and sends the chosen fields', async () => {
+  const { fetch } = await bootDiff([{
+    fdb_manufacturer_id: 5, local_id: 1, name: 'Acme', filaments: [],
+    changes: [{ field: 'name', old: 'Acme', new: 'ACME Inc' }, { field: 'url', old: 'a.com', new: 'acme.com' }],
+  }])
+  const boxes = [...document.querySelectorAll<HTMLInputElement>('.chg-cb')]
+  expect(boxes.find(b => b.dataset.field === 'name')!.checked).toBe(false)
+  expect(boxes.find(b => b.dataset.field === 'url')!.checked).toBe(true)
+  const group = document.querySelector<HTMLInputElement>('.mfr-cb')!
+  expect(group.indeterminate).toBe(true)
+  expect(document.getElementById('sync-linked-result')?.textContent).toContain('filamentdb.syncLinkedMfrSummary')
+  document.getElementById('btn-sync-linked-apply')!.click()
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/v1/admin/system/filamentdb-import/update-linked', expect.anything()))
+  const body = JSON.parse(fetch.mock.calls.find(c => String(c[0]).endsWith('/update-linked'))![1]!.body as string)
+  expect(body.manufacturers).toEqual([{ fdb_manufacturer_id: 5, fields: ['url'] }])
+})
+
+it('renders colors changes as swatch, hex and name for strings and objects, escaped', async () => {
+  await bootDiff([{
+    fdb_manufacturer_id: 5, local_id: 1, name: 'Acme', filaments: [],
+    changes: [{ field: 'colors', old: ['#112233'], new: [{ hex_code: '#AABBCC', name: '<b>Sky</b>' }, '#445566'] }],
+  }])
+  const values = [...document.querySelectorAll('.fdb-color-value')]
+  expect(values.map(v => v.textContent!.trim())).toEqual(['#112233', '#AABBCC <b>Sky</b>', '#445566'])
+  expect(document.querySelectorAll('.fdb-color-swatch')).toHaveLength(3)
+  expect(document.querySelector('#sync-linked-result b')).toBeNull()
+})
+
+it('renders sendable-only manufacturer groups without checkboxes and replaces the send button by a status pill', async () => {
+  const openContributeDialog = vi.fn((o: { onDone: (e: { status: string }) => void }) => o.onDone({ status: 'pending' }))
+  await bootDiff([{
+    fdb_manufacturer_id: 5, local_id: 1, name: 'Acme', changes: [], filaments: [],
+    sendable_fields: [{ field: 'name', local: 'Acme', remote: 'ACME' }],
+  }, {
+    fdb_manufacturer_id: 6, local_id: 2, name: 'Pending Co', changes: [], filaments: [], contribution_status: 'pending',
+    sendable_fields: [{ field: 'url', local: 'x.com', remote: 'y.com' }],
+  }], {}, { openContributeDialog })
+  const text = document.getElementById('sync-linked-result')!.textContent!
+  expect(document.querySelectorAll('.chg-cb, .mfr-cb')).toHaveLength(0)
+  expect(document.getElementById('btn-sync-linked-apply')).toBeNull()
+  expect(text).not.toContain('filamentdb.syncLinkedUpToDate')
+  expect(document.querySelectorAll('.btn-mfr-send')).toHaveLength(1)
+  expect(document.querySelector('.btn-mfr-send')!.getAttribute('data-tooltip')).toBe('filamentdb.sendableTooltip')
+  expect(document.querySelectorAll('[data-fdb-status="pending"]')).toHaveLength(1)
+  document.querySelector<HTMLButtonElement>('.btn-mfr-send')!.click()
+  expect(openContributeDialog).toHaveBeenCalledWith(expect.objectContaining({ type: 'manufacturer', localId: 1 }))
+  expect(document.querySelector('.btn-mfr-send')).toBeNull()
+  expect(document.querySelectorAll('[data-fdb-status="pending"]')).toHaveLength(2)
 })
