@@ -494,7 +494,7 @@ async def _edit_build(db_session, mfr):
 
 
 @pytest.mark.asyncio
-async def test_narrow_edit_follows_merge_read_only_without_write(entities, db_session, merge_db):
+async def test_narrow_edit_follows_merge_read_only(entities, db_session, merge_db):
     mfr = await _linked_mfr(db_session, entities, status="linked")
     merge_db.merged[3] = 7
     merge_db.manufacturers[7] = {"name": "Acme", "website": None}
@@ -509,38 +509,22 @@ async def test_narrow_edit_follows_merge_read_only_without_write(entities, db_se
 
 
 @pytest.mark.asyncio
-async def test_narrow_edit_write_relinks_manufacturer_and_rows(entities, db_session, merge_db):
-    mfr = await _linked_mfr(db_session, entities, status="linked")
-    mfr.custom_fields = {"filamentdb_id": 3, "catalog_sources": {"filamentdb": {"id": 3}}}
-    await db_session.commit()
-    merge_db.merged[3] = 7
-    merge_db.manufacturers[7] = {"name": "Acme", "website": None}
-    b = await _edit_build(db_session, mfr)
-    assert await svc.narrow_edit(b, db_session, write=True) == "ok"
-    await db_session.commit()
-    cf = (await db_session.get(Manufacturer, mfr.id, populate_existing=True)).custom_fields
-    assert cf["filamentdb_id"] == 7 and cf["catalog_sources"]["filamentdb"]["id"] == 7
-    assert (await _rows(db_session, "manufacturer"))[0].remote_entity_id == 7
-
-
-@pytest.mark.asyncio
 async def test_merge_chain_up_to_three_hops_and_loops_end_dead(entities, db_session, merge_db):
     mfr = await _linked_mfr(db_session, entities, status="linked")
     merge_db.merged.update({3: 7, 7: 8, 8: 9})
     merge_db.manufacturers[9] = {"name": "Acme", "website": None}
     b = await _edit_build(db_session, mfr)
-    assert await svc.narrow_edit(b, db_session, write=True) == "ok" and b.entity_id == 9
+    assert await svc.narrow_edit(b, db_session) == "ok" and b.entity_id == 9
 
-    # Mehr als drei Spruenge in einem Lauf: dead (9 -> 10 -> 11 -> 12 -> 13).
+    # Mehr als drei Spruenge in einem Lauf: dead (3 -> 10 -> 11 -> 12 -> 13).
     merge_db.merged.clear()
-    merge_db.merged.update({9: 10, 10: 11, 11: 12, 12: 13})
+    merge_db.merged.update({3: 10, 10: 11, 11: 12, 12: 13})
     merge_db.manufacturers[13] = {"name": "Acme", "website": None}
-    b = await svc.build(db_session, "manufacturer", mfr.id)
-    assert b.entity_id == 9
+    b = await _edit_build(db_session, mfr)
     assert await svc.narrow_edit(b, db_session) == "dead"
 
     merge_db.merged.clear()
-    merge_db.merged.update({9: 12, 12: 9})  # Schleife
+    merge_db.merged.update({3: 12, 12: 3})  # Schleife
     b = await svc.build(db_session, "manufacturer", mfr.id)
     assert await svc.narrow_edit(b, db_session) == "dead"
     gets = [p for m, p, _b in merge_db.requests if m == "GET" and p.startswith("/manufacturers/")]
@@ -555,12 +539,12 @@ async def test_merge_into_taken_target_or_invalid_value_stays_dead(entities, db_
     await db_session.commit()
     merge_db.merged[3] = 7
     b = await _edit_build(db_session, mfr)
-    assert await svc.narrow_edit(b, db_session, write=True) == "dead"
+    assert await svc.narrow_edit(b, db_session) == "dead"
 
     for value in ("x", None, True, -4):
         merge_db.merged[3] = value
         b = await _edit_build(db_session, mfr)
-        assert await svc.narrow_edit(b, db_session, write=True) == "dead"
+        assert await svc.narrow_edit(b, db_session) == "dead"
 
 
 @pytest.mark.asyncio
@@ -580,7 +564,7 @@ async def test_sendable_reports_merged_as_sendable_without_writing(auth_client, 
 
 
 @pytest.mark.asyncio
-async def test_submit_relinks_merged_manufacturer_and_sends_to_new_id(auth_client, entities, db_session, merge_db):
+async def test_submit_sends_to_successor_without_changing_local_link(auth_client, entities, db_session, merge_db):
     client, csrf = auth_client
     await _save_token(client, csrf)
     mfr = await _linked_mfr(db_session, entities)
@@ -590,7 +574,7 @@ async def test_submit_relinks_merged_manufacturer_and_sends_to_new_id(auth_clien
     assert resp.status_code == 200, resp.text
     assert resp.json()["status"] == "pending" and resp.json()["remote_entity_id"] == 7
     assert merge_db.sent("POST", "/contribute")[0]["entity_id"] == 7
-    assert (await db_session.get(Manufacturer, mfr.id, populate_existing=True)).custom_fields["filamentdb_id"] == 7
+    assert (await db_session.get(Manufacturer, mfr.id, populate_existing=True)).custom_fields["filamentdb_id"] == 3
 
 
 @pytest.mark.asyncio
@@ -604,3 +588,22 @@ async def test_submit_with_conflicting_merge_target_is_link_dead(auth_client, en
     resp = await _submit(client, csrf, "manufacturer", mfr.id)
     assert resp.status_code == 409 and resp.json()["detail"]["code"] == "link_dead"
     assert merge_db.sent("POST", "/contribute") == []
+
+
+@pytest.mark.asyncio
+async def test_link_does_not_orphan_foreign_pending_submission(entities, db_session, normal_user, fake_db):
+    normal_user.filamentdb_token_enc = "x"
+    mfr_id, other_id = entities["mfr"].id, normal_user.id + 1000
+    row = FilamentDBContribution(
+        entity_type="manufacturer", local_id=mfr_id, status="pending",
+        remote_submission_id=77, created_by=normal_user.id,
+    )
+    db_session.add(row)
+    await db_session.commit()
+    with pytest.raises(client_mod.FilamentDBError) as err:
+        await svc.link(db_session, other_id, "manufacturer", mfr_id, 42)
+    assert err.value.status_code == 409 and err.value.code == "already_submitted"
+    await db_session.rollback()
+    row = (await _rows(db_session, "manufacturer"))[0]
+    assert row.status == "pending" and row.remote_submission_id == 77
+    assert not ((await db_session.get(Manufacturer, mfr_id, populate_existing=True)).custom_fields or {}).get("filamentdb_id")

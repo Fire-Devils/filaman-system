@@ -738,30 +738,28 @@ MAX_MERGE_HOPS = 3
 
 
 async def _follow_manufacturer_merge(
-    db: AsyncSession, b: Build, stored_id: int, target: int, *, write: bool
+    db: AsyncSession, b: Build, stored_id: int, target: int
 ) -> bool:
-    """Lokalen Hersteller auf ``target`` umhaengen (``apply_manufacturer_redirects``).
+    """Darf der lokale Hersteller dem Merge auf ``target`` folgen (Ziel nicht anderweitig belegt)?
 
-    Ohne ``write`` wird nur geprueft, ob die Umstellung moeglich waere (Ziel nicht von einem
-    anderen lokalen Hersteller belegt). Gibt ``True`` zurueck, wenn der Hersteller umgestellt
-    wird bzw. wurde.
+    Nur lesend: Senden verlangt kein ``manufacturers:update``. Umgehaengt wird die lokale
+    Verknuepfung beim naechsten Abgleich.
     """
     from app.services.filamentdb_import_service import apply_manufacturer_redirects
 
-    result = await apply_manufacturer_redirects(db, {stored_id: target}, write=write)
+    result = await apply_manufacturer_redirects(db, {stored_id: target}, write=False)
     return any(item["local_id"] == b.local_id for item in result["relinked"])
 
 
-async def narrow_edit(b: Build, db: AsyncSession | None = None, *, write: bool = False) -> str:
+async def narrow_edit(b: Build, db: AsyncSession | None = None) -> str:
     """Kuerzt b.payload eines Filament-/Hersteller-Edits per GET beim FDB-Eintrag.
 
     Rueckgabe: "ok" (gekuerzt, ggf. leer = keine Unterschiede), "dead" (404, nichts sendbar),
     "unknown" (GET gescheitert: Filament ohne Farbfelder, Hersteller ungekuerzt; die DB filtert).
 
     Mit ``db`` wird ein zusammengefuehrter Hersteller (404 ``manufacturer_merged`` mit
-    ``merged_into``) auf den Nachfolger umgestellt und der GET wiederholt (hoechstens
-    ``MAX_MERGE_HOPS`` Spruenge). ``b.entity_id`` zeigt dann auf die neue ID; die lokale
-    Verknuepfung wird nur mit ``write=True`` geschrieben (flush, der Aufrufer committet).
+    ``merged_into``) ueber den Nachfolger geprueft (hoechstens ``MAX_MERGE_HOPS`` Spruenge).
+    ``b.entity_id`` zeigt dann auf die neue ID; die lokale Verknuepfung bleibt unveraendert.
     """
     if b.entity_type not in ("filament", "manufacturer") or b.mode != "edit" or not b.entity_id:
         return "ok"
@@ -787,12 +785,10 @@ async def narrow_edit(b: Build, db: AsyncSession | None = None, *, write: bool =
                     and target is not None
                     and target != b.entity_id
                     and hops < MAX_MERGE_HOPS
-                    and await _follow_manufacturer_merge(db, b, stored_id, target, write=write)
+                    and await _follow_manufacturer_merge(db, b, stored_id, target)
                 ):
                     hops += 1
                     b.entity_id = target
-                    if write:
-                        stored_id = target
                     continue
                 b.payload = {}
                 return "dead"
@@ -838,7 +834,7 @@ async def is_sendable(
 
     Verknüpfte Druckmodelle: nie. Verknüpfte Filamente und Hersteller: nur bei Abweichung
     vom Stand in der DB (gleicher Helfer ``narrow_edit`` wie Vorschau und Senden; ein zusammengefuehrter Hersteller
-    zaehlt als erreichbar, umgehaengt wird erst beim Senden); bei Gleichheit
+    zaehlt als erreichbar, umgehaengt wird beim Abgleich); bei Gleichheit
     wird eine Beitragszeile (linked/approved) als synchron gestempelt. Verknüpfte Hersteller
     ohne Beitragszeile (Baseline) gelten nie als eigene Änderung, tote Verknüpfungen (404) nie
     als sendbar, wirksam geschützte Einträge nie. Netzwerkfehler und sonstige Fehler zählen als „sendbar“.
@@ -1221,6 +1217,10 @@ async def link(
     db: AsyncSession, user_id: int | None, entity_type: str, local_id: int, match_id: int
 ) -> FilamentDBContribution:
     await build(db, entity_type, local_id)  # prüft, dass das lokale Objekt existiert
+    existing = await get_row(db, entity_type, local_id)
+    if existing is not None:
+        # Offene Einreichung eines anderen Users nicht verwaisen lassen (wie beim Senden).
+        await _guard_foreign_active(db, existing, user_id)
     await _apply_link(db, entity_type, local_id, match_id)
     row = await _upsert_row(db, entity_type, local_id, user_id)
     row.status = "linked"
@@ -1333,7 +1333,7 @@ async def _send_or_wait(
         b = rebuilt
 
     if b.mode == "edit" and b.entity_type in ("filament", "manufacturer"):
-        state = await narrow_edit(b, db, write=True)  # Merge: lokale Verknuepfung auf die neue ID
+        state = await narrow_edit(b, db)  # Merge: an die neue ID senden, lokal nichts umhaengen
         if state == "dead":
             raise _err(409, "link_dead", "The linked FilamentDB entry no longer exists")
         if not b.payload:
