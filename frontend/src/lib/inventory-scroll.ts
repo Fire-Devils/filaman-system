@@ -71,7 +71,7 @@ function optionalCount(error: unknown): undefined {
 }
 
 export function inventoryApiPages<T>(path: string, query: URLSearchParams): Source<T> {
-  const filtered = [...query.keys()].some(key => !['sort_by', 'sort_order', 'include_record_token', 'include_metrics', 'include_archived'].includes(key))
+  const filtered = [...query.keys()].some(key => !['sort_by', 'sort_order', 'include_record_token', 'include_metrics', 'include_archived', 'include_filament_name'].includes(key))
   const countAll = filtered || (path === '/api/v1/spools' && query.get('include_archived') !== 'true')
   let fullCount: Promise<number | undefined> | undefined
   let previousTotal: number | undefined
@@ -104,9 +104,9 @@ export function inventoryLocalPages<T>(getItems: () => T[] | Promise<T[]>, group
   }
 }
 
-export function initInventoryScroll<T extends { id: number }>(
+export function initInventoryScroll<T extends { id: number }, View = InventoryView>(
   tbody: HTMLElement, countKey: string, render: Render<T>, afterRender?: () => void, signal?: AbortSignal,
-  getView?: () => InventoryView,
+  getView?: () => View,
 ) {
   const count = document.querySelector<HTMLElement>('[data-inventory-count]')!
   const more = document.querySelector<HTMLElement>('.fm-inventory-more')!

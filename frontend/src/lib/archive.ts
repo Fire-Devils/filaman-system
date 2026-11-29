@@ -1,5 +1,8 @@
 /** Pure helpers for the archive page: query building, period presets, group drill-down, buy-again payload. */
 
+import { colorFilterParams } from './api'
+import { isColumnFilterActive, type ColumnFilterValue } from './table-column-filters'
+
 export type ArchiveGroupBy = '' | 'manufacturer' | 'material' | 'year' | 'filament'
 export type ArchiveSortKey = 'archived_at' | 'manufacturer' | 'filament' | 'material' | 'purchase_price' | 'consumed_weight_g'
 
@@ -38,13 +41,20 @@ export interface ArchiveResponse {
   summary: ArchiveSummary
   groups: ArchiveGroup[]
   top_filaments: ArchiveTopFilament[]
-  filter_options: { manufacturers: { id: number; name: string }[]; materials: string[]; years: number[]; has_undated: boolean }
+  filter_options: {
+    manufacturers: { id: number; name: string }[]
+    materials: string[]
+    years: number[]
+    has_undated: boolean
+    color_options?: { stops: { id: number; name: string; hex: string }[]; has_empty: boolean }
+  }
 }
 
 export interface ArchiveFilters {
   search: string
-  manufacturerId: string
-  material: string
+  manufacturerIds: string[]
+  materials: string[]
+  colors?: ColumnFilterValue
   /** 'all' | 'this_year' | 'unknown' | 'custom' | 'year:2025' */
   period: string
   from: string
@@ -53,21 +63,14 @@ export interface ArchiveFilters {
 }
 
 export const archiveSortKeys: ArchiveSortKey[] = ['archived_at', 'manufacturer', 'filament', 'material', 'purchase_price', 'consumed_weight_g']
-export const archivePageSizes = [25, 50, 100, 150, 200]
-export const archivePageSizeKey = 'filaman-pagesize-archive'
 export const duplicateStorageKey = 'filaman_duplicate_spool'
 
 export function defaultArchiveFilters(): ArchiveFilters {
-  return { search: '', manufacturerId: '', material: '', period: 'all', from: '', to: '', groupBy: '' }
+  return { search: '', manufacturerIds: [], materials: [], colors: undefined, period: 'all', from: '', to: '', groupBy: '' }
 }
 
 export function hasActiveArchiveFilters(f: ArchiveFilters): boolean {
-  return !!(f.search.trim() || f.manufacturerId || f.material || f.period !== 'all' || f.groupBy)
-}
-
-export function readArchivePageSize(raw: string | null | undefined): number {
-  const size = parseInt(raw || '', 10)
-  return archivePageSizes.includes(size) ? size : 50
+  return !!(f.search.trim() || f.manufacturerIds.length || f.materials.length || (f.colors && isColumnFilterActive(f.colors)) || f.period !== 'all' || f.groupBy)
 }
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -110,12 +113,15 @@ export interface ArchiveQueryOptions {
 
 export function buildArchiveParams(filters: ArchiveFilters, opts: ArchiveQueryOptions, today = new Date()): URLSearchParams {
   const params = new URLSearchParams({
-    page: String(opts.page), page_size: String(opts.pageSize), sort_by: opts.sortKey, sort_order: opts.sortOrder,
+    page: String(opts.page), page_size: String(opts.pageSize), sort_by: opts.sortKey, sort_order: opts.sortOrder, include_color_options: 'true',
   })
   const search = filters.search.trim()
   if (search) params.set('search', search.slice(0, 200))
-  if (filters.manufacturerId) params.set('manufacturer_id', filters.manufacturerId)
-  if (filters.material) params.set('material', filters.material)
+  filters.manufacturerIds.forEach(id => params.append('manufacturer_id', id))
+  filters.materials.forEach(material => params.append('material', material))
+  const colors = colorFilterParams(filters.colors)
+  if (!colors) throw new RangeError('Archive color filter exceeds the query limit')
+  colors.forEach((value, key) => params.append(key, value))
   const period = periodToParams(filters.period, filters.from, filters.to, today)
   for (const [key, value] of Object.entries(period)) if (value) params.set(key, value)
   if (opts.withGroups !== false && filters.groupBy) params.set('group_by', filters.groupBy)
@@ -131,6 +137,7 @@ export function buildArchiveParams(filters: ArchiveFilters, opts: ArchiveQueryOp
 export function groupDrilldownParams(base: URLSearchParams, groupBy: ArchiveGroupBy, key: string): URLSearchParams | null {
   const params = new URLSearchParams(base)
   params.delete('group_by')
+  params.delete('include_color_options')
   params.set('page', '1')
   switch (groupBy) {
     case 'manufacturer': params.set('manufacturer_id', key); return params
@@ -190,19 +197,6 @@ export function barWidths(values: number[]): number[] {
 
 export function formatGrams(value: number): string {
   return value >= 1000 ? `${(value / 1000).toFixed(2)} kg` : `${Math.round(value)} g`
-}
-
-export function getPageNumbers(page: number, totalPages: number): (number | string)[] {
-  if (totalPages <= 7) return Array.from({ length: totalPages }, (_, i) => i + 1)
-  const pages = new Set([1, totalPages])
-  for (let i = Math.max(2, page - 1); i <= Math.min(totalPages - 1, page + 1); i++) pages.add(i)
-  const sorted = [...pages].sort((a, b) => a - b)
-  const result: (number | string)[] = []
-  sorted.forEach((p, i) => {
-    if (i > 0 && p - sorted[i - 1] > 1) result.push('…')
-    result.push(p)
-  })
-  return result
 }
 
 export function normalizeHex(hex: string | null | undefined): string {

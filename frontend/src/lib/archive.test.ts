@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   barWidths, buildArchiveParams, buildDuplicatePayload, defaultArchiveFilters, groupDrilldownParams,
-  isInvalidRange, nextSort, periodToParams, readArchivePageSize,
+  isInvalidRange, nextSort, periodToParams,
 } from './archive'
 
 const today = new Date(2026, 10, 28)
@@ -18,10 +18,11 @@ describe('archive params', () => {
   })
 
   it('builds the query with filters, sort and group_by', () => {
-    const filters = { ...defaultArchiveFilters(), search: ' 100% PLA ', manufacturerId: '3', material: 'PLA', period: 'this_year', groupBy: 'year' as const }
+    const filters = { ...defaultArchiveFilters(), search: ' 100% PLA ', manufacturerIds: ['3', '8'], materials: ['PLA', 'PETG'], period: 'this_year', groupBy: 'year' as const }
     const p = buildArchiveParams(filters, opts, today)
     expect(p.get('search')).toBe('100% PLA')
-    expect(p.get('manufacturer_id')).toBe('3')
+    expect(p.getAll('manufacturer_id')).toEqual(['3', '8'])
+    expect(p.getAll('material')).toEqual(['PLA', 'PETG'])
     expect(p.get('material')).toBe('PLA')
     expect(p.get('from')).toBe('2026-01-01')
     expect(p.get('group_by')).toBe('year')
@@ -73,11 +74,9 @@ describe('buy again payload', () => {
 })
 
 describe('misc', () => {
-  it('cycles sort, validates page size and scales bars', () => {
+  it('cycles sort and scales bars', () => {
     expect(nextSort({ key: 'archived_at', order: 'desc' }, 'archived_at')).toEqual({ key: 'archived_at', order: 'asc' })
     expect(nextSort({ key: 'archived_at', order: 'desc' }, 'material')).toEqual({ key: 'material', order: 'asc' })
-    expect(readArchivePageSize('77')).toBe(50)
-    expect(readArchivePageSize('100')).toBe(100)
     expect(barWidths([10, 5, 0])).toEqual([100, 50, 0])
     expect(barWidths([0, 0])).toEqual([0, 0])
   })

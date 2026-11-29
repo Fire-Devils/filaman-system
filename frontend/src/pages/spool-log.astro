@@ -1,11 +1,22 @@
 ---
 import Layout from '../layouts/Layout.astro'
+import InventoryTableToolbar from '../components/InventoryTableToolbar.astro'
+import InventoryLoadMore from '../components/InventoryLoadMore.astro'
 ---
 
 <Layout panel="spool-log" title="FilaMan - Spool Log">
   <style is:global>
-    .fm-table .col-spool-id { width: 8rem; white-space: nowrap; }
-    .fm-table .col-event-type .fm-pill { white-space: nowrap; }
+    #spool-log-table :is(.col-spool-id, .col-filament) a { color: var(--accent); font-weight: 500; }
+    #spool-log-table th { border-inline-end: 1px solid var(--border); }
+    #spool-log-table th:last-child { border-inline-end: 0; }
+    #spool-log-table td.col-event-type .fm-pill { white-space: nowrap; overflow-wrap: normal; }
+    #spool-log-table td.col-event-at { font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .fm-inventory-table[data-compact] #spool-log-table th.col-filament { min-inline-size: 9rem; }
+    .fm-inventory-table[data-compact] #spool-log-table th.col-manufacturer { min-inline-size: 8.5rem; }
+    .fm-inventory-table[data-compact] #spool-log-table th.col-material { min-inline-size: 5.5rem; }
+    .fm-inventory-table[data-compact] #spool-log-table th.col-event-type { min-inline-size: 6.5rem; }
+    .fm-inventory-table[data-compact] #spool-log-table td.col-event-at { min-inline-size: 6.75rem; }
+    #spool-log-table td.col-mfr-color { min-inline-size: 7rem; }
   </style>
   <div class="fm-list-toolbar">
     <h1 data-i18n="spoolLog.title">Spool Log</h1>
@@ -16,30 +27,20 @@ import Layout from '../layouts/Layout.astro'
       <input type="search" id="filter-search" class="fm-input fm-input-search" data-i18n-placeholder="spoolLog.searchPlaceholder" data-i18n-aria-label="spoolLog.searchPlaceholder" aria-label="Search spool log" placeholder="Search spool, material, manufacturer or note…" maxlength="200" />
       <button id="filter-search-clear" class="fm-filter-search-clear" type="button" aria-label="Clear search" title="Clear search" data-i18n-aria-label="common.clearSearch" data-i18n-title="common.clearSearch">&times;</button>
     </div>
-    <button id="filter-clear-columns" class="fm-btn fm-btn-outline" type="button" data-i18n="common.clearColumnFilters">Clear column filters</button>
-    <button id="filter-clear" class="fm-btn fm-btn-outline" type="button" data-i18n="common.clearAllFilters">Clear all filters</button>
-    <div class="col-picker-wrap">
-      <button id="btn-columns" type="button" class="fm-btn fm-btn-outline" style="padding: 5px 10px; font-size: 0.8rem; display: flex; align-items: center; gap: 5px; white-space: nowrap;">
-        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="M15 3v18"/></svg>
-        <span data-i18n="common.columns">Spalten</span>
-      </button>
-      <div id="columns-dropdown" class="col-picker-dropdown"></div>
-    </div>
   </div>
-  <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px;">
-    <div class="pagination-container" id="pagination-top" style="flex: 1;"></div>
-  </div>
+  <InventoryTableToolbar />
 
-  <div class="fm-card fm-table-scroll" style="padding: 0;">
+  <div class="fm-card fm-table-scroll fm-inventory-table">
     <table id="spool-log-table" class="fm-table fm-admin-table">
       <thead>
         <tr>
           <th class="sortable col-spool-id" data-sort="spool" data-i18n="spoolLog.spool">Spool</th>
+          <th class="sortable col-filament" data-sort="filament" data-i18n="spools.filament">Filament</th>
           <th class="sortable col-mfr-color" data-sort="mfr_color" data-i18n="spools.colMfrColor">Mfr. Color</th>
           <th class="sortable col-manufacturer" data-sort="manufacturer" data-i18n="spools.manufacturer">Manufacturer</th>
           <th class="sortable col-material" data-sort="material" data-i18n="spools.material">Material</th>
           <th class="sortable col-location" data-sort="location" data-i18n="spools.location">Location</th>
-          <th class="sortable col-event-type" data-sort="event_type" data-i18n="spoolLog.eventType">Type</th>
+          <th class="sortable col-event-type" data-sort="event_type" data-i18n="spoolLog.eventType">Event type</th>
           <th class="sortable col-event-at" data-sort="event_at" data-i18n="spoolLog.eventDate">Date</th>
           <th class="sortable col-weight" data-sort="weight" data-i18n="spoolLog.eventWeight">Weight</th>
           <th class="sortable col-note" data-sort="note" data-i18n="spoolLog.eventNote">Note</th>
@@ -47,24 +48,24 @@ import Layout from '../layouts/Layout.astro'
       </thead>
       <tbody id="events-table">
         <tr>
-          <td colspan="9" style="text-align: center; color: var(--text-muted);" data-i18n="common.loading">Loading...</td>
+          <td colspan="10" style="text-align: center; color: var(--text-muted);" data-i18n="common.loading">Loading...</td>
         </tr>
       </tbody>
     </table>
   </div>
 
-  <div class="pagination-container" id="pagination" style="margin-top: 16px;"></div>
+  <InventoryLoadMore />
 
   <script>
     import { t, initI18n, translatePage } from '../lib/i18n'
-    import { getAbortSignal, isAbortError } from '../lib/abort'
+    import { isAbortError } from '../lib/abort'
     import { toColorSwatchBackground } from '../lib/colors'
     import { escapeHtml } from '../lib/extra-fields'
     import { bindTableFilterControls, initHeaderColumnFilters, isColumnFilterActive, syncHeaderSortButtons, type ColumnFilterValue, type HeaderFilterDefinition } from '../lib/table-column-filters'
-    import { initColumnPicker } from '../lib/column-picker'
     import { mountPanel } from '../lib/panel-navigation'
     import { eventTypeLabel, getEventTypeStyle } from '../lib/spool-event-style'
-    import { trackListHistory } from '../lib/inventory-scroll'
+    import { initInventoryScroll, inventoryApiPages } from '../lib/inventory-scroll'
+    import { initColumnPicker } from '../lib/column-picker'
 
     mountPanel('spool-log', async (panelSignal) => {
     await initI18n()
@@ -72,29 +73,29 @@ import Layout from '../layouts/Layout.astro'
     interface EventColor { name: string; hex_code: string }
     interface LogEvent {
       id: number; spool_id: number | null; event_type: string; event_at: string
-      manufacturer_name: string | null; manufacturer_color_name: string | null
+      filament_name?: string; manufacturer_name: string | null; manufacturer_color_name: string | null
       material_type: string | null; location_name?: string | null; colors: EventColor[]
       measured_weight_g: number | null; delta_weight_g: number | null; note: string | null
     }
 
-    let currentPage = 1
-    let requestSequence = 0
     let sortKey = 'event_at'
     let sortDirection: 'asc' | 'desc' = 'desc'
     let columnFilters: Record<string, ColumnFilterValue> = {}
-    const allowedPageSizes = [25, 50, 100, 150, 200]
-    let pageSize = parseInt(localStorage.getItem('filaman-pagesize-spool-log') || '50', 10)
-    if (!allowedPageSizes.includes(pageSize)) pageSize = 50
-    const listHistory = trackListHistory(document.querySelector('main'), () => ({
-      currentPage, pageSize, sortKey, sortDirection, columnFilters,
-    }), panelSignal)
-    if (listHistory.data) {
-      ({ currentPage, pageSize, sortKey, sortDirection, columnFilters } = listHistory.data)
+    const table = document.querySelector<HTMLTableElement>('#spool-log-table')!
+    const tbody = table.tBodies[0]
+    const list = initInventoryScroll<LogEvent>(tbody, 'spoolLog.eventCount', renderEvents, () => {
+      table.dispatchEvent(new Event('filaman:columns-changed'))
+    }, panelSignal, () => ({
+      columns: columnFilters, sort: { key: sortKey, direction: sortDirection },
+    }))
+    if (list.view) {
+      columnFilters = list.view.columns
+      sortKey = list.view.sort.key ?? sortKey
+      sortDirection = list.view.sort.direction ?? sortDirection
     }
 
-    async function loadEvents() {
-      const sequence = ++requestSequence
-      const params = new URLSearchParams({ page: String(currentPage), page_size: String(pageSize), sort_by: sortKey, sort_order: sortDirection })
+    async function loadEvents(reset = false) {
+      const params = new URLSearchParams({ sort_by: sortKey, sort_order: sortDirection, include_filament_name: 'true' })
       const search = (document.getElementById('filter-search') as HTMLInputElement).value.trim()
       if (search) params.set('search', search)
       if (Object.keys(columnFilters).length) {
@@ -102,64 +103,57 @@ import Layout from '../layouts/Layout.astro'
         params.set('timezone_name', Intl.DateTimeFormat().resolvedOptions().timeZone)
       }
       try {
-        const response = await fetch(`/api/v1/spools/all-events?${params}`, {
-          credentials: 'include',
-          signal: getAbortSignal(),
-        })
-
-        if (!response.ok) throw new Error('Failed to fetch events')
-
-        const data = await response.json()
-        if (panelSignal.aborted || sequence !== requestSequence) return
-        renderEvents(data.items)
-        renderPagination(data.total, data.page)
-        if (sequence === 1) listHistory.restoreScroll()
+        await list.load(inventoryApiPages<LogEvent>('/api/v1/spools/all-events', params), reset)
       } catch (error) {
-        if (panelSignal.aborted || isAbortError(error) || sequence !== requestSequence) return
+        if (panelSignal.aborted || isAbortError(error)) return
         console.error('Failed to load events:', error)
-        const tbody = document.getElementById('events-table')!
-        tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: var(--error-text);">${t('spoolLog.failedLoad')}</td></tr>`
+        tbody.innerHTML = `<tr><td colspan="10" style="text-align: center; color: var(--error-text);">${t('spoolLog.failedLoad')}</td></tr>`
       }
     }
 
-    function renderEvents(events: LogEvent[]) {
-      const tbody = document.getElementById('events-table')!
-
+    function renderEvents(events: LogEvent[], append: boolean) {
       if (events.length === 0) {
         tbody.innerHTML = `
           <tr>
-            <td colspan="9" style="text-align: center; color: var(--text-muted);">${t('spoolLog.noEvents')}</td>
+            <td colspan="10" style="text-align: center; color: var(--text-muted);">${t('spoolLog.noEvents')}</td>
           </tr>
         `
         return
       }
 
-      tbody.innerHTML = events.map(e => `
+      const rows = events.map(e => `
         <tr>
           <td class="col-spool-id">
             ${e.spool_id === null
               ? `<span style="color: var(--text-muted);">${t('spoolLog.deletedSpool')}</span>`
-              : `<a href="/spools/${e.spool_id}" style="color: var(--accent); text-decoration: none; font-weight: 500;">#${e.spool_id}</a>`}
+              : `<a href="/spools/${e.spool_id}">#${e.spool_id}</a>`}
           </td>
-          <td class="col-mfr-color" style="padding: 12px; font-size: 0.85rem; color: var(--text); white-space: nowrap;">
+          <td class="col-filament">
+            ${e.filament_name && e.spool_id !== null
+              ? `<a href="/spools/${e.spool_id}">${escapeHtml(e.filament_name)}</a>`
+              : escapeHtml(e.filament_name) || '–'}
+          </td>
+          <td class="col-mfr-color">
             <span style="display: inline-flex; align-items: center; gap: 6px;">${renderMfrColorCell(e.colors, e.manufacturer_color_name)}</span>
           </td>
-          <td class="col-manufacturer" style="padding: 12px; font-size: 0.85rem; color: var(--text-muted);">${escapeHtml(e.manufacturer_name) || '-'}</td>
-          <td class="col-material" style="padding: 12px; font-size: 0.85rem; color: var(--text-muted);">${escapeHtml(e.material_type) || '-'}</td>
-          <td class="col-location" style="padding: 12px; font-size: 0.85rem; color: var(--text-muted);">${escapeHtml(e.location_name) || '-'}</td>
-          <td class="col-event-type" style="padding: 12px;">
+          <td class="col-manufacturer" style="color: var(--text-muted);">${escapeHtml(e.manufacturer_name) || '-'}</td>
+          <td class="col-material" style="color: var(--text-muted);">${escapeHtml(e.material_type) || '-'}</td>
+          <td class="col-location" style="color: var(--text-muted);">${escapeHtml(e.location_name) || '–'}</td>
+          <td class="col-event-type">
             <span class="fm-pill" style="${getEventTypeStyle(e.event_type)}">${escapeHtml(eventTypeLabel(e.event_type, t))}</span>
           </td>
-          <td class="col-event-at" style="padding: 12px; font-size: 0.85rem; color: var(--text-muted);">
-            ${new Date(e.event_at).toLocaleString()}
+          <td class="col-event-at" style="color: var(--text-muted);">
+            <time datetime="${escapeHtml(e.event_at)}">${new Date(e.event_at).toLocaleDateString()}<br />${new Date(e.event_at).toLocaleTimeString()}</time>
           </td>
-          <td class="col-weight" style="padding: 12px; font-family: monospace; font-size: 0.85rem;">
+          <td class="col-weight" style="font-variant-numeric: tabular-nums;">
             ${e.measured_weight_g !== null ? e.measured_weight_g + ' g' : ''}
             ${e.delta_weight_g !== null ? (e.delta_weight_g > 0 ? '+' : '') + e.delta_weight_g + ' g' : ''}
           </td>
-          <td class="col-note" style="padding: 12px; font-size: 0.85rem; color: var(--text-muted);">${escapeHtml(e.note) || '-'}</td>
+          <td class="col-note" style="color: var(--text-muted);">${escapeHtml(e.note) || '-'}</td>
         </tr>
       `).join('')
+      if (append) tbody.insertAdjacentHTML('beforeend', rows)
+      else tbody.innerHTML = rows
     }
 
     function normalizeHexColor(hex: string | null | undefined): string {
@@ -191,102 +185,13 @@ import Layout from '../layouts/Layout.astro'
       return `${dots}<span>${label}</span>`
     }
 
-    function getPageNumbers(page: number, totalPages: number): (number | string)[] {
-      if (totalPages <= 7) return Array.from({ length: totalPages }, (_, i) => i + 1)
-      const pages = new Set([1, totalPages])
-      for (let i = Math.max(2, page - 1); i <= Math.min(totalPages - 1, page + 1); i++) pages.add(i)
-      const sorted = [...pages].sort((a, b) => (a as number) - (b as number))
-      const result: (number | string)[] = []
-      sorted.forEach((p, i) => {
-        if (i > 0 && (p as number) - (sorted[i - 1] as number) > 1) result.push('\u2026')
-        result.push(p)
-      })
-      return result
+    function applyFilters() {
+      updateFilterReset()
+      void loadEvents(true)
     }
-
-    function buildPaginationHtml(total: number, page: number): string {
-      const totalPages = Math.ceil(total / pageSize)
-      if (totalPages <= 1 && total <= allowedPageSizes[0]) {
-        return `<div style="font-size: 0.8rem; color: var(--text-muted);">${total} ${t('spoolLog.title')}</div>`
-      }
-      if (totalPages <= 1) {
-        const pageSizeItems = allowedPageSizes.map(s => s === pageSize ? `<span class="page-current">${s}</span>` : `<button type="button" class="page-link page-size-link" data-size="${s}">${s}</button>`).join('')
-        return `
-          <div style="font-size: 0.8rem; color: var(--text-muted);">${total} ${t('spoolLog.title')}</div>
-          <div></div>
-          <div class="pagination-pages">
-            <span style="color: var(--text-muted);">${t('common.perPage')}:</span>
-            ${pageSizeItems}
-          </div>
-        `
-      }
-      const pageNumbers = getPageNumbers(page, totalPages)
-      const pageItems = pageNumbers.map(p => {
-        if (p === '\u2026') return `<span class="page-ellipsis">\u2026</span>`
-        if (p === page) return `<span class="page-current">${p}</span>`
-        return `<button type="button" class="page-link" data-page="${p}">${p}</button>`
-      }).join('')
-      const pageSizeItems = allowedPageSizes.map(s => s === pageSize ? `<span class="page-current">${s}</span>` : `<button type="button" class="page-link page-size-link" data-size="${s}">${s}</button>`).join('')
-      return `
-        <div style="font-size: 0.8rem; color: var(--text-muted);">
-          ${t('common.showing')} ${((page - 1) * pageSize) + 1}-${Math.min(page * pageSize, total)} ${t('common.of')} ${total}
-        </div>
-        <div class="pagination-pages">
-          <span style="color: var(--text-muted);">${t('common.page')}:</span>
-          ${page > 1 ? `<button type="button" class="page-link page-prev" aria-label="${escapeHtml(t('common.previous'))}">\u2039</button>` : ''}
-          ${pageItems}
-          ${page < totalPages ? `<button type="button" class="page-link page-next" aria-label="${escapeHtml(t('common.next'))}">\u203A</button>` : ''}
-        </div>
-        <div class="pagination-pages">
-          <span style="color: var(--text-muted);">${t('common.perPage')}:</span>
-          ${pageSizeItems}
-        </div>
-      `
-    }
-
-    function renderPagination(total: number, page: number) {
-      const totalPages = Math.ceil(total / pageSize)
-      const html = buildPaginationHtml(total, page)
-      document.getElementById('pagination-top')!.innerHTML = html
-      document.getElementById('pagination')!.innerHTML = html
-
-      document.querySelectorAll('.pagination-container').forEach(container => {
-        container.querySelectorAll('.page-link[data-page]').forEach(link => {
-          link.addEventListener('click', () => {
-            currentPage = parseInt((link as HTMLElement).dataset.page!, 10)
-            loadEvents()
-            window.scrollTo({ top: 0, behavior: 'smooth' })
-          })
-        })
-        container.querySelector('.page-prev')?.addEventListener('click', () => {
-          if (page > 1) {
-            currentPage = page - 1
-            loadEvents()
-            window.scrollTo({ top: 0, behavior: 'smooth' })
-          }
-        })
-        container.querySelector('.page-next')?.addEventListener('click', () => {
-          if (page < totalPages) {
-            currentPage = page + 1
-            loadEvents()
-            window.scrollTo({ top: 0, behavior: 'smooth' })
-          }
-        })
-        container.querySelectorAll('.page-size-link').forEach(link => {
-          link.addEventListener('click', () => {
-            pageSize = parseInt((link as HTMLElement).dataset.size!, 10)
-            localStorage.setItem('filaman-pagesize-spool-log', String(pageSize))
-            currentPage = 1
-            loadEvents()
-          })
-        })
-      })
-    }
-
-    const table = document.getElementById('spool-log-table') as HTMLTableElement
-    function applyFilters() { currentPage = 1; void loadEvents() }
     const definitions: HeaderFilterDefinition[] = [
       ['spool', 'spoolLog.spool', 'col-spool-id', 'number'],
+      ['filament', 'spools.filament', 'col-filament', 'text'],
       ['mfr_color', 'spools.colMfrColor', 'col-mfr-color', 'text'],
       ['manufacturer', 'spools.manufacturer', 'col-manufacturer', 'text'],
       ['material', 'spools.material', 'col-material', 'text'],
@@ -304,21 +209,14 @@ import Layout from '../layouts/Layout.astro'
         applyFilters()
       },
     }))
+    const columns = definitions.filter(definition => definition.key !== 'spool').map(({ columnSelector, label }) => ({
+      key: columnSelector.slice('th.col-'.length), label,
+    }))
     const headerFilters = initHeaderColumnFilters(table, definitions, panelSignal)
-    // Column keys follow the col-* classes on header and body cells.
-    const logColumns = [
-      ['spool-id', 'spoolLog.spool'], ['mfr-color', 'spools.colMfrColor'], ['manufacturer', 'spools.manufacturer'],
-      ['material', 'spools.material'], ['location', 'spools.location'], ['event-type', 'spoolLog.eventType'],
-      ['event-at', 'spoolLog.eventDate'], ['weight', 'spoolLog.eventWeight'], ['note', 'spoolLog.eventNote'],
-    ]
     initColumnPicker({
-      signal: panelSignal,
-      storageKey: 'filaman-columns-spool-log',
-      defaultVisible: logColumns.map(([key]) => key),
-      groups: [{ heading: t('common.columnsStandard'), columns: logColumns.map(([key, label]) => ({ key, label: t(label) })) }],
-      btnId: 'btn-columns',
-      dropdownId: 'columns-dropdown',
-      resetLabel: t('common.columnsReset'),
+      signal: panelSignal, storageKey: 'filaman-columns-spool-log',
+      defaultVisible: columns.map(({ key }) => key), compactVisible: ['filament', 'manufacturer', 'material', 'event-type', 'event-at'],
+      groups: [{ columns }], btnId: 'btn-columns', dropdownId: 'columns-dropdown', resetLabel: t('common.columnsReset'),
     })
     function syncSort() {
       table.querySelectorAll('th[data-sort]').forEach(cell => {
@@ -335,12 +233,15 @@ import Layout from '../layouts/Layout.astro'
       sortKey = key
       syncSort()
       applyFilters()
-    })
+    }, { signal: panelSignal })
     function clearColumns() { columnFilters = {}; headerFilters.resetAll(); applyFilters() }
-    bindTableFilterControls({ signal: panelSignal, onApply: applyFilters, onClearColumns: clearColumns, onClearAll: clearColumns })
+    const updateFilterReset = bindTableFilterControls({
+      signal: panelSignal, hasColumnFilters: () => Object.keys(columnFilters).length > 0,
+      onApply: applyFilters, onClearColumns: clearColumns,
+    })
     syncSort()
     translatePage()
-    loadEvents()
+    void loadEvents()
     })
   </script>
 </Layout>

@@ -315,3 +315,34 @@ async def test_extreme_archive_dates_do_not_break_the_page(auth_client, db_sessi
     assert (await _get(client, year="9999"))["total"] == 1
     assert (await _get(client, to="9999-12-31"))["total"] == 3
     assert (await client.get(URL, params={"year": "²"})).status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_color_filter_and_options_cover_the_archive_before_pagination(auth_client, db_session):
+    client, _ = auth_client
+    red = await _filament(db_session, designation="Red", colour="Red")
+    plain = await _filament(db_session, designation="Plain")
+    active = await _filament(db_session, designation="Blue", colour="Blue")
+    older = await _spool(db_session, red, archived_at=_dt(2026, 1, 1), price=10)
+    newer = await _spool(db_session, red, archived_at=_dt(2026, 1, 2), price=20)
+    unassigned = await _spool(db_session, plain, archived_at=_dt(2026, 2, 1))
+    await _spool(db_session, active, status="opened")
+    red_id = await db_session.scalar(select(Color.id).where(Color.name == "Red"))
+    await db_session.commit()
+
+    legacy = (await client.get(URL)).json()
+    assert "color_options" not in legacy["filter_options"]
+    response = await client.get(URL, params={"include_color_options": True, "color_id": red_id, "page_size": 1, "group_by": "material"})
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 2
+    assert [row["id"] for row in data["items"]] == [newer.id]
+    assert data["summary"]["total_spent"] == 30
+    assert data["groups"][0]["spool_count"] == 2
+    assert data["filter_options"]["color_options"] == {
+        "stops": [{"id": red_id, "name": "Red", "hex": "#FF0000"}], "has_empty": True,
+    }
+    names = await client.get(URL, params={"color_name": "Red", "page": 2, "page_size": 1})
+    assert [row["id"] for row in names.json()["items"]] == [older.id]
+    empty = await client.get(URL, params={"color_unassigned": True})
+    assert [row["id"] for row in empty.json()["items"]] == [unassigned.id]
