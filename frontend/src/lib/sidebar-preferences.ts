@@ -58,7 +58,7 @@ export function readLegacySidebarPreferences(storage: Storage): SidebarPreferenc
 }
 
 export function arrangeSidebarItems<T extends { id: string }>(
-  items: T[], preferences: SidebarItemPreference[],
+  items: T[], preferences: SidebarItemPreference[], boundaryIds: string[] = [],
 ): (T & { shown: boolean; pinned: boolean })[] {
   const remaining = new Map(items.map(item => [item.id, item]))
   const ordered: (T & { shown: boolean; pinned: boolean })[] = []
@@ -68,7 +68,22 @@ export function arrangeSidebarItems<T extends { id: string }>(
     ordered.push({ ...item, shown: preference.shown !== false, pinned: preference.pinned !== false })
     remaining.delete(item.id)
   }
-  return ordered.concat([...remaining.values()].map(item => ({ ...item, shown: true, pinned: true })))
+  const missing = [...remaining.values()].map(item => ({ ...item, shown: true, pinned: true }))
+  const pages = boundaryIds.length ? missing.filter(item => item.id.startsWith('/')) : []
+  if (pages.length) {
+    // New built-in pages land at the end of the first section of pages, not below the profile.
+    const isPage = (id: string) => id.startsWith('/') || id.startsWith('plugin/')
+    const boundary = ordered.findIndex(item => boundaryIds.includes(item.id))
+    const end = boundary < 0 ? ordered.length : boundary
+    let anchor = -1
+    for (let index = end - 1; index >= 0 && anchor < 0; index--) if (isPage(ordered[index].id)) anchor = index
+    for (let index = ordered.length - 1; index >= 0 && anchor < 0; index--) if (ordered[index].id.startsWith('/')) anchor = index
+    if (anchor >= 0) {
+      ordered.splice(anchor + 1, 0, ...pages)
+      return ordered.concat(missing.filter(item => !pages.includes(item)))
+    }
+  }
+  return ordered.concat(missing)
 }
 
 export function mergeSidebarOrder(saved: SidebarItemPreference[], rows: SidebarItemPreference[], limit = Infinity) {

@@ -344,7 +344,7 @@ export function setupSidebar(highlightActiveNav: () => void) {
       ...plugin, id: promotionId(plugin.id), pluginKey: plugin.id, icon: plugin.element.querySelector('.fm-nav-icon'),
     }))
     const entries = [...items.filter(item => allowAdmin || item.element !== admin), ...promoted]
-    const arranged = arrangeSidebarItems(entries, layout.navigation)
+    const arranged = arrangeSidebarItems(entries, layout.navigation, [group.id, admin.id, profile.id])
     const pluginPreferences = new Map(layout.plugins.map(row => [row.id, row]))
     const hasColorMode = layout.navigation.some(row => row.id === colorModeId)
     for (const item of arranged) {

@@ -5,10 +5,12 @@
       "date": "",
       "changes": {
         "de": [
+          { "type": "fix", "text": "Seitenleiste: Neue Seiten wie das Archiv erscheinen bei eigener Anordnung jetzt am Ende des ersten Bereichs statt ganz unten unter dem Profil." },
           { "type": "fix", "text": "Helles Theme: Das Akzentgrün ist dunkler, dadurch sind weiße Beschriftungen auf grünen Knöpfen gut lesbar. Im Zuschneide-Dialog des Label-Designers sind Schriftfarbe und Ausrichtung der Knöpfe korrigiert. (#313, beigetragen von akira69)" },
           { "type": "improvement", "text": "Plugin-Katalog: Die FilaBrain-Vorschau ist auf 0.1.29 aktualisiert (gründlichere Recherche auf Herstellerseiten, doppelte Zusatzfelder mit Vorschau aufräumen, korrigierte Bibliotheksberichte). (#312, beigetragen von akira69)" }
         ],
         "en": [
+          { "type": "fix", "text": "Sidebar: new pages such as the Archive now appear at the end of the first section with a custom order instead of at the very bottom below the profile." },
           { "type": "fix", "text": "Light theme: the accent green is darker, so white labels on green buttons are easy to read. Text color and alignment of the buttons in the label designer's crop dialog are corrected. (#313, contributed by akira69)" },
           { "type": "improvement", "text": "Plugin catalog: the FilaBrain preview is updated to 0.1.29 (more thorough research on manufacturer sites, cleanup of duplicate extra fields with preview, corrected library reports). (#312, contributed by akira69)" }
         ]
