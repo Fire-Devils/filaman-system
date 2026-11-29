@@ -46,6 +46,7 @@ from app.api.v1.schemas_spool import (
     StatusChangeRequest,
 )
 from app.api.v1.schemas_filament import ColorFilterStop
+from app.api.v1.schemas_device import SpoolFullResponse, SpoolFullUserRequest
 from app.core.event_bus import event_bus
 from app.services.custom_field_values import (
     merge_custom_fields,
@@ -1721,6 +1722,52 @@ async def list_spool_events(
     total = count_result.scalar() or 0
 
     return PaginatedResponse(items=items, page=page, page_size=page_size, total=total)
+
+
+@router_spools.post("/{spool_id}/spool-full", response_model=SpoolFullResponse)
+async def spool_full(
+    spool_id: int,
+    data: SpoolFullUserRequest,
+    db: DBSession,
+    principal=RequirePermission("spools:update"),
+):
+    """Teach the empty-spool weight from a weighed, completely full spool."""
+    service = SpoolService(db)
+    spool = await service.get_spool(spool_id)
+    if not spool:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "not_found", "message": "Spool not found"},
+        )
+
+    # Cache before the service commits (relationships expire afterwards).
+    filament_name = spool.filament.designation if spool.filament else None
+
+    try:
+        _, new_tara, old_tara = await service.record_spool_full(
+            spool=spool,
+            measured_weight_g=data.measured_weight_g,
+            confirm_overwrite=data.confirm_overwrite,
+            principal=principal,
+            source="ui",
+        )
+    except SpoolFullRuleError as exc:
+        code = (
+            status.HTTP_409_CONFLICT
+            if exc.code == "tara_differs"
+            else status.HTTP_422_UNPROCESSABLE_ENTITY
+        )
+        raise HTTPException(status_code=code, detail=exc.detail)
+
+    await db.refresh(spool)
+    await event_bus.publish({"event": "spools_changed"})
+    return SpoolFullResponse(
+        spool_id=spool_id,
+        old_tara_g=old_tara,
+        new_tara_g=new_tara,
+        remaining_weight_g=spool.remaining_weight_g,
+        filament_name=filament_name,
+    )
 
 
 @router_spools.post(

@@ -347,3 +347,133 @@ async def test_spool_full_settings_roundtrip_and_validation(auth_client):
         headers=headers,
     )
     assert resp.status_code == 422
+
+
+# --- User endpoint: POST /api/v1/spools/{id}/spool-full -------------------
+
+def _user_url(spool_id):
+    return f"/api/v1/spools/{spool_id}/spool-full"
+
+
+@pytest.mark.asyncio
+async def test_user_spool_full_success(auth_client, db_session):
+    client, csrf, _, spool = await _setup(auth_client, db_session)
+    resp = await client.post(
+        _user_url(spool.id), json={"measured_weight_g": 1230.0}, headers={"X-CSRF-Token": csrf}
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["spool_id"] == spool.id
+    assert data["old_tara_g"] is None
+    assert data["new_tara_g"] == 230.0
+    assert data["remaining_weight_g"] == 1000.0
+    assert data["filament_name"] == "Test PLA"
+    await db_session.refresh(spool)
+    assert spool.empty_spool_weight_g == 230.0
+    (event,) = await _events(db_session, spool.id, "spool_full")
+    assert event.source == "ui"
+    assert event.user_id is not None
+    assert event.device_id is None
+
+
+@pytest.mark.asyncio
+async def test_user_spool_full_not_found(auth_client, db_session):
+    client, csrf, _, _ = await _setup(auth_client, db_session)
+    resp = await client.post(
+        _user_url(99999), json={"measured_weight_g": 1230.0}, headers={"X-CSRF-Token": csrf}
+    )
+    assert resp.status_code == 404
+    assert resp.json()["detail"]["code"] == "not_found"
+
+
+@pytest.mark.asyncio
+async def test_user_spool_full_out_of_range(auth_client, db_session):
+    client, csrf, _, spool = await _setup(auth_client, db_session)
+    spool_id = spool.id
+    resp = await client.post(
+        _user_url(spool_id), json={"measured_weight_g": 1050.0}, headers={"X-CSRF-Token": csrf}
+    )
+    assert resp.status_code == 422
+    assert resp.json()["detail"]["code"] == "tara_out_of_range"
+    assert await _events(db_session, spool_id, "spool_full") == []
+
+
+@pytest.mark.asyncio
+async def test_user_spool_full_differs_needs_confirmation(auth_client, db_session):
+    client, csrf, _, spool = await _setup(auth_client, db_session, tara=200.0)
+    spool_id = spool.id
+    hdr = {"X-CSRF-Token": csrf}
+    resp = await client.post(_user_url(spool_id), json={"measured_weight_g": 1250.0}, headers=hdr)
+    assert resp.status_code == 409
+    detail = resp.json()["detail"]
+    assert detail["code"] == "tara_differs"
+    assert detail["old_tara_g"] == 200.0
+    assert detail["new_tara_g"] == 250.0
+    resp = await client.post(
+        _user_url(spool_id),
+        json={"measured_weight_g": 1250.0, "confirm_overwrite": True},
+        headers=hdr,
+    )
+    assert resp.status_code == 200
+    assert resp.json()["old_tara_g"] == 200.0
+    assert resp.json()["new_tara_g"] == 250.0
+
+
+@pytest.mark.asyncio
+async def test_user_spool_full_requires_permission(client, db_session, auth_client):
+    from app.models import User, UserSession
+    from app.core.security import generate_token_secret, hash_password, hash_token
+
+    _, csrf, _, spool = await _setup(auth_client, db_session)
+    user = User(
+        email="noperm@example.com",
+        password_hash=hash_password("testpassword"),
+        display_name="No Perm",
+        is_superadmin=False,
+        is_active=True,
+    )
+    db_session.add(user)
+    await db_session.commit()
+    await db_session.refresh(user)
+    secret = generate_token_secret()
+    session = UserSession(user_id=user.id, session_token_hash=hash_token(secret))
+    db_session.add(session)
+    await db_session.commit()
+    await db_session.refresh(session)
+    client.cookies.set("session_id", f"sess.{session.id}.{secret}")
+
+    resp = await client.post(
+        _user_url(spool.id), json={"measured_weight_g": 1230.0}, headers={"X-CSRF-Token": csrf}
+    )
+    assert resp.status_code == 403
+    assert await _events(db_session, spool.id, "spool_full") == []
+
+
+@pytest.mark.asyncio
+async def test_user_spool_full_requires_login(client, db_session, auth_client):
+    _, csrf, _, spool = await _setup(auth_client, db_session)
+    client.cookies.clear()
+    resp = await client.post(
+        _user_url(spool.id), json={"measured_weight_g": 1230.0}, headers={"X-CSRF-Token": csrf}
+    )
+    assert resp.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_user_spool_full_can_be_undone(auth_client, db_session):
+    client, csrf, _, spool = await _setup(auth_client, db_session, tara=200.0)
+    hdr = {"X-CSRF-Token": csrf}
+    resp = await client.post(
+        _user_url(spool.id),
+        json={"measured_weight_g": 1250.0, "confirm_overwrite": True},
+        headers=hdr,
+    )
+    assert resp.status_code == 200
+    (event,) = await _events(db_session, spool.id, "spool_full")
+    resp = await client.post(
+        f"/api/v1/spools/{spool.id}/events/{event.id}/undo-spool-full", headers=hdr
+    )
+    assert resp.status_code == 200
+    await db_session.refresh(spool)
+    assert spool.empty_spool_weight_g == 200.0
+    assert spool.remaining_weight_g == 750.0

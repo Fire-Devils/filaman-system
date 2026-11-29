@@ -22,6 +22,11 @@ class SpoolFullRequest(BaseModel):
     confirm_overwrite: bool = False
 
 
+class SpoolFullUserRequest(BaseModel):
+    measured_weight_g: float = Field(..., gt=0)
+    confirm_overwrite: bool = False
+
+
 class SpoolFullResponse(BaseModel):
     spool_id: int
     old_tara_g: float | None
