@@ -5,7 +5,7 @@ import * as i18n from './i18n'
 import * as colors from './colors'
 import * as archive from './archive'
 import * as format from './format'
-import { api, ApiError } from './api'
+import { api, ApiError, colorFilterParams } from './api'
 import { hasPermission } from './auth'
 import { escapeHtml } from './extra-fields'
 import { initColumnPicker } from './column-picker'
@@ -15,7 +15,7 @@ import * as filters from './table-column-filters'
 
 let user: unknown
 const dependencies = () => ({
-  ...i18n, ...colors, ...archive, ...format, ...filters, api, ApiError, hasPermission, escapeHtml, initColumnPicker, initInventoryScroll, tableAction,
+  ...i18n, ...colors, ...archive, ...format, ...filters, api, ApiError, colorFilterParams, hasPermission, escapeHtml, initColumnPicker, initInventoryScroll, tableAction,
   initI18n: async () => {}, initCurrency: async () => 'EUR', isAbortError: () => false,
   getMe: async () => user,
 })
@@ -297,4 +297,33 @@ it('keeps grouped rows and their selections when loading more fails, then retrie
   await vi.waitFor(() => expect(body.querySelector('tr[data-spool-id="6"]')).not.toBeNull())
   expect(nextPageAttempts).toBe(2)
   expect(body.contains(selected) && selected.checked).toBe(true)
+})
+
+it('uses the shared color picker to filter the archive and clears the color filter with the toolbar', async () => {
+  i18n.setLang('en')
+  user = admin
+  const initial = response()
+  const calls: URLSearchParams[] = []
+  vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+    const params = new URL(input, 'http://test').searchParams
+    calls.push(params)
+    return Response.json(response({
+      filter_options: { ...initial.filter_options, color_options: { stops: [{ id: 1, name: 'Red', hex: '#ff0000' }], has_empty: false } },
+    }))
+  }))
+  await boot()
+  expect(calls[0].get('include_color_options')).toBe('true')
+  document.querySelector<HTMLButtonElement>('th.col-color .fm-header-filter-trigger')!.click()
+  const panel = document.querySelector<HTMLElement>('.fm-header-filter-panel.open')!
+  panel.querySelector<HTMLInputElement>('input[data-value="Red"]')!.click()
+  Array.from(panel.querySelectorAll('button')).find(button => button.textContent === i18n.t('filters.apply'))!.click()
+  const refresh = document.querySelector<HTMLButtonElement>('#ar-refresh')!
+  await vi.waitFor(() => expect(refresh.disabled).toBe(false))
+  expect(calls.at(-1)!.get('color_name')).toBe('Red')
+  const clear = document.querySelector<HTMLButtonElement>('#filter-clear')!
+  expect(clear.hidden).toBe(false)
+  clear.click()
+  await vi.waitFor(() => expect(refresh.disabled).toBe(false))
+  expect(calls.at(-1)!.has('color_name')).toBe(false)
+  expect(clear.hidden).toBe(true)
 })

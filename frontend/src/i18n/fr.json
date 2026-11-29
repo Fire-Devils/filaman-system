@@ -1931,6 +1931,7 @@
     "deleteBookedConfirm": "Supprimer l'impression \"{name}\" ? La consommation déjà déduite reste sur les bobines."
   },
   "archive": {
+    "colorFilterLimit": "Sélectionnez moins de couleurs pour filtrer les archives.",
     "noLongerArchived": "Au moins une bobine sélectionnée n’est plus archivée.",
     "refresh": "Actualiser",
     "title": "Archives",

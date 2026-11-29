@@ -1932,6 +1932,7 @@
     "deleteBookedConfirm": "Druck \"{name}\" löschen? Die gebuchten Verbräuche bleiben auf den Spulen bestehen."
   },
   "archive": {
+    "colorFilterLimit": "Wähle weniger Farben aus, um das Archiv zu filtern.",
     "noLongerArchived": "Mindestens eine ausgewählte Spule ist nicht mehr archiviert.",
     "refresh": "Aktualisieren",
     "title": "Archiv",

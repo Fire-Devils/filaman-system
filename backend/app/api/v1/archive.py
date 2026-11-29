@@ -1,15 +1,25 @@
 """Archive overview: archived spools with consumption, price and grouping (read-only)."""
 
 from datetime import date, datetime, time, timedelta, timezone
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import and_, case, func, or_, select
 
 from app.api.deps import DBSession, PrincipalDep
 from app.api.v1.analytics import CONSUMPTION_EVENT_TYPES
-from app.models import Color, Filament, FilamentColor, Manufacturer, Spool, SpoolEvent, SpoolStatus
+from app.api.v1.schemas_filament import ColorFilterStop
+from app.models import (
+    Color,
+    Filament,
+    FilamentColor,
+    Manufacturer,
+    Spool,
+    SpoolEvent,
+    SpoolStatus,
+)
+from app.services.color_search import filament_color_filter, filament_has_named_color
 
 router = APIRouter(prefix="/archive", tags=["archive"])
 
@@ -77,11 +87,21 @@ class ArchiveManufacturerOption(BaseModel):
     name: str
 
 
+class ArchiveColorOption(ColorFilterStop):
+    name: str
+
+
+class ArchiveColorOptions(BaseModel):
+    stops: list[ArchiveColorOption]
+    has_empty: bool
+
+
 class ArchiveFilterOptions(BaseModel):
     manufacturers: list[ArchiveManufacturerOption]
     materials: list[str]
     years: list[int]
     has_undated: bool
+    color_options: ArchiveColorOptions | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class ArchiveResponse(BaseModel):
@@ -229,6 +249,10 @@ async def get_archive(
     manufacturer_id: list[int] | None = Query(None),
     material: list[str] | None = Query(None),
     filament_id: list[int] | None = Query(None),
+    color_name: Annotated[list[str] | None, Query()] = None,
+    color_id: Annotated[list[int] | None, Query()] = None,
+    color_unassigned: bool = False,
+    include_color_options: bool = False,
     year: str | None = Query(None, max_length=10),
     search: str | None = Query(None, max_length=200),
     sort_by: Literal[
@@ -255,6 +279,10 @@ async def get_archive(
         year=year,
         search=search,
     )
+
+    color_condition = filament_color_filter(color_name, color_unassigned, db.get_bind().dialect.name, color_ids=color_id)
+    if color_condition is not None:
+        conditions.append(color_condition)
 
     # --- summary over ALL filtered spools ---
     summary_row = (
@@ -412,7 +440,7 @@ async def get_archive(
         summary=summary,
         groups=groups,
         top_filaments=top_filaments,
-        filter_options=await _filter_options(db),
+        filter_options=await _filter_options(db, include_color_options),
     )
 
 
@@ -472,7 +500,7 @@ async def _year_groups(db: DBSession, source, conditions, aggregates) -> list[Ar
     return groups
 
 
-async def _filter_options(db: DBSession) -> ArchiveFilterOptions:
+async def _filter_options(db: DBSession, include_color_options: bool) -> ArchiveFilterOptions:
     archived = SpoolStatus.key == ARCHIVED_KEY
     manufacturers = (
         await db.execute(
@@ -501,9 +529,30 @@ async def _filter_options(db: DBSession) -> ArchiveFilterOptions:
             .limit(1)
         )
     ).first()
+    color_options = None
+    if include_color_options:
+        archived_filaments = (
+            select(Spool.filament_id)
+            .join(SpoolStatus, SpoolStatus.id == Spool.status_id)
+            .where(archived)
+        )
+        colors = (await db.execute(
+            select(Color.id, Color.name, Color.hex_code, filament_has_named_color())
+            .select_from(Filament)
+            .outerjoin(FilamentColor, FilamentColor.filament_id == Filament.id)
+            .outerjoin(Color, Color.id == FilamentColor.color_id)
+            .where(Filament.id.in_(archived_filaments))
+            .distinct()
+            .order_by(Color.name, Color.id)
+        )).all()
+        color_options = ArchiveColorOptions(
+            stops=[ArchiveColorOption(id=color_id, name=name, hex=hex_code) for color_id, name, hex_code, _ in colors if name],
+            has_empty=any(not has_named for _, _, _, has_named in colors),
+        )
     return ArchiveFilterOptions(
         manufacturers=[ArchiveManufacturerOption(id=m[0], name=m[1]) for m in sorted(manufacturers, key=lambda m: (m[1].lower(), m[0]))],
         materials=sorted(materials, key=str.lower),
         years=await _archived_years(db),
         has_undated=undated is not None,
+        color_options=color_options,
     )

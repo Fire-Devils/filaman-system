@@ -1931,6 +1931,7 @@
     "deleteBookedConfirm": "Delete print \"{name}\"? The booked consumption stays on the spools."
   },
   "archive": {
+    "colorFilterLimit": "Select fewer colours to filter the archive.",
     "noLongerArchived": "One or more selected spools are no longer archived.",
     "refresh": "Refresh",
     "title": "Archive",

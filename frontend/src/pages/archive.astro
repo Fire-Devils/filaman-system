@@ -159,7 +159,7 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
   <script>
     import { t, initI18n, translatePage } from '../lib/i18n'
     import { isAbortError } from '../lib/abort'
-    import { api, ApiError } from '../lib/api'
+    import { api, ApiError, colorFilterParams } from '../lib/api'
     import { getMe, hasPermission } from '../lib/auth'
     import { escapeHtml } from '../lib/extra-fields'
     import { formatPrice, getCurrency, initCurrency } from '../lib/format'
@@ -167,7 +167,7 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
     import { mountPanel } from '../lib/panel-navigation'
     import { initColumnPicker } from '../lib/column-picker'
     import { initInventoryScroll } from '../lib/inventory-scroll'
-    import { bindTableFilterControls, initHeaderColumnFilters, multiColumnFilter, preserveTranslatedHeading, syncHeaderSortButtons } from '../lib/table-column-filters'
+    import { bindTableFilterControls, initHeaderColumnFilters, multiColumnFilter, preserveTranslatedHeading, syncHeaderSortButtons, type HeaderFilterDefinition, type HeaderFilterOption } from '../lib/table-column-filters'
     import { tableAction } from '../lib/table-actions'
     import type { AppDialogs } from '../lib/form-dialog'
     import {
@@ -398,6 +398,17 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
       // ── Loading ──────────────────────────────────────────────────────────
       function fillOptions(data: ArchiveResponse) {
         const opts = data.filter_options
+        const colors = new Map<string, HeaderFilterOption & { colorStops: { id: number; hex: string }[]; colorHexes: string[] }>()
+        for (const { id, name, hex } of opts.color_options?.stops ?? []) {
+          const option = colors.get(name) ?? { value: name, label: name, colorStops: [], colorHexes: [] }
+          option.colorStops.push({ id, hex })
+          if (!option.colorHexes.includes(hex)) option.colorHexes.push(hex)
+          colors.set(name, option)
+        }
+        const colorOptions: HeaderFilterOption[] = [...colors.values()]
+        if (opts.color_options?.has_empty) colorOptions.push({ value: '', label: t('common.empty') })
+        headerFilters.setOptions('color', colorOptions)
+
         let changed = false
         function reconcile(key: 'manufacturer' | 'material', values: string[], options: { value: string; label: string }[]) {
           headerFilters.setOptions(key, options)
@@ -531,7 +542,19 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
       const columns = ['color', 'manufacturer', 'material', 'lot', 'archived', 'price', 'consumed'].map(key => ({
         key, label: t(table.querySelector<HTMLElement>(`th.col-${key}`)!.dataset.i18n!),
       }))
-      const headerFilters = initHeaderColumnFilters(table, (['manufacturer', 'material'] as const).map(key => ({
+      const headerFilters = initHeaderColumnFilters(table, [{
+        key: 'color', label: t('archive.colColor'), columnSelector: 'th.col-color',
+        type: 'multi', multiDisplay: 'colors', initialValue: filters.colors,
+        onApply(value) {
+          if (!colorFilterParams(value)) {
+            headerFilters.setValue('color', filters.colors ?? multiColumnFilter([]))
+            void dialogWindow.__fmAlert(t('archive.colorFilterLimit'))
+            return
+          }
+          filters.colors = value
+          applyFilters()
+        },
+      }, ...(['manufacturer', 'material'] as const).map((key): HeaderFilterDefinition => ({
         key, label: columns.find(column => column.key === key)!.label,
         columnSelector: `th.col-${key}`, type: 'multi',
         initialValue: multiColumnFilter(key === 'manufacturer' ? filters.manufacturerIds : filters.materials),
@@ -541,7 +564,7 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
           else filters.materials = value.values
           applyFilters()
         },
-      })), panelSignal)
+      }))], panelSignal)
       table.querySelectorAll<HTMLTableCellElement>('th[data-sort][data-i18n]').forEach(cell => {
         preserveTranslatedHeading(cell, t(cell.dataset.i18n!))
       })
@@ -553,6 +576,7 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
       function clearColumns() {
         filters.manufacturerIds = []
         filters.materials = []
+        filters.colors = undefined
         headerFilters.resetAll()
         applyFilters()
       }
