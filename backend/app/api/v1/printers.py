@@ -72,6 +72,7 @@ async def _proxy_to_primary(
     *,
     files: dict[str, tuple[str, bytes, str | None]] | None = None,
     timeout: float = 10.0,
+    report_handoff: bool = False,
 ) -> Any:
     from app.core import primary_socket
 
@@ -81,6 +82,7 @@ async def _proxy_to_primary(
         if key in request.headers
     }
     body = {"json": json_body} if files is None else {"files": files}
+    retry_headers = {"Retry-After": "1"} if report_handoff else None
     response = None
     try:
         socket_path = str(primary_socket_path())
@@ -89,7 +91,7 @@ async def _proxy_to_primary(
             if attempt:
                 await asyncio.sleep(0.2)
             transport = httpx.AsyncHTTPTransport(uds=socket_path)
-            request_timeout = httpx.Timeout(timeout, connect=min(timeout, 0.2)) if attempt else timeout
+            request_timeout = httpx.Timeout(timeout, connect=min(timeout, 0.2)) if attempt or report_handoff else timeout
             try:
                 async with httpx.AsyncClient(transport=transport, timeout=request_timeout) as client:
                     response = await client.request(
@@ -118,6 +120,8 @@ async def _proxy_to_primary(
                 and detail.get("code") == primary_socket.PRIMARY_WORKER_DRAINING
             ):
                 break
+        else:
+            raise HTTPException(status_code=503, detail=detail, headers=retry_headers)
     except (OSError, httpx.TransportError) as exc:
         logger.warning("Could not route %s %s to primary worker: %r", method, path, exc)
         raise HTTPException(
@@ -126,6 +130,7 @@ async def _proxy_to_primary(
                 "code": "primary_proxy_failed",
                 "message": "Could not route request to primary worker",
             },
+            headers=retry_headers if isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout)) else None,
         ) from exc
 
     if method == "DELETE" and response.status_code == status.HTTP_204_NO_CONTENT:

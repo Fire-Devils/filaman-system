@@ -824,6 +824,52 @@ async def test_plugin_proxy_sends_delete_once(auth_client, monkeypatch, tmp_path
     assert len(requests) == 1
 
 
+@pytest.mark.parametrize("failure,code,attempt_count,retry_after", [
+    ("draining", "primary_worker_draining", 11, "1"),
+    ("connect", "primary_proxy_failed", 11, "1"),
+    ("read", "primary_proxy_failed", 1, None),
+    ("application", "primary_worker_draining", 1, None),
+])
+async def test_catalog_install_only_marks_pre_dispatch_failures_for_retry(
+    auth_client, monkeypatch, tmp_path, failure, code, attempt_count, retry_after,
+):
+    from unittest.mock import AsyncMock
+
+    from app import main
+    from app.api.v1 import printers
+    from app.core import primary_socket
+
+    client, token = auth_client
+    monkeypatch.setattr(main, "_is_primary", False)
+    monkeypatch.setenv("SERVER_SOFTWARE", "gunicorn/25")
+    monkeypatch.setattr(printers, "primary_socket_path", lambda: tmp_path / "primary.sock")
+    monkeypatch.setattr(printers.asyncio, "sleep", AsyncMock())
+    attempts = 0
+
+    def respond(request):
+        nonlocal attempts
+        attempts += 1
+        if failure == "connect":
+            raise httpx.ConnectError("Socket unavailable", request=request)
+        if failure == "read":
+            raise httpx.ReadTimeout("Response lost", request=request)
+        return httpx.Response(
+            503, headers={primary_socket.PRIMARY_RETRY_HEADER: "1"} if failure == "draining" else {},
+            json={"detail": {"code": primary_socket.PRIMARY_WORKER_DRAINING}},
+        )
+
+    monkeypatch.setattr(httpx, "AsyncHTTPTransport", lambda **kwargs: httpx.MockTransport(respond))
+    response = await client.post(
+        "/api/v1/admin/system/plugins/install-from-registry",
+        json={**selection(entry()).model_dump(), "update_only": True},
+        headers={"X-CSRF-Token": token},
+    )
+    assert response.status_code == 503, response.text
+    assert response.json()["detail"]["code"] == code
+    assert response.headers.get("Retry-After") == retry_after
+    assert attempts == attempt_count
+
+
 async def test_restore_continues_after_one_plugin_has_a_disk_error(monkeypatch, db_session):
     available = {
         key: system.CatalogRelease.model_validate(entry(plugin_key=key, zip_path=f"{key}-1.0.0.zip"))

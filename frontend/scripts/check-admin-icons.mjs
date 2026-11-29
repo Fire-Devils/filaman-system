@@ -74,6 +74,12 @@ try {
 
   await page.setViewportSize({ width: 320, height: 900 })
   await page.goto(`${origin}/admin/backup`)
+  const menu = await page.locator('#sidebar-toggle').boundingBox()
+  const back = await page.getByRole('link', { name: 'Back to Admin' }).boundingBox()
+  assert.ok(menu && back && menu.width >= 44 && menu.height >= 44 && back.height >= 44
+    && menu.x + menu.width <= back.x
+    && Math.abs(menu.y + menu.height / 2 - back.y - back.height / 2) <= 1,
+  'Phone menu and Back to Admin share one row with separate touch targets')
   const backup = page.locator('#sqlite-backups-tbody tr').filter({ hasText: backupName })
   const filename = await backup.getByText(backupName).boundingBox()
   const date = await backup.locator('td').nth(1).boundingBox()

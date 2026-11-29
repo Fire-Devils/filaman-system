@@ -50,6 +50,7 @@ import FormDialog from '../../components/FormDialog.astro'
     :global(#install-modal .fm-form-dialog-header) { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
     :global(#install-modal .fm-header-actions) { display: contents; }
     .plugin-install-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--inline-gap); }
+    .plugin-dismiss-actions { display: flex; gap: var(--inline-gap); }
     .plugin-install-feedback { grid-column: 1 / -1; display: grid; gap: 8px; overflow-wrap: anywhere; }
     .plugin-install-feedback:not(:has(> :not([hidden]))) { display: none; }
     @media (min-width: 641px) {
@@ -167,6 +168,9 @@ import FormDialog from '../../components/FormDialog.astro'
       :global(#detail-close), :global(body:has(.plugin-admin) #fm-confirm-overlay .fm-btn) { min-height: 44px; }
       .catalog-tools input { font-size: 1rem; }
       :global(#install-modal .fm-form-dialog-header) { overflow-wrap: anywhere; }
+      .plugin-install-actions { display: contents; }
+      .plugin-dismiss-actions { grid-column: 2; }
+      #install-submit, #catalog-update-all { grid-column: 1 / -1; justify-self: start; white-space: normal; }
       :global(body:has(.plugin-admin) #fm-confirm-overlay .fm-modal) { padding: 20px; }
       :global(body:has(.plugin-admin) #fm-confirm-overlay .fm-modal-actions .fm-btn) {
         flex: 1 1 auto; padding-inline: 12px; white-space: normal;
@@ -220,6 +224,9 @@ import FormDialog from '../../components/FormDialog.astro'
   <FormDialog id="install-modal" handbook="adminPluginInstall" titleId="install-title" titleKey="admin.installPlugin" title="Install Plugin" wide>
     <Fragment slot="actions">
       <div class="plugin-install-actions">
+        <div class="plugin-dismiss-actions" data-help-slot>
+          <button type="button" id="install-cancel" data-dialog-close class="fm-btn fm-btn-outline" data-i18n="common.cancel">Cancel</button>
+        </div>
         <button type="submit" form="install-form" id="install-submit" class="fm-btn fm-btn-primary" disabled>
           <svg width="16" height="16" aria-hidden="true"><use href="/icons.svg?v=2#icon-plugin" /></svg>
           <span data-i18n="admin.installPlugin">Install Plugin</span>
@@ -228,7 +235,6 @@ import FormDialog from '../../components/FormDialog.astro'
           <svg width="16" height="16" aria-hidden="true"><use href="/icons.svg?v=2#icon-change-status" /></svg>
           <span data-i18n="admin.pluginUpdateAll">Update All</span>
         </button>
-        <button type="button" id="install-cancel" data-dialog-close class="fm-btn fm-btn-outline" data-i18n="common.cancel">Cancel</button>
       </div>
       <span id="catalog-progress" class="fm-sr-only" role="status"></span>
       <div class="plugin-install-feedback">
@@ -649,7 +655,7 @@ import FormDialog from '../../components/FormDialog.astro'
           showUpdateMessage(key, '')
           try {
             const startedAt = installedListRequest
-            const result = await installRelease(release)
+            const result = await installRelease(release, bulk)
             installedAny = true
             applyInstalledPlugin(result.plugin, startedAt)
             if (fromCatalog) {
@@ -1014,11 +1020,22 @@ import FormDialog from '../../components/FormDialog.astro'
       })
     }
 
-    function installRelease({ plugin_key, version, release_id, update_available }: RegistryPlugin) {
-      panelSignal.throwIfAborted()
-      return api.post<InstallResult>('/admin/system/plugins/install-from-registry', {
-        plugin_key, version, release_id, ...(update_available ? { update_only: true } : {}),
-      })
+    async function installRelease({ plugin_key, version, release_id, update_available }: RegistryPlugin, waitForHandoff = false) {
+      const deadline = performance.now() + 90_000
+      for (;;) {
+        panelSignal.throwIfAborted()
+        try {
+          return await api.post<InstallResult>('/admin/system/plugins/install-from-registry', {
+            plugin_key, version, release_id, ...(update_available ? { update_only: true } : {}),
+          })
+        } catch (err) {
+          // Only replay if the proxy confirms the install never reached a worker.
+          if (!waitForHandoff || !(err instanceof ApiError) || err.status !== 503 || err.retryAfter !== '1'
+            || !['primary_worker_draining', 'primary_proxy_failed'].includes(err.code)
+            || performance.now() + 1000 > deadline) throw err
+        }
+        await new Promise(resolve => setTimeout(resolve, 1000))
+      }
     }
 
     function applyInstalledPlugin(plugin: Plugin, startedAt: number) {

@@ -157,11 +157,19 @@ try {
       const bounds = header.getBoundingClientRect()
       return bounds.top >= 0 && bounds.bottom <= innerHeight
     }), 'The title remains visible after scrolling')
+    if (await page.evaluate(() => innerWidth <= 599)) {
+      assert.ok(await toolbar.evaluate(header => {
+        const back = header.querySelector('.fm-admin-back').getBoundingClientRect()
+        const menu = document.getElementById('sidebar-toggle').getBoundingClientRect()
+        return menu.right <= back.left && Math.abs((menu.top + menu.bottom) / 2 - (back.top + back.bottom) / 2) <= 1
+      }), 'The pinned Back link stays beside the phone menu')
+    }
     assert.ok(await toolbar.evaluate(header => {
       const tables = header.parentElement.querySelector('.sidebar-settings-lists').getBoundingClientRect()
       const feedback = header.querySelector('.sidebar-settings-feedback').getBoundingClientRect()
       const buttons = header.querySelector('.fm-list-controls').getBoundingClientRect()
-      // The controls row (Save, Defaults, help button) ends at the table edge
+      const help = header.querySelector('.fm-help-btn')
+      if (help?.parentElement.hasAttribute('data-mobile-help-slot') !== (innerWidth <= 640)) return false
       if (Math.abs(tables.right - buttons.right) >= 1) return false
       const centerY = rect => rect.top + rect.height / 2
       if (innerWidth <= 599) return feedback.bottom <= buttons.top

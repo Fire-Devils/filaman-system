@@ -24,6 +24,13 @@ describe('placeHandbookButton', () => {
     expect(link.getAttribute('href')).toContain('/Docs/')
   })
 
+  it('uses the title slot on mobile and the action slot on desktop', () => {
+    page('<header><div data-mobile-help-slot><h1>Spools</h1></div><div data-help-slot></div></header>')
+    const main = document.querySelector('main')!
+    expect(findHelpSlot(main, true)?.parent).toBe(main.querySelector('[data-mobile-help-slot]'))
+    expect(findHelpSlot(main, false)?.parent).toBe(main.querySelector('[data-help-slot]'))
+  })
+
   it('uses the toolbar itself without controls, and the h1 row as fallback', () => {
     page('<div class="fm-list-toolbar"><h1>Log</h1></div>')
     expect(findHelpSlot(document.querySelector('main')!)?.parent.className).toBe('fm-list-toolbar')
@@ -35,10 +42,18 @@ describe('placeHandbookButton', () => {
     expect(placeHandbookButton()).toBeNull()
   })
 
+  it('keeps page help out of a dialog with its own help slot', () => {
+    page('<header><h1>Plugins</h1></header><dialog><header data-help-slot><h2>Browse Plugins</h2></header></dialog>', '/admin/system')
+    const link = placeHandbookButton()!
+    placeDialogHelpButtons()
+    expect(link.previousElementSibling?.tagName).toBe('H1')
+    expect(document.querySelectorAll('dialog .fm-help-btn')).toHaveLength(1)
+  })
+
   it('does not duplicate and refreshes the href on click with an open dialog', () => {
     page('<div class="detail-page-toolbar"><a>back</a></div><dialog open data-handbook="spoolRfid"></dialog>', '/spools/9')
-    placeHandbookButton()
     const link = placeHandbookButton()!
+    expect(placeHandbookButton()).toBe(link)
     expect(document.querySelectorAll('.fm-help-btn').length).toBe(1)
     link.dispatchEvent(new Event('pointerdown'))
     expect(link.href).toBe('https://docu.filaman.app/Docs/De/07-Spulen#rfid-tags-einer-spule')
