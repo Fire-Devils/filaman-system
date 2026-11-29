@@ -1,6 +1,20 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "feature", "text": "Waage (ESP32): FilaMan zeigt die Änderungen jeder Firmware-Version an: unter Admin → Geräte, im neuen Reiter „Waage (ESP32)“ des Changelogs und als Hinweis nach einem Update. Die Texte werden live aus dem Firmware-Projekt geladen." },
+          { "type": "fix", "text": "Geräte: Die Firmware-Tabelle lässt sich auf dem Handy seitlich scrollen, die Knöpfe sind wieder erreichbar und Text bricht nicht mehr mitten im Wort um." }
+        ],
+        "en": [
+          { "type": "feature", "text": "Scale (ESP32): FilaMan shows the changes of every firmware version: under Admin → Devices, in the new \"Scale (ESP32)\" tab of the changelog and as a notice after an update. The texts are loaded live from the firmware project." },
+          { "type": "fix", "text": "Devices: the firmware table scrolls sideways on phones, its buttons are reachable again and text no longer breaks in the middle of a word." }
+        ]
+      }
+    },
+    {
       "version": "2.18.0",
       "date": "",
       "changes": {

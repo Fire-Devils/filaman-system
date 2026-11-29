@@ -20,7 +20,7 @@ import FormDialog from '../../components/FormDialog.astro'
     </div>
   </div>
 
-  <section class="fm-card fm-admin-table" id="firmware-section" style="margin-top:var(--section-gap, 16px)">
+  <section class="fm-card fm-admin-table" id="firmware-section" style="padding:0;margin-top:var(--section-gap, 16px)">
     <div class="fm-admin-actions" style="padding:12px 16px;justify-content:space-between">
       <strong data-i18n="admin.deviceFirmware">Firmware</strong>
       <span>
@@ -35,13 +35,13 @@ import FormDialog from '../../components/FormDialog.astro'
     <div id="firmware-update-hint" class="hidden" style="padding:0 16px"></div>
     <div id="firmware-error" class="fm-alert-error hidden" role="alert" style="margin:8px 16px"></div>
     <ul id="firmware-github-result" class="fm-field-hint hidden" style="padding:0 16px 8px 32px" aria-live="polite"></ul>
-    <table class="fm-table">
+    <div class="fm-table-scroll fm-devices-table"><table class="fm-table">
       <thead><tr>
         <th data-i18n="admin.firmwareProject">Project</th><th data-i18n="admin.firmwareVersion">Version</th><th data-i18n="admin.firmwareSize">Size</th>
         <th data-i18n="admin.firmwareDate">Uploaded</th><th style="text-align:right" data-i18n="common.actions">Actions</th>
       </tr></thead>
       <tbody id="firmware-table"><tr><td colspan="5" data-i18n="common.loading">Loading...</td></tr></tbody>
-    </table>
+    </table></div>
   </section>
 
   <template id="device-editor-template">
