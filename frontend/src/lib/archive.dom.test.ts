@@ -1,17 +1,21 @@
 // @vitest-environment happy-dom
-import { bootAstroPage } from '../../tests/helpers/astro-page'
-import { afterEach, expect, it, vi } from 'vitest'
+import { appendTableRowsInHappyDom, bootAstroPage } from '../../tests/helpers/astro-page'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import * as i18n from './i18n'
 import * as colors from './colors'
 import * as archive from './archive'
 import * as format from './format'
-import { api } from './api'
+import { api, ApiError } from './api'
 import { hasPermission } from './auth'
 import { escapeHtml } from './extra-fields'
+import { initColumnPicker } from './column-picker'
+import { initInventoryScroll } from './inventory-scroll'
+import { tableAction } from './table-actions'
+import * as filters from './table-column-filters'
 
 let user: unknown
 const dependencies = () => ({
-  ...i18n, ...colors, ...archive, ...format, api, hasPermission, escapeHtml,
+  ...i18n, ...colors, ...archive, ...format, ...filters, api, ApiError, hasPermission, escapeHtml, initColumnPicker, initInventoryScroll, tableAction,
   initI18n: async () => {}, initCurrency: async () => 'EUR', isAbortError: () => false,
   getMe: async () => user,
 })
@@ -31,6 +35,9 @@ const response = (over: Record<string, unknown> = {}) => ({
   ...over,
 })
 
+beforeEach(() => {
+  vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} })
+})
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); document.body.replaceChildren(); localStorage.clear(); sessionStorage.clear() })
 
 it('renders rows safely, debounces search and applies group filters on top of the current ones', async () => {
@@ -71,6 +78,17 @@ it('renders rows safely, debounces search and applies group filters on top of th
   await vi.waitFor(() => expect(calls.at(-1)!.searchParams.get('year')).toBe('2025'))
   expect(calls.at(-1)!.searchParams.get('search')).toBe('plat')
   expect(calls.at(-1)!.searchParams.has('group_by')).toBe(false)
+
+  const clear = document.querySelector<HTMLButtonElement>('#filter-clear')!
+  expect(clear.classList.contains('fm-filter-reset')).toBe(true)
+  expect(clear.hidden).toBe(false)
+  clear.click()
+  await vi.waitFor(() => expect(document.querySelector('#archive-body tr[data-spool-id="5"]')).not.toBeNull())
+  expect(calls.at(-1)!.searchParams.has('search')).toBe(false)
+  expect(calls.at(-1)!.searchParams.has('group_by')).toBe(false)
+  expect(search.value).toBe('')
+  expect(group.value).toBe('')
+  expect(clear.hidden).toBe(true)
 })
 
 it('hides actions without permission and restores through the bulk status endpoint', async () => {
@@ -88,6 +106,7 @@ it('hides actions without permission and restores through the bulk status endpoi
   expect(document.querySelector('[data-action="buy-again"]')).toBeNull()
   document.querySelector<HTMLButtonElement>('[data-action="restore"]')!.click()
   await vi.waitFor(() => expect(posts).toHaveLength(1))
+  await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>('#ar-refresh')!.disabled).toBe(false))
   expect(posts[0].url).toBe('/api/v1/spools/bulk/status')
   expect(posts[0].body).toEqual({ spool_ids: [5], status: 'opened' })
 })
@@ -106,4 +125,176 @@ it('stores only whitelisted fields for buy again', async () => {
   document.querySelector<HTMLButtonElement>('[data-action="buy-again"]')!.click()
   await vi.waitFor(() => expect(sessionStorage.getItem('filaman_duplicate_spool')).not.toBeNull())
   expect(JSON.parse(sessionStorage.getItem('filaman_duplicate_spool')!)).toEqual({ filament_id: 2, initial_total_weight_g: 1000, purchase_price: 9 })
+})
+
+it('filters the full archive, appends batches, refreshes the filtered view and confirms permanent deletion', async () => {
+  i18n.setLang('en')
+  user = admin
+  const calls: URL[] = []
+  const deletes: unknown[] = []
+  const initial = response()
+  let records = Array.from({ length: 51 }, (_, index) => ({
+    ...initial.items[0], id: index + 1, filament_name: `Filament ${index + 1}`,
+  }))
+  vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
+    if (init?.method === 'DELETE') {
+      expect(input).toBe('/api/v1/spools/bulk?archived_only=true')
+      const body = JSON.parse(String(init.body))
+      deletes.push(body)
+      records = records.filter(record => !body.spool_ids.includes(record.id))
+      return Response.json({})
+    }
+    const url = new URL(input, 'http://test')
+    calls.push(url)
+    const page = Number(url.searchParams.get('page'))
+    const size = Number(url.searchParams.get('page_size'))
+    return Response.json(response({
+      items: records.slice((page - 1) * size, page * size), total: records.length, page, page_size: size,
+    }))
+  }))
+  const confirm = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+  Object.assign(window, { __fmConfirm: confirm, __fmSuccess: vi.fn(async () => true) })
+  await boot()
+  const body = document.querySelector<HTMLTableSectionElement>('#archive-body')!
+  appendTableRowsInHappyDom(body)
+  const more = document.querySelector<HTMLButtonElement>('.fm-inventory-more button')!
+  expect(body.querySelectorAll('tr')).toHaveLength(50)
+  const refresh = document.querySelector<HTMLButtonElement>('#ar-refresh')!
+  const dateSort = document.querySelector<HTMLButtonElement>('th.col-archived .fm-header-sort-trigger')!
+  dateSort.click()
+  await vi.waitFor(() => expect(refresh.disabled).toBe(false))
+  expect(calls.at(-1)?.searchParams.get('sort_order')).toBe('asc')
+  document.querySelector<HTMLButtonElement>('th.col-material .fm-header-filter-trigger')!.click()
+  const panel = document.querySelector<HTMLElement>('.fm-header-filter-panel.open')!
+  panel.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click()
+  Array.from(panel.querySelectorAll('button')).find(button => button.textContent === i18n.t('filters.apply'))!.click()
+  await vi.waitFor(() => expect(refresh.disabled).toBe(false))
+  expect(calls.at(-1)?.searchParams.getAll('material')).toEqual(['PLA'])
+
+  const firstRow = body.firstElementChild
+  more.click()
+  await vi.waitFor(() => expect(body.querySelectorAll('tr')).toHaveLength(51))
+  expect(body.firstElementChild).toBe(firstRow)
+  records[50].filament_name = 'Updated filament'
+  refresh.click()
+  await vi.waitFor(() => expect(body.textContent).toContain('Updated filament'))
+  expect(calls.at(-1)?.searchParams.getAll('material')).toEqual(['PLA'])
+
+  const remove = () => body.querySelector<HTMLButtonElement>('[data-id="51"][data-action="delete"]')!.click()
+  expect(body.querySelector('[data-action="delete"] use')?.getAttribute('href')).toContain('#icon-trash')
+  remove()
+  await vi.waitFor(() => expect(confirm).toHaveBeenCalledTimes(1))
+  expect(deletes).toEqual([])
+  remove()
+  await vi.waitFor(() => expect(body.querySelectorAll('tr')).toHaveLength(50))
+  expect(deletes).toEqual([{ spool_ids: [51], permanent: true }])
+  expect(body.textContent).not.toContain('Updated filament')
+})
+
+it('drops vanished selections, blocks pending deletes and updates the summary after a list repair', async () => {
+  i18n.setLang('en')
+  user = admin
+  const initial = response()
+  let records = Array.from({ length: 52 }, (_, index) => ({ ...initial.items[0], id: index + 1 }))
+  const fetch = vi.fn(async (input: string, init?: RequestInit) => {
+    if (init?.method === 'DELETE') throw new Error('A stale selection was sent for deletion')
+    const params = new URL(input, 'http://test').searchParams
+    const page = Number(params.get('page'))
+    const size = Number(params.get('page_size'))
+    return Response.json(response({
+      items: records.slice((page - 1) * size, page * size),
+      total: records.length,
+      summary: { ...initial.summary, spool_count: records.length },
+    }))
+  })
+  vi.stubGlobal('fetch', fetch)
+  let confirm!: (value: boolean) => void
+  const alert = vi.fn()
+  Object.assign(window, { __fmConfirm: () => new Promise<boolean>(resolve => { confirm = resolve }), __fmAlert: alert })
+  await boot()
+  const body = document.querySelector<HTMLTableSectionElement>('#archive-body')!
+  appendTableRowsInHappyDom(body)
+  body.querySelector<HTMLInputElement>('[data-spool-id="1"] input')!.click()
+  document.querySelector<HTMLButtonElement>('#ar-bulk-delete')!.click()
+
+  records = records.slice(1)
+  document.querySelector<HTMLButtonElement>('.fm-inventory-more button')!.click()
+  await vi.waitFor(() => expect(body.querySelector('tr[data-spool-id="52"]')).not.toBeNull())
+  expect(body.querySelector('tr[data-spool-id="1"]')).toBeNull()
+  expect(document.querySelector('#ar-bulk')!.classList.contains('hidden')).toBe(true)
+  expect(document.querySelector('[data-inventory-count]')!.textContent).toBe('Spools: 51')
+  expect(document.querySelector('#kpi-count')!.textContent).toBe('51')
+
+  confirm(true)
+  await vi.waitFor(() => expect(alert).toHaveBeenCalled())
+  expect(fetch.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false)
+})
+
+it('drops only vanished facet choices after refresh and clears the remaining filter', async () => {
+  i18n.setLang('en')
+  user = admin
+  const initial = response()
+  const calls: URLSearchParams[] = []
+  let materials = ['PLA', 'PETG', 'ABS']
+  vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+    const params = new URL(input, 'http://test').searchParams
+    calls.push(params)
+    return Response.json(response({ filter_options: { ...initial.filter_options, materials } }))
+  }))
+  await boot()
+  const refresh = document.querySelector<HTMLButtonElement>('#ar-refresh')!
+  document.querySelector<HTMLButtonElement>('th.col-material .fm-header-filter-trigger')!.click()
+  const panel = document.querySelector<HTMLElement>('.fm-header-filter-panel.open')!
+  for (const material of ['PLA', 'PETG']) panel.querySelector<HTMLInputElement>(`input[data-value="${material}"]`)!.click()
+  Array.from(panel.querySelectorAll('button')).find(button => button.textContent === i18n.t('filters.apply'))!.click()
+  await vi.waitFor(() => expect(refresh.disabled).toBe(false))
+  expect(calls.at(-1)?.getAll('material')).toEqual(['PLA', 'PETG'])
+
+  materials = ['PETG', 'ABS']
+  refresh.click()
+  await vi.waitFor(() => expect(calls.at(-1)?.getAll('material')).toEqual(['PETG']))
+  await vi.waitFor(() => expect(refresh.disabled).toBe(false))
+  const clear = document.querySelector<HTMLButtonElement>('#filter-clear')!
+  expect(clear.hidden).toBe(false)
+  clear.click()
+  await vi.waitFor(() => expect(refresh.disabled).toBe(false))
+  expect(calls.at(-1)?.has('material')).toBe(false)
+  expect(clear.hidden).toBe(true)
+})
+
+it('keeps grouped rows and their selections when loading more fails, then retries the page', async () => {
+  i18n.setLang('en')
+  user = admin
+  const initial = response()
+  const row = initial.items[0]
+  let nextPageAttempts = 0
+  vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+    const params = new URL(input, 'http://test').searchParams
+    if (!params.has('year')) return Response.json(response())
+    if (params.get('page') === '2') {
+      if (++nextPageAttempts === 1) return new Response('{}', { status: 503 })
+      return Response.json(response({ items: [{ ...row, id: 6 }], total: 2 }))
+    }
+    return Response.json(response({ total: 2 }))
+  }))
+  await boot()
+  const group = document.querySelector<HTMLSelectElement>('#ar-group')!
+  group.value = 'year'
+  group.dispatchEvent(new Event('change', { bubbles: true }))
+  await vi.waitFor(() => expect(document.querySelector('.ar-group-head')).not.toBeNull())
+  document.querySelector<HTMLButtonElement>('.ar-group-head')!.click()
+  const body = document.querySelector<HTMLElement>('.ar-group-body')!
+  await vi.waitFor(() => expect(body.querySelector('[data-more]')).not.toBeNull())
+  appendTableRowsInHappyDom(body.querySelector('tbody')!)
+  const selected = body.querySelector<HTMLInputElement>('input.ar-select')!
+  selected.click()
+  const more = body.querySelector<HTMLButtonElement>('[data-more]')!
+  more.click()
+  await vi.waitFor(() => expect(more.textContent).toBe(i18n.t('common.retry')))
+  expect(body.contains(selected) && selected.checked).toBe(true)
+  expect(more.disabled).toBe(false)
+  more.click()
+  await vi.waitFor(() => expect(body.querySelector('tr[data-spool-id="6"]')).not.toBeNull())
+  expect(nextPageAttempts).toBe(2)
+  expect(body.contains(selected) && selected.checked).toBe(true)
 })

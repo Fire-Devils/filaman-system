@@ -1111,9 +1111,30 @@ async def delete_spools_bulk(
     data: BulkSpoolDeleteRequest,
     db: DBSession,
     principal=RequirePermission("spools:delete"),
+    archived_only: bool = False,
 ):
     """Bulk archive or permanently delete multiple spools."""
     if data.permanent:
+        if archived_only:
+            spool_ids = set(data.spool_ids)
+            if db.get_bind().dialect.name == "sqlite":
+                # SQLite needs a write transaction before checking the current status.
+                await db.execute(
+                    update(Spool)
+                    .where(Spool.id.in_(spool_ids))
+                    .values(updated_at=Spool.updated_at)
+                    .execution_options(synchronize_session=False)
+                )
+            archived = select(SpoolStatus.id).where(SpoolStatus.key == "archived").scalar_subquery()
+            locked_ids = await db.scalars(
+                select(Spool.id)
+                .where(Spool.id.in_(spool_ids), Spool.status_id == archived)
+                .order_by(Spool.id)
+                .with_for_update()
+            )
+            if set(locked_ids) != spool_ids:
+                await db.rollback()
+                raise HTTPException(status_code=409, detail="Selected spools are no longer archived")
         await preserve_spool_statistics(db, data.spool_ids)
         result = await db.execute(delete(Spool).where(Spool.id.in_(data.spool_ids)))
         count = result.rowcount
@@ -1155,11 +1176,12 @@ async def list_all_spool_events(
     search: str | None = Query(None, max_length=200),
     sort_by: str = Query(
         "event_at",
-        pattern="^(spool|manufacturer|material|mfr_color|location|event_type|event_at|weight|note)$",
+        pattern="^(spool|manufacturer|material|mfr_color|location|filament|event_type|event_at|weight|note)$",
     ),
     sort_order: str = Query("desc", pattern="^(asc|desc)$"),
     filters: str | None = Query(None, max_length=10000),
     timezone_name: str = Query("UTC", max_length=100),
+    include_filament_name: bool = False,
 ):
     from app.services.spool_event_filters import (
         spool_event_filter_conditions,
@@ -1179,8 +1201,12 @@ async def list_all_spool_events(
         "weight": ((SpoolEvent.measured_weight_g, SpoolEvent.delta_weight_g), "number"),
         "note": (SpoolEvent.note, "text"),
     }
+    if sort_by == "filament" and not include_filament_name:
+        raise HTTPException(status_code=422, detail="Filament sorting requires include_filament_name")
+    if include_filament_name:
+        columns["filament"] = (Filament.designation, "text")
     query = select(SpoolEvent)
-    if search or filters or sort_by in {"manufacturer", "material", "mfr_color", "location"}:
+    if search or filters or sort_by in {"manufacturer", "material", "mfr_color", "location", "filament"}:
         query = (
             query.outerjoin(Spool, SpoolEvent.spool_id == Spool.id)
             .outerjoin(
@@ -1245,6 +1271,8 @@ async def list_all_spool_events(
                 filament.manufacturer.name if filament.manufacturer else None
             )
             resp.manufacturer_color_name = filament.manufacturer_color_name
+            if include_filament_name:
+                resp.filament_name = filament.designation
             resp.material_type = filament.material_type
             resp.colors = [
                 SpoolEventColor(

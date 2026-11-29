@@ -1838,6 +1838,7 @@
     }
   },
   "spoolLog": {
+    "eventCount": "{count} Ereignisse",
     "eventTypes": {
       "print_consumption": "Druck",
       "measurement": "Wiegung",
@@ -1860,7 +1861,7 @@
     "deletedSpool": "Gelöschte Spule",
     "eventSpoolDeleted": "Spule gelöscht",
     "spool": "Spule",
-    "eventType": "Typ",
+    "eventType": "Ereignistyp",
     "eventDate": "Datum",
     "eventWeight": "Gewicht",
     "eventNote": "Notiz",
@@ -1931,6 +1932,8 @@
     "deleteBookedConfirm": "Druck \"{name}\" löschen? Die gebuchten Verbräuche bleiben auf den Spulen bestehen."
   },
   "archive": {
+    "noLongerArchived": "Mindestens eine ausgewählte Spule ist nicht mehr archiviert.",
+    "refresh": "Aktualisieren",
     "title": "Archiv",
     "searchPlaceholder": "Filament, Hersteller, Farbe oder Charge suchen…",
     "manufacturer": "Hersteller",

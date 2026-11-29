@@ -7,8 +7,10 @@ import ColorEditorFields from '../../src/components/ColorEditorFields.astro'
 import InventoryLoadMore from '../../src/components/InventoryLoadMore.astro'
 import AdminHeader from '../../src/components/AdminHeader.astro'
 
-const components = { FormDialog, FormSection, ColorEditorFields, AdminHeader, InventoryLoadMore }
-const shellPattern = /<(FormDialog|FormSection|ColorEditorFields|AdminHeader|InventoryLoadMore)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/\1>)/g
+import InventoryTableToolbar from '../../src/components/InventoryTableToolbar.astro'
+
+const components = { FormDialog, FormSection, ColorEditorFields, AdminHeader, InventoryLoadMore, InventoryTableToolbar }
+const shellPattern = /<(FormDialog|FormSection|ColorEditorFields|AdminHeader|InventoryLoadMore|InventoryTableToolbar)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/\1>)/g
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor as new (...source: string[]) => (...values: unknown[]) => Promise<unknown>
 
 /** Page markup is not compiled by Astro here — only named shells are. Evaluate `attr={'string'}` so tests see the same attributes as `astro build`. */
@@ -53,4 +55,13 @@ export async function bootAstroPage(path: string, dependencies: Record<string, u
   }
   await new AsyncFunction('mountPanel', ...Object.keys(dependencies), transpileModule(source, { compilerOptions: { target: ScriptTarget.ES2022 } }).outputText)(mountPanel, ...Object.values(dependencies))
   await mounted
+}
+
+export function appendTableRowsInHappyDom(section: HTMLTableSectionElement) {
+  section.insertAdjacentHTML = (position, markup) => {
+    if (position !== 'beforeend') throw new Error('Expected appended table rows')
+    const batch = document.createElement('tbody')
+    batch.innerHTML = markup
+    section.append(...batch.children)
+  }
 }

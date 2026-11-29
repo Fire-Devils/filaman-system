@@ -465,3 +465,41 @@ async def test_log_filters_and_searches_by_location(auth_client, located_events)
         "/api/v1/spools/all-events", params={"search": "box beta"}
     )
     assert [item["id"] for item in response.json()["items"]] == [located_events[1].id]
+
+
+@pytest.mark.asyncio
+async def test_log_filament_names_are_opt_in_and_searchable(auth_client, db_session, log_events):
+    client, _ = auth_client
+    spool, _ = log_events
+    deleted = SpoolEvent(
+        spool_id=None,
+        filament_id=spool.filament_id,
+        event_type="spool_deleted",
+        event_at=datetime(2026, 2, 1, tzinfo=UTC),
+    )
+    db_session.add(deleted)
+    await db_session.commit()
+    path = "/api/v1/spools/all-events"
+
+    legacy = await client.get(path)
+    assert legacy.status_code == 200
+    assert all("filament_name" not in item for item in legacy.json()["items"])
+    legacy_search = await client.get(path, params={"search": "Silk"})
+    assert legacy_search.json()["total"] == 0
+
+    enriched = await client.get(
+        path, params={"include_filament_name": True, "search": "Silk", "sort_by": "filament"}
+    )
+    assert enriched.status_code == 200
+    assert enriched.json()["total"] == 31
+    assert all(item["filament_name"] == "Silk" for item in enriched.json()["items"])
+    assert enriched.json()["items"][0]["spool_id"] is None
+
+    filtered = await client.get(
+        path,
+        params={
+            "include_filament_name": True,
+            "filters": json.dumps({"filament": {"type": "text", "operator": "equals", "value": "Silk"}}),
+        },
+    )
+    assert filtered.json()["total"] == 31

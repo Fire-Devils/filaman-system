@@ -748,7 +748,7 @@
     "eventNote": "Note",
     "noEvents": "No events recorded",
     "eventSpoolFull": "Spool full",
-    "eventSpoolFullUndone": "Spool full undone",
+    "eventSpoolFullUndone": "Undid “Spool full”",
     "undoSpoolFull": "Undo",
     "undoSpoolFullConfirm": "Undo \"spool full\"? Empty spool weight and remaining weight will be restored to their previous values.",
     "undoSpoolFullFailed": "Undo failed",
@@ -1837,13 +1837,14 @@
     }
   },
   "spoolLog": {
+    "eventCount": "{count} events",
     "eventTypes": {
       "print_consumption": "Print",
       "measurement": "Weighing",
       "manual_adjust": "Correction",
       "move_location": "Moved",
       "spool_full": "Full spool",
-      "spool_full_undone": "Full undone",
+      "spool_full_undone": "Undid “Spool full”",
       "empty": "Empty",
       "spool_deleted": "Deleted",
       "status_change": "Status",
@@ -1859,7 +1860,7 @@
     "deletedSpool": "Deleted spool",
     "eventSpoolDeleted": "Spool deleted",
     "spool": "Spool",
-    "eventType": "Type",
+    "eventType": "Event type",
     "eventDate": "Date",
     "eventWeight": "Weight",
     "eventNote": "Note",
@@ -1930,6 +1931,8 @@
     "deleteBookedConfirm": "Delete print \"{name}\"? The booked consumption stays on the spools."
   },
   "archive": {
+    "noLongerArchived": "One or more selected spools are no longer archived.",
+    "refresh": "Refresh",
     "title": "Archive",
     "searchPlaceholder": "Search filament, manufacturer, colour or lot…",
     "manufacturer": "Manufacturer",

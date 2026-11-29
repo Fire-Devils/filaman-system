@@ -1837,6 +1837,7 @@
     }
   },
   "spoolLog": {
+    "eventCount": "{count} événements",
     "eventTypes": {
       "print_consumption": "Impression",
       "measurement": "Pesée",
@@ -1859,7 +1860,7 @@
     "deletedSpool": "Bobine supprimée",
     "eventSpoolDeleted": "Bobine supprimée",
     "spool": "Bobine",
-    "eventType": "Type",
+    "eventType": "Type d’événement",
     "eventDate": "Date",
     "eventWeight": "Poids",
     "eventNote": "Note",
@@ -1930,6 +1931,8 @@
     "deleteBookedConfirm": "Supprimer l'impression \"{name}\" ? La consommation déjà déduite reste sur les bobines."
   },
   "archive": {
+    "noLongerArchived": "Au moins une bobine sélectionnée n’est plus archivée.",
+    "refresh": "Actualiser",
     "title": "Archives",
     "searchPlaceholder": "Rechercher un filament, fabricant, couleur ou lot…",
     "manufacturer": "Fabricant",

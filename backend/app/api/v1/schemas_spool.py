@@ -278,6 +278,7 @@ class SpoolEventResponse(BaseModel):
     # null when the spool or its filament has since been deleted.
     manufacturer_name: str | None = None
     manufacturer_color_name: str | None = None
+    filament_name: str | None = Field(default=None, exclude_if=lambda value: value is None)
     material_type: str | None = None
     # Current location of the spool (not the location at event time).
     location_name: str | None = None

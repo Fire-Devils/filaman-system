@@ -181,3 +181,28 @@ async def test_analytics_counts_deleted_spools_exactly_once(auth_client, db_sess
     assert after["purchases"]["by_material"] == {"PLA": 30.0, "PETG": 10.0}
     # Deleting again changes nothing; the keeper is still a normal spool purchase.
     assert (await client.get(ANALYTICS, params=PARAMS)).json()["purchases"]["total"] == 40.0
+
+
+@pytest.mark.asyncio
+async def test_archive_permanent_delete_rejects_restored_spool_without_deleting_batch(auth_client, db_session):
+    client, csrf = auth_client
+    headers = {"X-CSRF-Token": csrf}
+    restored = await _spool(db_session, "archived")
+    archived = await _spool(db_session, "archived")
+    restored_id, archived_id = restored.id, archived.id
+    await db_session.commit()
+
+    status = await client.post("/api/v1/spools/bulk/status", json={"spool_ids": [restored_id], "status": "opened"}, headers=headers)
+    assert status.status_code == 200
+
+    path = "/api/v1/spools/bulk?archived_only=true"
+    response = await client.request("DELETE", path, json={"spool_ids": [restored_id, archived_id], "permanent": True}, headers=headers)
+    assert response.status_code == 409
+    assert (await client.get(f"/api/v1/spools/{restored_id}")).status_code == 200
+    assert (await client.get(f"/api/v1/spools/{archived_id}")).status_code == 200
+    assert await db_session.scalar(select(func.count()).where(SpoolEvent.event_type == SPOOL_DELETED_EVENT)) == 0
+
+    response = await client.request("DELETE", path, json={"spool_ids": [archived_id], "permanent": True}, headers=headers)
+    assert response.status_code == 200
+    assert response.json()["count"] == 1
+    assert (await client.get(f"/api/v1/spools/{restored_id}")).status_code == 200
