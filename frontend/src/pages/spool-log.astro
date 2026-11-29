@@ -17,6 +17,13 @@ import Layout from '../layouts/Layout.astro'
     </div>
     <button id="filter-clear-columns" class="fm-btn fm-btn-outline" type="button" data-i18n="common.clearColumnFilters">Clear column filters</button>
     <button id="filter-clear" class="fm-btn fm-btn-outline" type="button" data-i18n="common.clearAllFilters">Clear all filters</button>
+    <div class="col-picker-wrap">
+      <button id="btn-columns" type="button" class="fm-btn fm-btn-outline" style="padding: 5px 10px; font-size: 0.8rem; display: flex; align-items: center; gap: 5px; white-space: nowrap;">
+        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="M15 3v18"/></svg>
+        <span data-i18n="common.columns">Spalten</span>
+      </button>
+      <div id="columns-dropdown" class="col-picker-dropdown"></div>
+    </div>
   </div>
   <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px;">
     <div class="pagination-container" id="pagination-top" style="flex: 1;"></div>
@@ -30,6 +37,7 @@ import Layout from '../layouts/Layout.astro'
           <th class="sortable col-mfr-color" data-sort="mfr_color" data-i18n="spools.colMfrColor">Mfr. Color</th>
           <th class="sortable col-manufacturer" data-sort="manufacturer" data-i18n="spools.manufacturer">Manufacturer</th>
           <th class="sortable col-material" data-sort="material" data-i18n="spools.material">Material</th>
+          <th class="sortable col-location" data-sort="location" data-i18n="spools.location">Location</th>
           <th class="sortable col-event-type" data-sort="event_type" data-i18n="spoolLog.eventType">Type</th>
           <th class="sortable col-event-at" data-sort="event_at" data-i18n="spoolLog.eventDate">Date</th>
           <th class="sortable col-weight" data-sort="weight" data-i18n="spoolLog.eventWeight">Weight</th>
@@ -38,7 +46,7 @@ import Layout from '../layouts/Layout.astro'
       </thead>
       <tbody id="events-table">
         <tr>
-          <td colspan="8" style="text-align: center; color: var(--text-muted);" data-i18n="common.loading">Loading...</td>
+          <td colspan="9" style="text-align: center; color: var(--text-muted);" data-i18n="common.loading">Loading...</td>
         </tr>
       </tbody>
     </table>
@@ -52,6 +60,7 @@ import Layout from '../layouts/Layout.astro'
     import { toColorSwatchBackground } from '../lib/colors'
     import { escapeHtml } from '../lib/extra-fields'
     import { bindTableFilterControls, initHeaderColumnFilters, isColumnFilterActive, syncHeaderSortButtons, type ColumnFilterValue, type HeaderFilterDefinition } from '../lib/table-column-filters'
+    import { initColumnPicker } from '../lib/column-picker'
     import { mountPanel } from '../lib/panel-navigation'
     import { eventTypeLabel, getEventTypeStyle } from '../lib/spool-event-style'
     import { trackListHistory } from '../lib/inventory-scroll'
@@ -63,7 +72,7 @@ import Layout from '../layouts/Layout.astro'
     interface LogEvent {
       id: number; spool_id: number | null; event_type: string; event_at: string
       manufacturer_name: string | null; manufacturer_color_name: string | null
-      material_type: string | null; colors: EventColor[]
+      material_type: string | null; location_name?: string | null; colors: EventColor[]
       measured_weight_g: number | null; delta_weight_g: number | null; note: string | null
     }
 
@@ -108,7 +117,7 @@ import Layout from '../layouts/Layout.astro'
         if (panelSignal.aborted || isAbortError(error) || sequence !== requestSequence) return
         console.error('Failed to load events:', error)
         const tbody = document.getElementById('events-table')!
-        tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; color: var(--error-text);">${t('spoolLog.failedLoad')}</td></tr>`
+        tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: var(--error-text);">${t('spoolLog.failedLoad')}</td></tr>`
       }
     }
 
@@ -118,7 +127,7 @@ import Layout from '../layouts/Layout.astro'
       if (events.length === 0) {
         tbody.innerHTML = `
           <tr>
-            <td colspan="8" style="text-align: center; color: var(--text-muted);">${t('spoolLog.noEvents')}</td>
+            <td colspan="9" style="text-align: center; color: var(--text-muted);">${t('spoolLog.noEvents')}</td>
           </tr>
         `
         return
@@ -131,22 +140,23 @@ import Layout from '../layouts/Layout.astro'
               ? `<span style="color: var(--text-muted);">${t('spoolLog.deletedSpool')}</span>`
               : `<a href="/spools/${e.spool_id}" style="color: var(--accent); text-decoration: none; font-weight: 500;">#${e.spool_id}</a>`}
           </td>
-          <td style="padding: 12px; font-size: 0.85rem; color: var(--text); white-space: nowrap;">
+          <td class="col-mfr-color" style="padding: 12px; font-size: 0.85rem; color: var(--text); white-space: nowrap;">
             <span style="display: inline-flex; align-items: center; gap: 6px;">${renderMfrColorCell(e.colors, e.manufacturer_color_name)}</span>
           </td>
-          <td style="padding: 12px; font-size: 0.85rem; color: var(--text-muted);">${escapeHtml(e.manufacturer_name) || '-'}</td>
-          <td style="padding: 12px; font-size: 0.85rem; color: var(--text-muted);">${escapeHtml(e.material_type) || '-'}</td>
-          <td style="padding: 12px;">
+          <td class="col-manufacturer" style="padding: 12px; font-size: 0.85rem; color: var(--text-muted);">${escapeHtml(e.manufacturer_name) || '-'}</td>
+          <td class="col-material" style="padding: 12px; font-size: 0.85rem; color: var(--text-muted);">${escapeHtml(e.material_type) || '-'}</td>
+          <td class="col-location" style="padding: 12px; font-size: 0.85rem; color: var(--text-muted);">${escapeHtml(e.location_name) || '-'}</td>
+          <td class="col-event-type" style="padding: 12px;">
             <span class="fm-pill" style="${getEventTypeStyle(e.event_type)}">${escapeHtml(eventTypeLabel(e.event_type, t))}</span>
           </td>
-          <td style="padding: 12px; font-size: 0.85rem; color: var(--text-muted);">
+          <td class="col-event-at" style="padding: 12px; font-size: 0.85rem; color: var(--text-muted);">
             ${new Date(e.event_at).toLocaleString()}
           </td>
-          <td style="padding: 12px; font-family: monospace; font-size: 0.85rem;">
+          <td class="col-weight" style="padding: 12px; font-family: monospace; font-size: 0.85rem;">
             ${e.measured_weight_g !== null ? e.measured_weight_g + ' g' : ''}
             ${e.delta_weight_g !== null ? (e.delta_weight_g > 0 ? '+' : '') + e.delta_weight_g + ' g' : ''}
           </td>
-          <td style="padding: 12px; font-size: 0.85rem; color: var(--text-muted);">${escapeHtml(e.note) || '-'}</td>
+          <td class="col-note" style="padding: 12px; font-size: 0.85rem; color: var(--text-muted);">${escapeHtml(e.note) || '-'}</td>
         </tr>
       `).join('')
     }
@@ -279,6 +289,7 @@ import Layout from '../layouts/Layout.astro'
       ['mfr_color', 'spools.colMfrColor', 'col-mfr-color', 'text'],
       ['manufacturer', 'spools.manufacturer', 'col-manufacturer', 'text'],
       ['material', 'spools.material', 'col-material', 'text'],
+      ['location', 'spools.location', 'col-location', 'text'],
       ['event_type', 'spoolLog.eventType', 'col-event-type', 'text'],
       ['event_at', 'spoolLog.eventDate', 'col-event-at', 'date'],
       ['weight', 'spoolLog.eventWeight', 'col-weight', 'number'],
@@ -293,6 +304,21 @@ import Layout from '../layouts/Layout.astro'
       },
     }))
     const headerFilters = initHeaderColumnFilters(table, definitions, panelSignal)
+    // Column keys follow the col-* classes on header and body cells.
+    const logColumns = [
+      ['spool-id', 'spoolLog.spool'], ['mfr-color', 'spools.colMfrColor'], ['manufacturer', 'spools.manufacturer'],
+      ['material', 'spools.material'], ['location', 'spools.location'], ['event-type', 'spoolLog.eventType'],
+      ['event-at', 'spoolLog.eventDate'], ['weight', 'spoolLog.eventWeight'], ['note', 'spoolLog.eventNote'],
+    ]
+    initColumnPicker({
+      signal: panelSignal,
+      storageKey: 'filaman-columns-spool-log',
+      defaultVisible: logColumns.map(([key]) => key),
+      groups: [{ heading: t('common.columnsStandard'), columns: logColumns.map(([key, label]) => ({ key, label: t(label) })) }],
+      btnId: 'btn-columns',
+      dropdownId: 'columns-dropdown',
+      resetLabel: t('common.columnsReset'),
+    })
     function syncSort() {
       table.querySelectorAll('th[data-sort]').forEach(cell => {
         cell.classList.toggle('sort-asc', cell.getAttribute('data-sort') === sortKey && sortDirection === 'asc')

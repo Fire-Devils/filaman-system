@@ -7,8 +7,9 @@ import * as colors from './colors'
 import { escapeHtml } from './extra-fields'
 import { trackListHistory } from './inventory-scroll'
 import * as eventStyle from './spool-event-style'
+import { initColumnPicker } from './column-picker'
 
-const dependencies = { ...filters, ...i18n, ...colors, ...eventStyle, escapeHtml, trackListHistory, initI18n: async () => {}, getAbortSignal: () => undefined, isAbortError: () => false }
+const dependencies = { ...filters, ...i18n, ...colors, ...eventStyle, escapeHtml, initColumnPicker, trackListHistory, initI18n: async () => {}, getAbortSignal: () => undefined, isAbortError: () => false }
 const boot = () => bootAstroPage('spool-log', dependencies)
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); document.body.replaceChildren(); localStorage.clear() })
 
@@ -21,7 +22,7 @@ it('sends search, numeric column filters and sorting to the API and renders even
     return Response.json({ total: 1, page: 1, page_size: 50, items: [{
       id: 1, spool_id: 8, event_type: '<img src=x onerror=alert(1)>',
       event_at: '2026-01-01T12:00:00Z', measured_weight_g: 60.1, delta_weight_g: null,
-      note: '<img src=x onerror=alert(2)>', manufacturer_name: 'München', material_type: 'PLA', colors: [],
+      note: '<img src=x onerror=alert(2)>', manufacturer_name: 'München', material_type: 'PLA', location_name: 'Regal <A>', colors: [],
     }] })
   }))
   await boot()
@@ -29,6 +30,9 @@ it('sends search, numeric column filters and sorting to the API and renders even
   expect(document.querySelector('#events-table img')).toBeNull()
   expect(document.querySelector('#events-table')!.textContent).toContain('<img')
   expect(document.querySelector('#events-table')!.textContent).toContain('60.1 g')
+  expect(document.querySelector('#events-table td.col-location')!.textContent).toBe('Regal <A>')
+  document.querySelector<HTMLButtonElement>('#btn-columns')!.click()
+  expect(document.querySelector('#columns-dropdown input[data-col="location"]')).not.toBeNull()
   const search = document.querySelector<HTMLInputElement>('#filter-search')!
   expect(search).not.toBeNull()
   search.value = '100% & München'

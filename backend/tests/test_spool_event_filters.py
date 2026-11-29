@@ -4,7 +4,14 @@ import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from app.models import Filament, Manufacturer, Spool, SpoolEvent, SpoolStatus
+from app.models import (
+    Filament,
+    Location,
+    Manufacturer,
+    Spool,
+    SpoolEvent,
+    SpoolStatus,
+)
 from sqlalchemy import select
 
 
@@ -369,3 +376,92 @@ async def test_log_rejects_deeply_nested_filter_json(auth_client):
         "/api/v1/spools/all-events", params={"filters": "[" * 1500 + "0" + "]" * 1500}
     )
     assert response.status_code == 422
+
+
+@pytest.fixture
+async def located_events(db_session):
+    manufacturer = Manufacturer(name="Loc Maker")
+    db_session.add(manufacturer)
+    await db_session.flush()
+    filament = Filament(
+        manufacturer_id=manufacturer.id,
+        designation="Basic",
+        material_type="PETG",
+        diameter_mm=1.75,
+    )
+    shelf, box = Location(name="Shelf Alpha"), Location(name="Box Beta")
+    db_session.add_all([filament, shelf, box])
+    await db_session.flush()
+    status_id = await db_session.scalar(
+        select(SpoolStatus.id).where(SpoolStatus.key == "new")
+    )
+    on_shelf = Spool(filament_id=filament.id, status_id=status_id, location_id=shelf.id)
+    in_box = Spool(filament_id=filament.id, status_id=status_id, location_id=box.id)
+    nowhere = Spool(filament_id=filament.id, status_id=status_id)
+    db_session.add_all([on_shelf, in_box, nowhere])
+    await db_session.flush()
+    at = datetime(2026, 3, 1, tzinfo=UTC)
+    events = [
+        SpoolEvent(spool_id=on_shelf.id, event_type="measurement", event_at=at),
+        SpoolEvent(spool_id=in_box.id, event_type="measurement", event_at=at),
+        SpoolEvent(spool_id=nowhere.id, event_type="measurement", event_at=at),
+        SpoolEvent(
+            spool_id=None,
+            filament_id=filament.id,
+            event_type="spool_deleted",
+            event_at=at,
+        ),
+    ]
+    db_session.add_all(events)
+    await db_session.commit()
+    return events
+
+
+@pytest.mark.asyncio
+async def test_log_returns_current_spool_location(auth_client, located_events):
+    client, _ = auth_client
+    response = await client.get(
+        "/api/v1/spools/all-events", params={"page_size": 200}
+    )
+    assert response.status_code == 200
+    by_id = {item["id"]: item for item in response.json()["items"]}
+    shelf, box, nowhere, deleted = located_events
+    assert by_id[shelf.id]["location_name"] == "Shelf Alpha"
+    assert by_id[box.id]["location_name"] == "Box Beta"
+    assert by_id[nowhere.id]["location_name"] is None
+    assert by_id[deleted.id]["location_name"] is None
+
+
+@pytest.mark.asyncio
+async def test_log_sorts_by_location_without_losing_events(
+    auth_client, located_events
+):
+    client, _ = auth_client
+    unsorted = await client.get("/api/v1/spools/all-events", params={"page_size": 200})
+    response = await client.get(
+        "/api/v1/spools/all-events",
+        params={"sort_by": "location", "sort_order": "asc", "page_size": 200},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == unsorted.json()["total"]
+    ids = [item["id"] for item in data["items"]]
+    assert {event.id for event in located_events} <= set(ids)
+    names = [item["location_name"] for item in data["items"] if item["location_name"]]
+    assert names == sorted(names)
+    assert ids.index(located_events[1].id) < ids.index(located_events[0].id)
+
+
+@pytest.mark.asyncio
+async def test_log_filters_and_searches_by_location(auth_client, located_events):
+    client, _ = auth_client
+    filters = {"location": {"type": "text", "operator": "contains", "value": "alpha"}}
+    response = await client.get(
+        "/api/v1/spools/all-events", params={"filters": json.dumps(filters)}
+    )
+    assert response.status_code == 200
+    assert [item["id"] for item in response.json()["items"]] == [located_events[0].id]
+    response = await client.get(
+        "/api/v1/spools/all-events", params={"search": "box beta"}
+    )
+    assert [item["id"] for item in response.json()["items"]] == [located_events[1].id]

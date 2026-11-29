@@ -279,6 +279,8 @@ class SpoolEventResponse(BaseModel):
     manufacturer_name: str | None = None
     manufacturer_color_name: str | None = None
     material_type: str | None = None
+    # Current location of the spool (not the location at event time).
+    location_name: str | None = None
     colors: list[SpoolEventColor] | None = None
 
     class Config:

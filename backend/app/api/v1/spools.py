@@ -1155,7 +1155,7 @@ async def list_all_spool_events(
     search: str | None = Query(None, max_length=200),
     sort_by: str = Query(
         "event_at",
-        pattern="^(spool|manufacturer|material|mfr_color|event_type|event_at|weight|note)$",
+        pattern="^(spool|manufacturer|material|mfr_color|location|event_type|event_at|weight|note)$",
     ),
     sort_order: str = Query("desc", pattern="^(asc|desc)$"),
     filters: str | None = Query(None, max_length=10000),
@@ -1172,13 +1172,15 @@ async def list_all_spool_events(
         "manufacturer": (Manufacturer.name, "text"),
         "material": (Filament.material_type, "text"),
         "mfr_color": (Filament.manufacturer_color_name, "text"),
+        # Current location of the spool, not the location at event time.
+        "location": (Location.name, "text"),
         "event_type": (SpoolEvent.event_type, "text"),
         "event_at": (SpoolEvent.event_at, "date"),
         "weight": ((SpoolEvent.measured_weight_g, SpoolEvent.delta_weight_g), "number"),
         "note": (SpoolEvent.note, "text"),
     }
     query = select(SpoolEvent)
-    if search or filters or sort_by in {"manufacturer", "material", "mfr_color"}:
+    if search or filters or sort_by in {"manufacturer", "material", "mfr_color", "location"}:
         query = (
             query.outerjoin(Spool, SpoolEvent.spool_id == Spool.id)
             .outerjoin(
@@ -1186,6 +1188,7 @@ async def list_all_spool_events(
                 Filament.id == func.coalesce(Spool.filament_id, SpoolEvent.filament_id),
             )
             .outerjoin(Manufacturer, Filament.manufacturer_id == Manufacturer.id)
+            .outerjoin(Location, Spool.location_id == Location.id)
         )
     lower = await spool_event_text_normalizer(db) if search or filters else func.lower
     query = query.where(*spool_event_filter_conditions(filters, columns, timezone_name, lower))
@@ -1206,6 +1209,7 @@ async def list_all_spool_events(
     ordering = sort_column.asc() if sort_order == "asc" else sort_column.desc()
     result = await db.execute(
         query.options(
+            selectinload(SpoolEvent.spool).selectinload(Spool.location),
             selectinload(SpoolEvent.spool)
             .selectinload(Spool.filament)
             .options(
@@ -1230,6 +1234,8 @@ async def list_all_spool_events(
     items: list[SpoolEventResponse] = []
     for ev in events:
         resp = SpoolEventResponse.model_validate(ev)
+        if ev.spool is not None and ev.spool.location is not None:
+            resp.location_name = ev.spool.location.name
         filament = ev.spool.filament if ev.spool else ev.filament
         if filament is None and ev.event_type == SPOOL_DELETED_EVENT and ev.meta:
             resp.manufacturer_name = ev.meta.get("manufacturer")
