@@ -16,10 +16,10 @@
     "description": "Connects to Bambuddy for AMS inventory and filament usage.",
     "publisher": "Fire-Devils",
     "repository_url": "https://github.com/Fire-Devils/filaman-bambuddy-plugin",
-    "version": "1.4.0",
+    "version": "1.4.1",
     "min_filaman_version": "2.0.3",
-    "zip_path": "bambuddy-1.4.0.zip",
-    "sha256": "9f3dee77cceb2cc6fb54e600d8050086545133ee2ac82c5a3ec2e30a7d08b21d"
+    "zip_path": "bambuddy-1.4.1.zip",
+    "sha256": "bd174b3028bd8a0401263325bf8f48fa359884a9dca9021cc38076d21f5ac412"
   },
   {
     "plugin_key": "filament_swatch",
@@ -38,10 +38,10 @@
     "description": "Sends spool assignments to Klipper printers through Moonraker. Setup also requires the FilaMan component on the Moonraker host.",
     "publisher": "Fire-Devils",
     "repository_url": "https://github.com/Fire-Devils/FilaMan-Moonraker-Plugin",
-    "version": "0.5.0",
+    "version": "0.5.1",
     "min_filaman_version": "2.0.3",
-    "zip_path": "moonraker_filaman-0.5.0.zip",
-    "sha256": "cd1c0be63762682c71dbc9e34215dc2013db808ef1f97d86ed9abccdee5d3209"
+    "zip_path": "moonraker_filaman-0.5.1.zip",
+    "sha256": "fae392e262bd7d183eed93693bef8c20ac3c7a7bd6ea5a2f5da740f1ef4a934c"
   },
   {
     "plugin_key": "spoolmanapi",
