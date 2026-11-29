@@ -3294,6 +3294,7 @@
       "implausible_value": "Unplausibler Wert"
     },
     "errors": {
+      "already_submitted": "Ein anderer Nutzer hat dieses Objekt bereits eingereicht. Die Einreichung ist noch offen.",
       "link_dead": "Der verknüpfte Eintrag existiert in der FilaMan-DB nicht mehr. Bitte neu verknüpfen oder trennen.",
       "no_changes": "In der FilaMan-DB stehen schon dieselben Werte. Es gibt nichts zu senden.",
       "filamentdb_token_missing": "Es ist kein FilaMan-DB-Token hinterlegt.",

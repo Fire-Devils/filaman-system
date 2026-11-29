@@ -1069,6 +1069,7 @@ class FilamentDBImportResultResponse(BaseModel):
     logos_failed: int
     errors: list[str]
     warnings: list[str]
+    snapshot_id: str | None = None
 
 
 async def _require_filamentdb_active(db) -> None:
@@ -1107,6 +1108,21 @@ async def filamentdb_test_connection(
         )
 
 
+def _filamentdb_internal_error(exc: Exception, context: str) -> JSONResponse:
+    """500-Antwort fuer unerwartete FilamentDB-Fehler: Traceback nur ins Log, nicht in die Antwort."""
+    logger.error("Unexpected error in %s", context, exc_info=exc)
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={
+            "detail": {
+                "code": "internal_error",
+                "message": f"Unerwarteter Fehler: {type(exc).__name__}",
+                "type": type(exc).__name__,
+            }
+        },
+    )
+
+
 @router.post("/filamentdb-import/preview")
 async def filamentdb_preview(
     db: DBSession,
@@ -1132,20 +1148,7 @@ async def filamentdb_preview(
             content={"detail": {"code": e.code, "message": str(e)}},
         )
     except Exception as e:
-        import traceback
-
-        tb = traceback.format_exc()
-        logger.exception("Unexpected error in FilamentDB preview: %s", tb)
-        return JSONResponse(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            content={
-                "detail": {
-                    "code": "internal_error",
-                    "message": f"Unerwarteter Fehler: {e!s}\n\nTraceback:\n{tb}",
-                    "type": type(e).__name__,
-                }
-            },
-        )
+        return _filamentdb_internal_error(e, "FilamentDB preview")
 
 
 @router.post("/filamentdb-import/filaments")
@@ -1176,20 +1179,7 @@ async def filamentdb_filaments(
             content={"detail": {"code": e.code, "message": str(e)}},
         )
     except Exception as e:
-        import traceback
-
-        tb = traceback.format_exc()
-        logger.exception("Unexpected error in FilamentDB filaments: %s", tb)
-        return JSONResponse(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            content={
-                "detail": {
-                    "code": "internal_error",
-                    "message": f"Unerwarteter Fehler: {e!s}\n\nTraceback:\n{tb}",
-                    "type": type(e).__name__,
-                }
-            },
-        )
+        return _filamentdb_internal_error(e, "FilamentDB filaments")
 
 
 @router.post("/filamentdb-import/diff")
@@ -1219,20 +1209,7 @@ async def filamentdb_diff(
             content={"detail": {"code": e.code, "message": str(e)}},
         )
     except Exception as e:
-        import traceback
-
-        tb = traceback.format_exc()
-        logger.exception("Unexpected error in FilamentDB diff: %s", tb)
-        return JSONResponse(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            content={
-                "detail": {
-                    "code": "internal_error",
-                    "message": f"Unerwarteter Fehler: {e!s}\n\nTraceback:\n{tb}",
-                    "type": type(e).__name__,
-                }
-            },
-        )
+        return _filamentdb_internal_error(e, "FilamentDB diff")
 
 
 @router.post("/filamentdb-import/diff-linked")
@@ -1255,20 +1232,7 @@ async def filamentdb_diff_linked(
             content={"detail": {"code": e.code, "message": str(e)}},
         )
     except Exception as e:
-        import traceback
-
-        tb = traceback.format_exc()
-        logger.exception("Unexpected error in FilamentDB diff-linked: %s", tb)
-        return JSONResponse(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            content={
-                "detail": {
-                    "code": "internal_error",
-                    "message": f"Unerwarteter Fehler: {e!s}\n\nTraceback:\n{tb}",
-                    "type": type(e).__name__,
-                }
-            },
-        )
+        return _filamentdb_internal_error(e, "FilamentDB diff-linked")
 
 
 @router.post("/filamentdb-import/unlinked-suggestions")
@@ -1291,20 +1255,7 @@ async def filamentdb_unlinked_suggestions(
             content={"detail": {"code": e.code, "message": str(e)}},
         )
     except Exception as e:
-        import traceback
-
-        tb = traceback.format_exc()
-        logger.exception("Unexpected error in FilamentDB unlinked-suggestions: %s", tb)
-        return JSONResponse(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            content={
-                "detail": {
-                    "code": "internal_error",
-                    "message": f"Unerwarteter Fehler: {e!s}\n\nTraceback:\n{tb}",
-                    "type": type(e).__name__,
-                }
-            },
-        )
+        return _filamentdb_internal_error(e, "FilamentDB unlinked-suggestions")
 
 
 @router.post("/filamentdb-import/link")
@@ -1331,20 +1282,7 @@ async def filamentdb_link_filaments(
             content={"detail": {"code": e.code, "message": str(e)}},
         )
     except Exception as e:
-        import traceback
-
-        tb = traceback.format_exc()
-        logger.exception("Unexpected error in FilamentDB link: %s", tb)
-        return JSONResponse(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            content={
-                "detail": {
-                    "code": "internal_error",
-                    "message": f"Unerwarteter Fehler: {e!s}\n\nTraceback:\n{tb}",
-                    "type": type(e).__name__,
-                }
-            },
-        )
+        return _filamentdb_internal_error(e, "FilamentDB link")
 
 
 async def _publish_import_events(outcome: Any) -> None:
@@ -1382,20 +1320,7 @@ async def filamentdb_update_linked(
             detail={"code": e.code, "message": str(e)},
         )
     except Exception as e:
-        import traceback
-
-        tb = traceback.format_exc()
-        logger.exception("Unexpected error in FilamentDB update-linked: %s", tb)
-        return JSONResponse(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            content={
-                "detail": {
-                    "code": "internal_error",
-                    "message": f"Unerwarteter Fehler beim Update: {e!s}\n\nTraceback:\n{tb}",
-                    "type": type(e).__name__,
-                }
-            },
-        )
+        return _filamentdb_internal_error(e, "FilamentDB update-linked")
 
 
 @router.post(
@@ -1439,20 +1364,7 @@ async def filamentdb_execute(
             detail={"code": e.code, "message": str(e)},
         )
     except Exception as e:
-        import traceback
-
-        tb = traceback.format_exc()
-        logger.exception("Unexpected error in FilamentDB import execution: %s", tb)
-        return JSONResponse(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            content={
-                "detail": {
-                    "code": "internal_error",
-                    "message": f"Unerwarteter Fehler beim Import: {e!s}\n\nTraceback:\n{tb}",
-                    "type": type(e).__name__,
-                }
-            },
-        )
+        return _filamentdb_internal_error(e, "FilamentDB import execution")
 
 
 # ------------------------------------------------------------------ #

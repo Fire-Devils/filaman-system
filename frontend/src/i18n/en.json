@@ -3293,6 +3293,7 @@
       "implausible_value": "Implausible value"
     },
     "errors": {
+      "already_submitted": "Another user has already submitted this item. The submission is still pending.",
       "link_dead": "The linked entry no longer exists in the FilaMan-DB. Please relink or unlink it.",
       "no_changes": "The FilaMan-DB already has the same values. There is nothing to send.",
       "filamentdb_token_missing": "No FilaMan-DB token is saved.",

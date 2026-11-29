@@ -151,6 +151,24 @@ export function defaultSelection(items: BulkMatchItem[]): BulkSelection {
   return selection
 }
 
+/** Zeile nach erfolgreichem Trennen neu einordnen (ohne Treffer: „nichts gefunden“). */
+export function applyUnlinked(response: BulkCheckResponse, selection: BulkSelection, item: BulkMatchItem): void {
+  item.linked_remote_id = undefined
+  response.counts.linked = Math.max(0, response.counts.linked - 1)
+  const best = sortMatches(item.matches)[0]
+  if (best) {
+    item.category = 'suggested'
+    response.counts.suggested += 1
+    selection.checked.add(item.local_id)
+    selection.choice.set(item.local_id, best.id)
+  } else {
+    item.category = 'none'
+    response.counts.none += 1
+    selection.checked.delete(item.local_id)
+    selection.choice.set(item.local_id, 'new')
+  }
+}
+
 /** Auswahl in die Aufrufe von /contributions/submit übersetzen (nur angehakte, nicht blockierte Zeilen). */
 export function planApply(items: BulkMatchItem[], selection: BulkSelection, dismissed: Set<number> = new Set()): BulkAction[] {
   const actions: BulkAction[] = []
@@ -444,12 +462,7 @@ export async function openBulkMatchDialog(options: BulkMatchOptions): Promise<vo
         showResult(`<div class="fm-alert-error" role="alert">${e(contribErrorMessage(error))}</div>`)
         return
       }
-      item.category = 'suggested'
-      item.linked_remote_id = undefined
-      response.counts.linked = Math.max(0, response.counts.linked - 1)
-      response.counts.suggested += 1
-      selection.checked.add(id)
-      selection.choice.set(id, sortMatches(item.matches)[0].id)
+      applyUnlinked(response, selection, item)
       showResult()
       return
     }

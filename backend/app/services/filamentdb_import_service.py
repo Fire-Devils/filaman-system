@@ -14,6 +14,7 @@ from uuid import uuid4
 
 import httpx
 from sqlalchemy import String, cast, delete, func, select
+from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only, selectinload
 
@@ -343,14 +344,19 @@ async def find_local_manufacturer(
     warnings: list[str] | None = None,
     manufacturers: list[Manufacturer] | None = None,
     stamp: bool = True,
+    fdb_mfr_ids_by_local: dict[int, set[int]] | None = None,
 ) -> Manufacturer | None:
     """Lokalen Hersteller zu einer FDB-Hersteller-ID finden.
 
-    Reihenfolge: gespeicherte filamentdb_id, eindeutiger Hersteller der
-    verknuepften Filamente, Name (case-insensitiv). Ein Hersteller mit einer
-    anderen filamentdb_id wird nie ueber Filamente oder Namen genommen. Bei
-    Treffern ueber Filamente/Name wird die ID nachgetragen (nur mit
-    ``stamp=True``; Aufrufer ohne Hersteller-Schreibrecht uebergeben False).
+    Reihenfolge: gespeicherte filamentdb_id, Hersteller mit exakt gleichem Namen
+    (casefold), eindeutiger Hersteller der verknuepften Filamente. Ein Hersteller
+    mit einer anderen filamentdb_id wird nie ueber Filamente oder Namen genommen.
+    Die Filament-Stufe findet umbenannte Hersteller, nimmt aber keinen
+    Sammelhersteller: ``fdb_mfr_ids_by_local`` (lokaler Hersteller -> FDB-Hersteller
+    seiner verknuepften Filamente) schliesst Hersteller aus, die Filamente eines
+    anderen FDB-Herstellers enthalten. Bei Treffern ueber Filamente/Name wird die ID
+    nachgetragen (nur mit ``stamp=True``; Aufrufer ohne Hersteller-Schreibrecht
+    uebergeben False).
     """
     if manufacturers is None:
         manufacturers = list((await db.execute(select(Manufacturer).order_by(Manufacturer.id))).scalars().all())
@@ -370,11 +376,14 @@ async def find_local_manufacturer(
         return other is None or other == fdb_mfr_id
 
     found: Manufacturer | None = None
-    if linked_mfr_ids and len(linked_mfr_ids) == 1:
+    if name and name.strip():
+        key = name.strip().casefold()
+        found = next((m for m in manufacturers if (m.name or "").strip().casefold() == key and _usable(m)), None)
+    if found is None and linked_mfr_ids and len(linked_mfr_ids) == 1:
         only = next(iter(linked_mfr_ids))
-        found = next((m for m in manufacturers if m.id == only and _usable(m)), None)
-    if found is None and name:
-        found = next((m for m in manufacturers if m.name.lower() == name.lower() and _usable(m)), None)
+        mixed = bool((fdb_mfr_ids_by_local or {}).get(only, set()) - {fdb_mfr_id})
+        if not mixed:
+            found = next((m for m in manufacturers if m.id == only and _usable(m)), None)
     if found is not None and stamp and not found.fdb_protected:
         stamp_filamentdb_id(found, fdb_mfr_id)
     return found
@@ -462,6 +471,7 @@ class ImportResult:
     logos_failed: int = 0
     errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    snapshot_id: str | None = None
 
 
 def _temperature_ranges(
@@ -518,7 +528,14 @@ class FilamentDBImportService:
                     params={"since": "2099-01-01T00:00:00Z"},
                 )
                 if resp.status_code == 200:
-                    data = resp.json()
+                    try:
+                        data = resp.json()
+                    except ValueError:
+                        data = None
+                    if not isinstance(data, dict):
+                        raise FilamentDBImportError(
+                            "FilamentDB lieferte keine gueltige JSON-Antwort", code="sync_failed"
+                        )
                     return {
                         "ok": True,
                         "synced_at": data.get("synced_at"),
@@ -576,6 +593,13 @@ class FilamentDBImportService:
                 )
                 resp.raise_for_status()
                 payload = resp.json()
+                if not isinstance(payload, dict):
+                    raise ValueError("Antwort ist kein JSON-Objekt")
+            except ValueError as e:
+                raise FilamentDBImportError(
+                    "FilamentDB Sync fehlgeschlagen: ungueltige Antwort (kein JSON-Objekt)",
+                    code="sync_failed",
+                ) from e
             except httpx.HTTPStatusError as e:
                 raise FilamentDBImportError(
                     f"FilamentDB Sync fehlgeschlagen: HTTP {e.response.status_code}",
@@ -1111,10 +1135,13 @@ class FilamentDBImportService:
             material_id = fdb_f.get("material_id")
             if not material_id and isinstance(material, dict):
                 material_id = material.get("id")
-            material_type = mat_map.get(material_id) or _material_type_from_fdb(
-                material if isinstance(material, dict) else {}
-            )
-            if local.material_type != material_type:
+            material_type = mat_map.get(material_id)
+            if not material_type and isinstance(material, dict) and (
+                (material.get("name") or "").strip() or (material.get("key") or "").strip()
+            ):
+                material_type = _material_type_from_fdb(material)
+            # Fehlt das Material in der FDB, bleibt der lokale Wert (kein "PLA"-Fallback).
+            if material_type and local.material_type != material_type:
                 changes.append({"field": "material_type", "old": local.material_type, "new": material_type})
 
             # Vergleich der Standard-Felder
@@ -1137,8 +1164,8 @@ class FilamentDBImportService:
                 elif fdb_val == local_val:
                     continue
 
-                # None vs None = identisch
-                if fdb_val is None and local_val is None:
+                # Leere FDB-Werte sind keine Aenderung: lokale Werte bleiben stehen.
+                if fdb_val is None:
                     continue
 
                 changes.append(
@@ -1151,7 +1178,7 @@ class FilamentDBImportService:
 
             for column, fdb_val in _temperature_ranges(fdb_f)[0].items():
                 local_val = getattr(local, column, None)
-                if fdb_val != local_val:
+                if fdb_val is not None and fdb_val != local_val:
                     changes.append(
                         {
                             "field": column,
@@ -1165,7 +1192,7 @@ class FilamentDBImportService:
                 {**fdb_f, 'spool_profile': sp_data}, base_url=FILAMENTDB_URL
             ).items():
                 local_val = getattr(local, column, None)
-                if fdb_val != local_val:
+                if fdb_val is not None and fdb_val != local_val:
                     changes.append(
                         {
                             "field": column,
@@ -1193,6 +1220,10 @@ class FilamentDBImportService:
                 for sp_key, local_attr, label in spool_fields:
                     fdb_val = sp_data.get(sp_key)
                     local_val = getattr(local, local_attr, None)
+                    if isinstance(fdb_val, str):
+                        fdb_val = fdb_val.strip() or None
+                    if fdb_val is None:
+                        continue
 
                     if isinstance(fdb_val, (int, float)) and isinstance(
                         local_val, (int, float)
@@ -1200,9 +1231,6 @@ class FilamentDBImportService:
                         if abs(float(fdb_val) - float(local_val)) < 0.001:
                             continue
                     elif fdb_val == local_val:
-                        continue
-
-                    if fdb_val is None and local_val is None:
                         continue
 
                     changes.append(
@@ -1588,6 +1616,13 @@ class FilamentDBImportService:
         if redirected["relinked"]:
             await self.db.commit()
         linked, unlinked_count = await self._linked_local_filaments()
+        # Ueber ALLE verknuepften Filamente (nicht nur das Paket): Pruefen und Uebernehmen
+        # muessen dieselben Sammelhersteller erkennen.
+        fdb_mfr_of_fil = {f["id"]: _resolve_mfr_id(f) for f in data.get("filaments", []) if f.get("id")}
+        fdb_mfr_ids_by_local: dict[int, set[int]] = defaultdict(set)
+        for fdb_id, fil in linked.items():
+            if fil.manufacturer_id and fdb_mfr_of_fil.get(fdb_id):
+                fdb_mfr_ids_by_local[fil.manufacturer_id].add(fdb_mfr_of_fil[fdb_id])
         if only_fdb_fils is not None:
             # Filamente angefragter Hersteller bleiben dabei: ein Hersteller ohne eigene ID wird ueber sie zugeordnet.
             wanted_mfrs = only_fdb_mfrs or set()
@@ -1719,7 +1754,13 @@ class FilamentDBImportService:
             mfr_changes: list[dict[str, Any]] = []
             fdb_mfr: dict[str, Any] = {}
             mfr = await find_local_manufacturer(
-                self.db, fdb_mfr_id, name, group["local_mfr_ids"], warnings, manufacturers=all_mfrs
+                self.db,
+                fdb_mfr_id,
+                name,
+                group["local_mfr_ids"],
+                warnings,
+                manufacturers=all_mfrs,
+                fdb_mfr_ids_by_local=fdb_mfr_ids_by_local,
             )
             if mfr is not None and mfr.fdb_protected:
                 pass  # geschuetzt: weder Aenderungen noch sendbare Felder, nur die Gruppe bleibt
@@ -2018,7 +2059,7 @@ class FilamentDBImportService:
             await mark_in_sync(self.db, "filament", local_id)
             done += 1
         await self.db.commit()
-        return {"linked": done, "warnings": warnings}
+        return {"linked": done, "warnings": warnings, "snapshot_id": snapshot.snapshot_id}
 
     async def diff_linked_filaments(self, snapshot_id: str | None = None) -> dict[str, Any]:
         """Alle mit der FilamentDB verknuepften lokalen Filamente abgleichen."""
@@ -2058,6 +2099,7 @@ class FilamentDBImportService:
             with_logos=wants_logos,
         )
         snapshot = await self._fetch_sync_data(snapshot_id=detail["snapshot_id"])
+        result.snapshot_id = snapshot.snapshot_id
         fdb_fils = {f["id"]: f for f in snapshot.data.get("filaments", []) if f.get("id")}
         fil_index = {f["fdb_id"]: f for g in detail["manufacturers"] for f in g["filaments"]}
         mfr_index = {g["fdb_manufacturer_id"]: g for g in detail["manufacturers"]}
@@ -2081,9 +2123,18 @@ class FilamentDBImportService:
             chosen = {f: copy.deepcopy(known[f]) for f in wanted if f in known}
             if not chosen:
                 continue
-            if await self._apply_linked_filament_changes(
-                entry["local_id"], fdb_fils[fdb_id], chosen, result
-            ):
+            try:
+                # Savepoint: ein scheiternder Eintrag rollt nicht den ganzen Aufruf zurueck.
+                async with self.db.begin_nested():
+                    applied = await self._apply_linked_filament_changes(
+                        entry["local_id"], fdb_fils[fdb_id], chosen, result
+                    )
+            except (DataError, IntegrityError, ValueError, TypeError) as exc:
+                self._color_lib = None  # koennte Zeilen des zurueckgerollten Savepoints halten
+                logger.warning("FilamentDB #%s: Update fehlgeschlagen: %s", fdb_id, exc)
+                result.warnings.append(f"FilamentDB #{fdb_id}: nicht aktualisiert ({type(exc).__name__})")
+                continue
+            if applied:
                 result.filaments_updated += 1
 
         for req in manufacturers or []:
@@ -2109,52 +2160,60 @@ class FilamentDBImportService:
             chosen = {f: known[f] for f in wanted if f in known and f in self._MFR_WRITABLE}
             if not chosen:
                 continue
-            mfr = await self.db.get(Manufacturer, group["local_id"])
-            if mfr is None:
-                continue
-            if mfr.fdb_protected:  # Gegenprobe direkt am Datensatz
-                result.warnings.append(f"Hersteller '{mfr.name}': vor dem Abgleich geschuetzt, nicht geschrieben")
-                continue
-            wrote = False
-            for field_name, value in chosen.items():
-                if field_name == "name":
-                    new_name = (value or "").strip()
-                    others = (
-                        await self.db.execute(
-                            select(Manufacturer.id, Manufacturer.name).where(Manufacturer.id != mfr.id)
-                        )
-                    ).all()
-                    clash = next((n for _i, n in others if n.casefold() == new_name.casefold()), None)
-                    if not new_name or clash is not None:
-                        result.warnings.append(
-                            f"Name fuer '{mfr.name}' nicht uebernommen: "
-                            f"'{clash or new_name}' ist bereits vergeben"
-                        )
+            try:
+                # Savepoint: ein scheiternder Hersteller rollt nicht den ganzen Aufruf zurueck.
+                async with self.db.begin_nested():
+                    mfr = await self.db.get(Manufacturer, group["local_id"])
+                    if mfr is None:
                         continue
-                    mfr.name = new_name
+                    if mfr.fdb_protected:  # Gegenprobe direkt am Datensatz
+                        result.warnings.append(f"Hersteller '{mfr.name}': vor dem Abgleich geschuetzt, nicht geschrieben")
+                        continue
+                    wrote = False
+                    for field_name, value in chosen.items():
+                        if field_name == "name":
+                            new_name = (value or "").strip()
+                            others = (
+                                await self.db.execute(
+                                    select(Manufacturer.id, Manufacturer.name).where(Manufacturer.id != mfr.id)
+                                )
+                            ).all()
+                            clash = next((n for _i, n in others if n.casefold() == new_name.casefold()), None)
+                            if not new_name or clash is not None:
+                                result.warnings.append(
+                                    f"Name fuer '{mfr.name}' nicht uebernommen: "
+                                    f"'{clash or new_name}' ist bereits vergeben"
+                                )
+                                continue
+                            mfr.name = new_name
+                            await self.db.flush()
+                            wrote = True
+                            continue
+                        if field_name in self._LOGO_KINDS:
+                            content = detail["_logo_cache"].get((mfr.id, field_name))
+                            err = self._check_logo_bytes(content) if content is not None else "nicht geladen"
+                            if err is None and hashlib.sha256(content).hexdigest()[:12] != value:
+                                err = "Inhalt weicht vom Abgleich ab"
+                            if err is not None:
+                                result.warnings.append(f"Logo fuer '{mfr.name}' nicht geschrieben: {err}")
+                                continue
+                            self._write_logo(mfr, field_name, content)
+                            self._set_logo_ts(mfr, field_name, detail["_logo_ts"].get((mfr.id, field_name)))
+                            result.logos_downloaded += 1
+                            wrote = True
+                            continue
+                        setattr(mfr, field_name, value)
+                        wrote = True
+                    if not wrote:
+                        continue
                     await self.db.flush()
-                    wrote = True
-                    continue
-                if field_name in self._LOGO_KINDS:
-                    content = detail["_logo_cache"].get((mfr.id, field_name))
-                    err = self._check_logo_bytes(content) if content is not None else "nicht geladen"
-                    if err is None and hashlib.sha256(content).hexdigest()[:12] != value:
-                        err = "Inhalt weicht vom Abgleich ab"
-                    if err is not None:
-                        result.warnings.append(f"Logo fuer '{mfr.name}' nicht geschrieben: {err}")
-                        continue
-                    self._write_logo(mfr, field_name, content)
-                    self._set_logo_ts(mfr, field_name, detail["_logo_ts"].get((mfr.id, field_name)))
-                    result.logos_downloaded += 1
-                    wrote = True
-                    continue
-                setattr(mfr, field_name, value)
-                wrote = True
-            if not wrote:
-                continue
-            await self.db.flush()
-            result.manufacturers_updated += 1
-            await mark_in_sync(self.db, "manufacturer", mfr.id)
+                    result.manufacturers_updated += 1
+                    await mark_in_sync(self.db, "manufacturer", mfr.id)
+            except (DataError, IntegrityError, ValueError, TypeError) as exc:
+                logger.warning("FilamentDB-Hersteller #%s: Update fehlgeschlagen: %s", fdb_mfr_id, exc)
+                result.warnings.append(
+                    f"FilamentDB-Hersteller #{fdb_mfr_id}: nicht aktualisiert ({type(exc).__name__})"
+                )
 
         await self.db.commit()
         return result
@@ -2181,6 +2240,9 @@ class FilamentDBImportService:
         for field_name, value in chosen.items():
             if field_name == "colors":
                 continue
+            # Leere FDB-Werte nie schreiben (die Auswahl des Clients kann veraltet sein).
+            if value is None or (isinstance(value, str) and not value.strip()):
+                continue
             if field_name == "material_type":
                 if (local.material_type or "").casefold() != (value or "").casefold():
                     await clear_bambu_idx_for_filament(self.db, local.id)
@@ -2197,7 +2259,7 @@ class FilamentDBImportService:
             )
             if aliases:
                 local.label_field_aliases = {**(local.label_field_aliases or {}), **aliases}
-        if "colors" in chosen:
+        if "colors" in chosen and self._fdb_color_hexes(fil_data):
             # Fehlende Farb-Datensaetze ueber die bestehende Import-Logik anlegen.
             color_map = await self._import_colors(self._extract_colors([fil_data]), ImportResult())
             await self._create_filament_colors(local.id, fil_data, color_map)
@@ -2955,19 +3017,22 @@ class FilamentDBImportService:
                         try:
                             resp = await client.get(logo_url)
                             if resp.status_code == 200:
-                                logo_path.write_bytes(resp.content)
-
-                                # DB updaten
-                                mfr_result = await self.db.execute(
-                                    select(Manufacturer).where(
-                                        Manufacturer.id == filaman_mfr_id
+                                err = self._check_logo_bytes(resp.content)
+                                if err is not None:
+                                    result.logos_failed += 1
+                                    result.warnings.append(
+                                        f"Logo fuer '{mfr_data.get('name', '?')}' nicht geschrieben: {err}"
                                     )
-                                )
-                                mfr = mfr_result.scalar_one_or_none()
-                                if mfr:
-                                    mfr.logo_file = logo_filename
-                                    self._set_logo_ts(mfr, "logo", mfr_data.get("web_logo_updated_at"))
-                                result.logos_downloaded += 1
+                                else:
+                                    mfr = (
+                                        await self.db.execute(
+                                            select(Manufacturer).where(Manufacturer.id == filaman_mfr_id)
+                                        )
+                                    ).scalar_one_or_none()
+                                    if mfr:
+                                        self._write_logo(mfr, "logo", resp.content)
+                                        self._set_logo_ts(mfr, "logo", mfr_data.get("web_logo_updated_at"))
+                                    result.logos_downloaded += 1
                             else:
                                 result.logos_failed += 1
                                 result.warnings.append(
@@ -2991,19 +3056,23 @@ class FilamentDBImportService:
                         try:
                             resp = await client.get(label_url)
                             if resp.status_code == 200:
-                                label_path.write_bytes(resp.content)
-
-                                # DB updaten
-                                mfr_result = await self.db.execute(
-                                    select(Manufacturer).where(
-                                        Manufacturer.id == filaman_mfr_id
+                                err = self._check_logo_bytes(resp.content)
+                                if err is not None:
+                                    result.warnings.append(
+                                        f"Label-Logo fuer '{mfr_data.get('name', '?')}' nicht geschrieben: {err}"
                                     )
-                                )
-                                mfr = mfr_result.scalar_one_or_none()
-                                if mfr:
-                                    mfr.label_logo_file = label_filename
-                                    self._set_logo_ts(mfr, "label_logo", mfr_data.get("label_logo_updated_at"))
-                                result.logos_downloaded += 1
+                                else:
+                                    mfr = (
+                                        await self.db.execute(
+                                            select(Manufacturer).where(Manufacturer.id == filaman_mfr_id)
+                                        )
+                                    ).scalar_one_or_none()
+                                    if mfr:
+                                        self._write_logo(mfr, "label_logo", resp.content)
+                                        self._set_logo_ts(
+                                            mfr, "label_logo", mfr_data.get("label_logo_updated_at")
+                                        )
+                                    result.logos_downloaded += 1
                             else:
                                 result.warnings.append(
                                     f"Label-Logo fuer '{mfr_data.get('name', '?')}' nicht verfuegbar "

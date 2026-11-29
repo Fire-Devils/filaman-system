@@ -287,6 +287,8 @@ async def test_token_is_stored_per_user(auth_client, normal_user, fake_db, db_se
 async def test_submit_uses_callers_token_and_list_is_scoped(
     auth_client, normal_user, fake_db, entities, db_session, monkeypatch
 ):
+    from app.models import User
+
     client, csrf = auth_client
     seen: list[str | None] = []
     orig = fake_db.handler
@@ -305,6 +307,16 @@ async def test_submit_uses_callers_token_and_list_is_scoped(
     await client_b.put(f"{BASE}/token", json={"token": TOKEN2}, headers=_h(csrf_b))
     # Fremde, noch offene Einreichung ist für B nicht sichtbar.
     assert (await client_b.get(f"{BASE}/contributions")).json()["items"] == []
+    seen.clear()
+    # Offene Einreichung von A (mit Token): B darf sie nicht übernehmen.
+    blocked = await _submit(client_b, csrf_b, "manufacturer", entities["mfr"].id)
+    assert blocked.status_code == 409
+    assert blocked.json()["detail"]["code"] == "already_submitted"
+    assert len(fake_db.sent("POST", "/contribute")) == 1
+    # Hat A keinen Token mehr, kann A sie nicht mehr verfolgen: B darf neu einreichen.
+    owner = await db_session.get(User, sent_a.json()["created_by"])
+    owner.filamentdb_token_enc = None
+    await db_session.commit()
     seen.clear()
     resent = await _submit(client_b, csrf_b, "manufacturer", entities["mfr"].id)
     assert resent.status_code == 200, resent.text

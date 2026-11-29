@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.app_secret import AppSecretError, decrypt_app_secret
@@ -620,7 +620,7 @@ async def preview(
     b = await build(db, entity_type, local_id)
     matches = await check_matches(db, b, token) if not b.blockers else []
     if b.mode == "edit" and b.entity_type in ("filament", "manufacturer") and not b.blockers:
-        state = await narrow_edit(b)
+        state = await narrow_edit(b, db)
         if state == "dead":
             b.blockers.append(
                 {"code": "link_dead", "message": "The linked FilamentDB entry no longer exists"}
@@ -734,31 +734,72 @@ def _narrow_manufacturer_edit(b: Build, remote: dict[str, Any]) -> dict[str, Any
     return out
 
 
-async def narrow_edit(b: Build) -> str:
+MAX_MERGE_HOPS = 3
+
+
+async def _follow_manufacturer_merge(
+    db: AsyncSession, b: Build, stored_id: int, target: int, *, write: bool
+) -> bool:
+    """Lokalen Hersteller auf ``target`` umhaengen (``apply_manufacturer_redirects``).
+
+    Ohne ``write`` wird nur geprueft, ob die Umstellung moeglich waere (Ziel nicht von einem
+    anderen lokalen Hersteller belegt). Gibt ``True`` zurueck, wenn der Hersteller umgestellt
+    wird bzw. wurde.
+    """
+    from app.services.filamentdb_import_service import apply_manufacturer_redirects
+
+    result = await apply_manufacturer_redirects(db, {stored_id: target}, write=write)
+    return any(item["local_id"] == b.local_id for item in result["relinked"])
+
+
+async def narrow_edit(b: Build, db: AsyncSession | None = None, *, write: bool = False) -> str:
     """Kuerzt b.payload eines Filament-/Hersteller-Edits per GET beim FDB-Eintrag.
 
     Rueckgabe: "ok" (gekuerzt, ggf. leer = keine Unterschiede), "dead" (404, nichts sendbar),
     "unknown" (GET gescheitert: Filament ohne Farbfelder, Hersteller ungekuerzt; die DB filtert).
+
+    Mit ``db`` wird ein zusammengefuehrter Hersteller (404 ``manufacturer_merged`` mit
+    ``merged_into``) auf den Nachfolger umgestellt und der GET wiederholt (hoechstens
+    ``MAX_MERGE_HOPS`` Spruenge). ``b.entity_id`` zeigt dann auf die neue ID; die lokale
+    Verknuepfung wird nur mit ``write=True`` geschrieben (flush, der Aufrufer committet).
     """
     if b.entity_type not in ("filament", "manufacturer") or b.mode != "edit" or not b.entity_id:
         return "ok"
     is_filament = b.entity_type == "filament"
-    path = f"/filaments/{b.entity_id}" if is_filament else f"/manufacturers/{b.entity_id}"
 
     def _unknown() -> str:
         if is_filament:
             b.payload = {k: v for k, v in b.payload.items() if k not in FILAMENT_COLOR_KEYS}
         return "unknown"
 
-    try:
-        remote = await fdb_request("GET", path)
-    except FilamentDBError as exc:
-        if exc.status_code == 404:
-            b.payload = {}
-            return "dead"
-        return _unknown()
-    except Exception:  # noqa: BLE001
-        return _unknown()
+    stored_id = b.entity_id
+    hops = 0
+    while True:
+        path = f"/filaments/{b.entity_id}" if is_filament else f"/manufacturers/{b.entity_id}"
+        try:
+            remote = await fdb_request("GET", path)
+        except FilamentDBError as exc:
+            if exc.status_code == 404:
+                target = exc.merged_into
+                if (
+                    db is not None
+                    and not is_filament
+                    and target is not None
+                    and target != b.entity_id
+                    and hops < MAX_MERGE_HOPS
+                    and await _follow_manufacturer_merge(db, b, stored_id, target, write=write)
+                ):
+                    hops += 1
+                    b.entity_id = target
+                    if write:
+                        stored_id = target
+                    continue
+                b.payload = {}
+                return "dead"
+            return _unknown()
+        except Exception:  # noqa: BLE001
+            return _unknown()
+        break
     if not isinstance(remote, dict):
         return _unknown()
     b.payload = _narrow_filament_edit(b, remote) if is_filament else _narrow_manufacturer_edit(b, remote)
@@ -790,11 +831,14 @@ def _same_value(new: Any, old: Any) -> bool:
     return new == old
 
 
-async def is_sendable(db: AsyncSession, entity_type: str, local_id: int) -> bool:
+async def is_sendable(
+    db: AsyncSession, entity_type: str, local_id: int, user_id: int | None = None
+) -> bool:
     """Gibt es lokal etwas, das an die FilaMan-DB gesendet werden könnte?
 
     Verknüpfte Druckmodelle: nie. Verknüpfte Filamente und Hersteller: nur bei Abweichung
-    vom Stand in der DB (gleicher Helfer ``narrow_edit`` wie Vorschau und Senden); bei Gleichheit
+    vom Stand in der DB (gleicher Helfer ``narrow_edit`` wie Vorschau und Senden; ein zusammengefuehrter Hersteller
+    zaehlt als erreichbar, umgehaengt wird erst beim Senden); bei Gleichheit
     wird eine Beitragszeile (linked/approved) als synchron gestempelt. Verknüpfte Hersteller
     ohne Beitragszeile (Baseline) gelten nie als eigene Änderung, tote Verknüpfungen (404) nie
     als sendbar, wirksam geschützte Einträge nie. Netzwerkfehler und sonstige Fehler zählen als „sendbar“.
@@ -805,6 +849,10 @@ async def is_sendable(db: AsyncSession, entity_type: str, local_id: int) -> bool
         return True
     if entity_type == "printer_model":
         return not any(x.get("code") == "already_linked" for x in b.blockers)
+    if entity_type in ("filament", "manufacturer"):
+        foreign = await get_row(db, entity_type, local_id)
+        if foreign is not None and await _foreign_active_owner(db, foreign, user_id):
+            return False  # offene Einreichung eines anderen Users (mit Token): nicht uebernehmbar
     if entity_type not in ("filament", "manufacturer") or b.mode != "edit" or not b.entity_id:
         return True
     if await is_protected(db, entity_type, local_id):
@@ -814,7 +862,7 @@ async def is_sendable(db: AsyncSession, entity_type: str, local_id: int) -> bool
         return True  # Einreichung steht aus, nicht doppelt senden lassen
     if entity_type == "manufacturer" and row is None:
         return False  # keine Baseline: Importiertes gilt nie als eigene Aenderung
-    state = await narrow_edit(b)
+    state = await narrow_edit(b, db)  # nur lesen: bei Merge "sendbar" statt "dead", kein Schreiben
     if state == "dead":
         return False  # tote ID: erst neu verknuepfen/trennen
     if state == "unknown":
@@ -1087,20 +1135,81 @@ async def _upsert_row(
         )
         db.add(row)
         await db.flush()
+        _new_drafts(db).append(row.id)
     return row
 
 
-def _take_over(row: FilamentDBContribution, user_id: int | None) -> None:
+def _new_drafts(db: AsyncSession) -> list[int]:
+    """IDs der in diesem Ablauf neu angelegten Entwurfszeilen (je Session)."""
+    return db.sync_session.info.setdefault("fdb_new_drafts", [])
+
+
+async def _discard_new_drafts(db: AsyncSession) -> None:
+    """Entwurfszeilen entfernen, die dieser Ablauf angelegt hat und die nie gesendet wurden.
+
+    Zwischen-Commits nach erfolgreichen Sendungen schreiben auch die noch nicht gesendeten
+    abhaengigen Zeilen (``draft``) fest; scheitert der Ablauf danach, duerfen sie nicht als
+    halber Zustand stehen bleiben.
+    """
+    ids = list(_new_drafts(db))
+    _new_drafts(db).clear()
+    if not ids:
+        return
+    await db.execute(
+        update(FilamentDBContribution)
+        .where(FilamentDBContribution.depends_on_id.in_(ids))
+        .values(depends_on_id=None)
+    )
+    await db.execute(
+        delete(FilamentDBContribution).where(
+            FilamentDBContribution.id.in_(ids),
+            FilamentDBContribution.status == "draft",
+            FilamentDBContribution.remote_submission_id.is_(None),
+            FilamentDBContribution.remote_entity_id.is_(None),
+        )
+    )
+
+
+async def _foreign_active_owner(
+    db: AsyncSession, row: FilamentDBContribution, user_id: int | None
+) -> bool:
+    """Gehoert eine offene Einreichung (pending/waiting) einem anderen User, der sie noch pflegen kann?
+
+    Ja, wenn ``created_by`` ein anderer, noch existierender User mit gespeichertem FilaMan-DB-Token ist.
+    """
+    if user_id is None or row.created_by is None or row.created_by == user_id:
+        return False
+    if row.status not in ("pending", "waiting"):
+        return False
+    owner = await get_user(db, row.created_by)
+    return owner is not None and bool(owner.filamentdb_token_enc)
+
+
+async def _guard_foreign_active(
+    db: AsyncSession, row: FilamentDBContribution, user_id: int | None
+) -> None:
+    if await _foreign_active_owner(db, row, user_id):
+        raise _err(
+            409,
+            "already_submitted",
+            "This object was already submitted by another user and is still waiting for review",
+        )
+
+
+async def _take_over(db: AsyncSession, row: FilamentDBContribution, user_id: int | None) -> None:
     """Sendet ein anderer User erneut, ist das eine neue Einreichung unter seinem Konto.
 
     Verknüpfte und freigegebene Zeilen bleiben unverändert (die DB-Daten stehen
-    schon). Bei allen anderen werden die alten Remote-IDs verworfen, damit der
-    Abgleich nicht mit dem Token des neuen Users nach fremden Einreichungen fragt.
+    schon). Offene Einreichungen (pending/waiting) eines anderen Users, der noch existiert und
+    einen Token hat, werden nicht übernommen (409 ``already_submitted``). Bei allen anderen werden
+    die alten Remote-IDs verworfen, damit der Abgleich nicht mit dem Token des neuen Users nach
+    fremden Einreichungen fragt.
     """
     if user_id is None or row.created_by == user_id:
         return
     if row.status in ("linked", "approved"):
         return
+    await _guard_foreign_active(db, row, user_id)
     row.created_by = user_id
     if row.remote_submission_id is not None:
         row.remote_submission_id = None
@@ -1160,9 +1269,11 @@ async def _submit_row(
     if b.blockers:
         _raise_blockers(b)
     row = await _upsert_row(db, entity_type, local_id, user_id)
-    _take_over(row, user_id)
+    await _take_over(db, row, user_id)
     if b.mode == "edit" and user_id is not None and row.created_by != user_id:
         # Update eines verknuepften Objekts: die Freigabe wird mit dem Token des Senders abgefragt.
+        # Eine offene Einreichung eines anderen Users bleibt dabei geschuetzt.
+        await _guard_foreign_active(db, row, user_id)
         row.created_by = user_id
 
     if as_dependency and entity_type == "manufacturer":
@@ -1222,7 +1333,7 @@ async def _send_or_wait(
         b = rebuilt
 
     if b.mode == "edit" and b.entity_type in ("filament", "manufacturer"):
-        state = await narrow_edit(b)
+        state = await narrow_edit(b, db, write=True)  # Merge: lokale Verknuepfung auf die neue ID
         if state == "dead":
             raise _err(409, "link_dead", "The linked FilamentDB entry no longer exists")
         if not b.payload:
@@ -1266,10 +1377,23 @@ async def _send_or_wait(
         else:
             row.status = "pending"
             row.remote_submission_id = resp.get("submission_id")
-            if b.mode == "edit" and b.entity_id:
-                row.remote_entity_id = b.entity_id
-    await _stamp(db, row)
-    await db.flush()
+            # EDIT: Ziel ist der bestehende FDB-Eintrag; CREATE: kein alter Wert bleibt stehen.
+            row.remote_entity_id = b.entity_id if b.mode == "edit" and b.entity_id else None
+    await _commit_sent(db, row)
+
+
+async def _commit_sent(db: AsyncSession, row: FilamentDBContribution) -> None:
+    """Nach erfolgreichem POST/PUT die Zeile sofort dauerhaft speichern (Status, IDs, Stempel).
+
+    Scheitert ein spaeterer Schritt einer Abhaengigkeitskette, geht die Zeile einer schon
+    gesendeten Einreichung sonst verloren und das Objekt wuerde doppelt eingereicht.
+    """
+    try:
+        await _stamp(db, row)
+    except FilamentDBError:
+        logger.warning("Could not stamp contribution %s after sending", row.id)
+    await db.commit()
+    db.sync_session.info["fdb_committed"] = True
 
 
 async def submit(
@@ -1293,9 +1417,21 @@ async def submit(
             raise _err(400, "filamentdb_match_invalid", "match_id is not a match for this object")
         return await link(db, user_id, entity_type, local_id, match_id)
     token = await require_token(db, user_id)
-    row = await _submit_row(
-        db, token, user_id, entity_type, local_id, shown_matches=shown_matches
-    )
+    db.sync_session.info.pop("fdb_committed", None)
+    _new_drafts(db).clear()
+    try:
+        row = await _submit_row(
+            db, token, user_id, entity_type, local_id, shown_matches=shown_matches
+        )
+    except Exception:
+        if db.sync_session.info.get("fdb_committed"):
+            # Schon gesendete Schritte sind committet; Halbfertiges zurueckrollen, die dabei
+            # mitgeschriebenen Entwuerfe entfernen. Ohne Zwischen-Commit rollt die Session ohnehin zurueck.
+            await db.rollback()
+            await _discard_new_drafts(db)
+            await db.commit()
+        raise
+    _new_drafts(db).clear()
     await db.commit()
     await db.refresh(row)
     return row
@@ -1312,8 +1448,31 @@ _REMOTE_STATUS = {
 }
 
 
+_TRANSIENT_CODES = frozenset(
+    {
+        "filamentdb_timeout",
+        "filamentdb_unreachable",
+        "daily_limit_reached",
+        "filamentdb_token_invalid",
+        "filamentdb_token_missing",
+        "filamentdb_token_undecryptable",
+        "invalid_token",
+    }
+)
+
+
+def is_transient_error(exc: FilamentDBError) -> bool:
+    """Vorübergehender Fehler (Timeout, 5xx, nicht erreichbar, 429/Tageslimit, Token): später erneut versuchen."""
+    return exc.status_code in (401, 429) or exc.status_code >= 500 or exc.code in _TRANSIENT_CODES
+
+
 async def advance_waiting(db: AsyncSession, token: str, user_id: int) -> None:
-    """Sendet wartende Beiträge dieses Users, deren Voraussetzungen erfüllt sind."""
+    """Sendet wartende Beiträge dieses Users, deren Voraussetzungen erfüllt sind.
+
+    Vorübergehende Fehler (siehe ``is_transient_error``) lassen die Zeile auf ``waiting`` (nur
+    ``last_error`` wird gesetzt) und beenden den Durchlauf für diesen User; endgültige Fehler
+    setzen ``error``.
+    """
     for _ in range(4):
         waiting = (
             await db.scalars(
@@ -1331,6 +1490,7 @@ async def advance_waiting(db: AsyncSession, token: str, user_id: int) -> None:
                 row.last_error = f"Dependency was {dep.status}: {dep.entity_type} #{dep.local_id}"
                 progressed = True
                 continue
+            saved_dependency = row.depends_on_id
             try:
                 b = await build(db, row.entity_type, row.local_id)
                 if b.blockers:
@@ -1340,6 +1500,13 @@ async def advance_waiting(db: AsyncSession, token: str, user_id: int) -> None:
                     continue
                 await _send_or_wait(db, token, row.created_by, row, b)
             except FilamentDBError as exc:
+                await _discard_new_drafts(db)
+                if is_transient_error(exc):
+                    row.status = "waiting"
+                    row.depends_on_id = saved_dependency
+                    row.last_error = exc.message
+                    await db.flush()
+                    return
                 row.status = "error"
                 row.last_error = exc.message
                 progressed = True
@@ -1347,6 +1514,7 @@ async def advance_waiting(db: AsyncSession, token: str, user_id: int) -> None:
             except Exception:
                 # Lokales Objekt gelöscht o. Ä.: Beitrag verwerfen statt ewig warten.
                 logger.exception("Waiting contribution %s failed", row.id)
+                await _discard_new_drafts(db)
                 row.status = "error"
                 row.last_error = "Local object no longer available"
                 progressed = True
@@ -1356,6 +1524,20 @@ async def advance_waiting(db: AsyncSession, token: str, user_id: int) -> None:
         await db.flush()
         if not progressed:
             break
+
+
+SUBMISSIONS_CHUNK = 100  # die FilaMan-DB lehnt mehr als 200 IDs je Abfrage ab
+
+
+async def _drop_unlinked_edit_row(db: AsyncSession, row: FilamentDBContribution) -> None:
+    """Zeile löschen (Objekt wird wieder Kandidat); Verweise anderer Zeilen darauf lösen."""
+    await db.execute(
+        update(FilamentDBContribution)
+        .where(FilamentDBContribution.depends_on_id == row.id)
+        .values(depends_on_id=None)
+    )
+    await db.delete(row)
+    await db.flush()
 
 
 async def _refresh_user(db: AsyncSession, user_id: int, token: str) -> list[FilamentDBContribution]:
@@ -1369,15 +1551,26 @@ async def _refresh_user(db: AsyncSession, user_id: int, token: str) -> list[Fila
         )
     ).all()
     now = datetime.now(UTC)
+    kept: list[FilamentDBContribution] = list(open_rows)
+    first_error: FilamentDBError | None = None
     if open_rows:
-        ids = ",".join(str(r.remote_submission_id) for r in open_rows)
-        data = await fdb_request("GET", "/me/submissions", token=token, params={"ids": ids})
-        by_id = {
-            item.get("submission_id"): item
-            for item in (data if isinstance(data, list) else [])
-            if isinstance(item, dict)
-        }
+        by_id: dict[Any, dict[str, Any]] = {}
+        failed: set[int] = set()
+        for start in range(0, len(open_rows), SUBMISSIONS_CHUNK):
+            chunk = open_rows[start : start + SUBMISSIONS_CHUNK]
+            ids = ",".join(str(r.remote_submission_id) for r in chunk)
+            try:
+                data = await fdb_request("GET", "/me/submissions", token=token, params={"ids": ids})
+            except FilamentDBError as exc:
+                first_error = first_error or exc
+                failed.update(r.id for r in chunk)
+                continue
+            for item in data if isinstance(data, list) else []:
+                if isinstance(item, dict):
+                    by_id[item.get("submission_id")] = item
         for row in open_rows:
+            if row.id in failed:
+                continue
             row.last_checked_at = now
             item = by_id.get(row.remote_submission_id)
             if item is None:
@@ -1389,6 +1582,17 @@ async def _refresh_user(db: AsyncSession, user_id: int, token: str) -> list[Fila
             if status == "approved" and row.entity_type in ("manufacturer", "filament"):
                 obj = await db.get(Manufacturer if row.entity_type == "manufacturer" else Filament, row.local_id)
             current_link = _cf_id(obj.custom_fields) if obj is not None else None
+            if (
+                status == "approved"
+                and row.entity_type in ("manufacturer", "filament")
+                and row.remote_entity_id is not None
+                and not current_link
+            ):
+                # Freigabe eines Updates, das lokale Objekt wurde inzwischen getrennt: nicht neu
+                # verknuepfen, die Zeile entfaellt und das Objekt ist wieder Kandidat.
+                await _drop_unlinked_edit_row(db, row)
+                kept.remove(row)
+                continue
             if status == "approved" and current_link:
                 # Freigabe eines Updates: bestehende Verknuepfung weder loesen noch umbiegen.
                 row.remote_entity_id = current_link
@@ -1411,8 +1615,12 @@ async def _refresh_user(db: AsyncSession, user_id: int, token: str) -> list[Fila
                         await _stamp(db, row)
                 except FilamentDBError as exc:
                     row.last_error = exc.message
+    if first_error is not None:
+        # Ergebnisse der erfolgreichen Blöcke behalten, den Fehler danach weiterreichen.
+        await db.commit()
+        raise first_error
     await advance_waiting(db, token, user_id)
-    return list(open_rows)
+    return kept
 
 
 async def refresh(db: AsyncSession, user_id: int | None) -> list[FilamentDBContribution]:

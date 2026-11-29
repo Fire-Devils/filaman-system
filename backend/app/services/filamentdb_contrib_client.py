@@ -35,6 +35,14 @@ class FilamentDBError(Exception):
         self.message = message
         self.extra = extra or {}
 
+    @property
+    def merged_into(self) -> int | None:
+        """Ziel-ID bei ``manufacturer_merged`` (nur ein echter Integer, sonst ``None``)."""
+        value = self.extra.get("merged_into")
+        if self.code != "manufacturer_merged" or isinstance(value, bool) or not isinstance(value, int):
+            return None
+        return value if value > 0 else None
+
     def to_http(self) -> HTTPException:
         status_code = self.status_code
         code = self.code

@@ -3293,6 +3293,7 @@
       "implausible_value": "Valeur peu plausible"
     },
     "errors": {
+      "already_submitted": "Un autre utilisateur a déjà soumis cet élément. La soumission est encore en attente.",
       "link_dead": "L'entrée liée n'existe plus dans la FilaMan-DB. Veuillez la relier à nouveau ou la dissocier.",
       "no_changes": "FilaMan-DB contient déjà les mêmes valeurs. Rien à envoyer.",
       "filamentdb_token_missing": "Aucun jeton FilaMan-DB n'est enregistré.",

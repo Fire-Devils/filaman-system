@@ -165,7 +165,7 @@ class SubmitRequest(ContributionRef):
 async def sendable_contribution(
     data: ContributionRef, db: DBSession, principal=_CONTRIBUTE
 ):
-    return {"sendable": await svc.is_sendable(db, data.type, data.local_id)}
+    return {"sendable": await svc.is_sendable(db, data.type, data.local_id, principal.user_id)}
 
 
 @router.post("/contributions/preview")

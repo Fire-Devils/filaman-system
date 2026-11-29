@@ -7,6 +7,7 @@ and colors locally before returning pre-filled data for the create form.
 
 import asyncio
 import logging
+import re
 import time
 from typing import Any
 
@@ -17,7 +18,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from app.api.deps import DBSession, PrincipalDep, RequirePermission, ensure_any_permission
-from app.core.config import MANUFACTURER_LOGO_DIR, settings
+from app.core.config import settings
 from app.models import Color, Manufacturer
 from app.models.plugin import InstalledPlugin
 from app.services.color_cleanup import is_unnamed_color_name
@@ -26,6 +27,7 @@ from app.services.extra_field_validation import normalize_numeric_range
 from app.services.filamentdb_import_service import (
     _fdb_id_of,
     apply_manufacturer_redirects,
+    FilamentDBImportService,
     find_local_manufacturer,
     color_names_overview,
     link_issues_overview,
@@ -42,6 +44,8 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/filamentdb", tags=["FilamentDB Proxy"])
 
 _TIMEOUT = 15.0  # seconds
+_SLUG_PATTERN = r"^[a-zA-Z0-9_-]{1,255}$"
+_SLUG_RE = re.compile(_SLUG_PATTERN)
 _BASE_URL = property(lambda _: settings.filamentdb_url.rstrip("/"))
 _FUZZY_FALLBACK_TIMEOUT = 8.0
 _FUZZY_PROBE_PAGE_SIZE = 50
@@ -253,11 +257,14 @@ async def _proxy_get(
             },
         )
     except httpx.HTTPStatusError as exc:
+        upstream = exc.response.status_code
+        # Ein 401 der FilamentDB darf nicht als 401 beim Browser landen (das Frontend loggt dann aus).
+        status_code = status.HTTP_502_BAD_GATEWAY if upstream == 401 else upstream
         raise HTTPException(
-            status_code=exc.response.status_code,
+            status_code=status_code,
             detail={
                 "code": "filamentdb_error",
-                "message": f"FilamentDB returned {exc.response.status_code}",
+                "message": f"FilamentDB returned {upstream}",
             },
         )
     except httpx.HTTPError:
@@ -266,6 +273,14 @@ async def _proxy_get(
             detail={
                 "code": "filamentdb_unreachable",
                 "message": "Cannot reach FilamentDB",
+            },
+        )
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail={
+                "code": "filamentdb_error",
+                "message": "FilamentDB returned invalid JSON",
             },
         )
 
@@ -457,7 +472,7 @@ async def get_manufacturer(manufacturer_id: int, _principal: PrincipalDep):
 @router.get("/manufacturer-logos/{slug}/{kind}")
 async def manufacturer_logo(
     _principal: PrincipalDep,
-    slug: str = Path(pattern=r"^[a-zA-Z0-9_-]{1,255}$"),
+    slug: str = Path(pattern=_SLUG_PATTERN),
     kind: str = Path(pattern=r"^(web|label)$"),
 ):
     url = f"{settings.filamentdb_url.rstrip('/')}/uploads/logos/{kind}/{slug}.png"
@@ -768,57 +783,51 @@ async def prepare_filament(
         )
 
         # Download brand logo from FilamentDB (non-blocking: log errors, don't fail)
-        if data.manufacturer_has_web_logo and data.manufacturer_slug:
-            MANUFACTURER_LOGO_DIR.mkdir(parents=True, exist_ok=True)
-            base_url = settings.filamentdb_url.rstrip("/")
-            try:
-                async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
-                    # Web logo
-                    logo_url = (
-                        f"{base_url}/uploads/logos/web/{data.manufacturer_slug}.png"
-                    )
-                    resp = await client.get(logo_url)
-                    resp.raise_for_status()
-                logo_path = MANUFACTURER_LOGO_DIR / f"{manufacturer.id}.png"
-                logo_path.write_bytes(resp.content)
-                manufacturer.logo_file = f"{manufacturer.id}.png"
-                logger.info(
-                    "Downloaded logo for auto-created manufacturer '%s' (id=%s, slug=%s)",
-                    manufacturer.name,
-                    manufacturer.id,
-                    data.manufacturer_slug,
-                )
-            except (httpx.HTTPError, OSError) as exc:
+        slug = data.manufacturer_slug
+        if data.manufacturer_has_web_logo and slug:
+            if not _SLUG_RE.fullmatch(slug):
                 logger.warning(
-                    "Could not download logo for manufacturer '%s' (slug=%s): %s",
+                    "Skipping logo download for manufacturer '%s': invalid slug %r",
                     manufacturer.name,
-                    data.manufacturer_slug,
-                    exc,
+                    slug[:80],
                 )
-
-            # Label logo (grayscale, for label printing) — non-critical
-            if data.manufacturer_has_label_logo:
-                try:
-                    async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
-                        label_url = f"{base_url}/uploads/logos/label/{data.manufacturer_slug}.png"
-                        label_resp = await client.get(label_url)
-                        label_resp.raise_for_status()
-                    label_path = MANUFACTURER_LOGO_DIR / f"{manufacturer.id}_label.png"
-                    label_path.write_bytes(label_resp.content)
-                    manufacturer.label_logo_file = f"{manufacturer.id}_label.png"
-                    logger.info(
-                        "Downloaded label logo for auto-created manufacturer '%s' (id=%s, slug=%s)",
-                        manufacturer.name,
-                        manufacturer.id,
-                        data.manufacturer_slug,
-                    )
-                except (httpx.HTTPError, OSError) as exc:
-                    logger.warning(
-                        "Could not download label logo for manufacturer '%s' (slug=%s): %s",
-                        manufacturer.name,
-                        data.manufacturer_slug,
-                        exc,
-                    )
+            else:
+                base_url = settings.filamentdb_url.rstrip("/")
+                importer = FilamentDBImportService(db)
+                kinds = [("logo", "web")]
+                if data.manufacturer_has_label_logo:
+                    kinds.append(("label_logo", "label"))
+                for kind, folder in kinds:
+                    try:
+                        async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
+                            resp = await client.get(f"{base_url}/uploads/logos/{folder}/{slug}.png")
+                            resp.raise_for_status()
+                        problem = importer._check_logo_bytes(resp.content)
+                        if problem:
+                            logger.warning(
+                                "Discarded %s for manufacturer '%s' (slug=%s): %s",
+                                kind,
+                                manufacturer.name,
+                                slug,
+                                problem,
+                            )
+                            continue
+                        importer._write_logo(manufacturer, kind, resp.content)
+                        logger.info(
+                            "Downloaded %s for auto-created manufacturer '%s' (id=%s, slug=%s)",
+                            kind,
+                            manufacturer.name,
+                            manufacturer.id,
+                            slug,
+                        )
+                    except (httpx.HTTPError, OSError) as exc:
+                        logger.warning(
+                            "Could not download %s for manufacturer '%s' (slug=%s): %s",
+                            kind,
+                            manufacturer.name,
+                            slug,
+                            exc,
+                        )
 
     # ── 2. Colors ────────────────────────────────────────────────────
     color_ids: list[int] = []

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from './api'
 import {
+  applyUnlinked,
   defaultSelection,
   groupItems,
   planApply,
@@ -245,5 +246,31 @@ describe('bulk match logic', () => {
       expect(run.error).toBeInstanceOf(ApiError)
       expect(run.response.total).toBe(0)
     })
+  })
+})
+
+describe('applyUnlinked', () => {
+  const mk = (matches: BulkMatchItem['matches']): [BulkCheckResponse, BulkMatchItem] => {
+    const item: BulkMatchItem = { local_id: 9, label: 'X', category: 'linked', matches, blockers: [], linked_remote_id: 3 }
+    return [{ type: 'manufacturer', items: [item], counts: { linked: 1, suggested: 0, none: 0, blocked: 0 }, total: 1 }, item]
+  }
+
+  it('does not throw without matches and moves the row to none', () => {
+    const [resp, item] = mk([])
+    const sel = { checked: new Set([9]), choice: new Map() }
+    expect(() => applyUnlinked(resp, sel, item)).not.toThrow()
+    expect(item.category).toBe('none')
+    expect(resp.counts).toMatchObject({ linked: 0, none: 1, suggested: 0 })
+    expect(sel.checked.has(9)).toBe(false)
+    expect(sel.choice.get(9)).toBe('new')
+  })
+
+  it('moves the row to suggested with the best match preselected', () => {
+    const [resp, item] = mk([{ type: 'manufacturer', id: 1, label: 'a', score: 0.5 }, { type: 'manufacturer', id: 2, label: 'b', score: 0.9 }])
+    const sel = { checked: new Set<number>(), choice: new Map() }
+    applyUnlinked(resp, sel, item)
+    expect(item.category).toBe('suggested')
+    expect(resp.counts).toMatchObject({ linked: 0, suggested: 1 })
+    expect(sel.choice.get(9)).toBe(2)
   })
 })

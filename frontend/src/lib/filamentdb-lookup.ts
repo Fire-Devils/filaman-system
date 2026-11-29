@@ -13,7 +13,19 @@
  */
 
 import { request } from './api'
+import { getAbortSignal } from './abort'
 import { t } from './i18n'
+
+/** Abort when either signal aborts (AbortSignal.any with listener fallback). */
+export function combineSignals(a: AbortSignal, b: AbortSignal): AbortSignal {
+  if (typeof AbortSignal.any === 'function') return AbortSignal.any([a, b])
+  const ctrl = new AbortController()
+  const abort = () => ctrl.abort()
+  if (a.aborted || b.aborted) { ctrl.abort(); return ctrl.signal }
+  a.addEventListener('abort', abort, { once: true })
+  b.addEventListener('abort', abort, { once: true })
+  return ctrl.signal
+}
 
 export const FILAMENTDB_SITE_URL = 'https://db.filaman.app'
 
@@ -178,11 +190,20 @@ export function createFilamentDbLookup<T = unknown>(opts: LookupOptions<T>): Loo
 
   // ── Search logic ───────────────────────────────────────────────
 
+  /** Invalidate any in-flight search so its result is never applied. */
+  function cancelSearch() {
+    if (abortController) abortController.abort()
+    abortController = null
+    spinner.style.display = 'none'
+  }
+
   async function doSearch(query: string) {
     if (abortController) {
       abortController.abort()
     }
-    abortController = new AbortController()
+    const controller = new AbortController()
+    abortController = controller
+    const isCurrent = () => abortController === controller && !controller.signal.aborted
 
     spinner.style.display = ''
     hint.style.display = 'none'
@@ -197,7 +218,10 @@ export function createFilamentDbLookup<T = unknown>(opts: LookupOptions<T>): Loo
     }
 
     try {
-      const data = await request<unknown>(`${endpoint}?${params.toString()}`)
+      const data = await request<unknown>(`${endpoint}?${params.toString()}`, {
+        signal: combineSignals(controller.signal, getAbortSignal()),
+      })
+      if (!isCurrent()) return
       let items: T[] = extractItems(data)
 
       // Sort by fuzzy score if a scoring function is provided
@@ -233,11 +257,14 @@ export function createFilamentDbLookup<T = unknown>(opts: LookupOptions<T>): Loo
       dropdown.style.display = ''
     } catch (err: unknown) {
       const maybeAbortError = err as { name?: string }
-      if (maybeAbortError?.name === 'AbortError') return
+      if (maybeAbortError?.name === 'AbortError' || !isCurrent()) return
       resultsEl.innerHTML = `<div class="fdb-lookup-empty">${t('filamentdbLookup.connectionError')}</div>`
       dropdown.style.display = ''
     } finally {
-      spinner.style.display = 'none'
+      if (abortController === controller) {
+        spinner.style.display = 'none'
+        abortController = null
+      }
     }
   }
 
@@ -248,6 +275,7 @@ export function createFilamentDbLookup<T = unknown>(opts: LookupOptions<T>): Loo
     if (debounceTimer) clearTimeout(debounceTimer)
 
     if (query.length < minChars) {
+      cancelSearch()
       dropdown.style.display = 'none'
       if (query.length > 0) {
         hint.textContent = t('filamentdbLookup.minChars')
@@ -274,6 +302,7 @@ export function createFilamentDbLookup<T = unknown>(opts: LookupOptions<T>): Loo
     if (!target) return
     const idx = parseInt(target.dataset.index ?? '-1', 10)
     if (idx >= 0 && idx < currentItems.length) {
+      cancelSearch()
       onSelect(currentItems[idx])
       dropdown.style.display = 'none'
       input.value = ''
@@ -282,6 +311,7 @@ export function createFilamentDbLookup<T = unknown>(opts: LookupOptions<T>): Loo
 
   function onClickOutside(e: MouseEvent) {
     if (!wrapper.contains(e.target as Node)) {
+      cancelSearch()
       dropdown.style.display = 'none'
     }
   }
@@ -289,6 +319,7 @@ export function createFilamentDbLookup<T = unknown>(opts: LookupOptions<T>): Loo
   function onKeydown(e: KeyboardEvent) {
     if (e.key === 'Enter') e.preventDefault()
     if (e.key === 'Escape') {
+      cancelSearch()
       dropdown.style.display = 'none'
       input.blur()
     }

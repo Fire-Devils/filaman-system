@@ -114,6 +114,7 @@ import FormSection from '../../../components/FormSection.astro'
   </div>
 
   <script>
+    import { mfrSelectionKey, retainIds, visibleSelectedIds } from '../../../lib/filamentdb-selection'
     import { t, initI18n } from '../../../lib/i18n'
     import { ensureFdbTooltip, loadContribContext, openContributeDialog, statusBadge } from '../../../lib/filamentdb-contrib'
     import { getAbortSignal, isAbortError } from '../../../lib/abort'
@@ -249,6 +250,8 @@ import FormSection from '../../../components/FormSection.astro'
     }, { once: true })
     /** Snapshot ID from server cache — reused across all steps to avoid redundant fetches */
     let currentSnapshotId: string | null = null
+    /** Manufacturer selection key for which filamentData was loaded */
+    let loadedMfrKey: string | null = null
 
     // ---- Helpers ----
     function getCsrfToken(): string {
@@ -348,6 +351,14 @@ import FormSection from '../../../components/FormSection.astro'
 
         // Default: kein Hersteller ausgewählt
         selectedMfrIds.clear()
+        // Materialien, die es in der neuen Vorschau nicht mehr gibt, entfernen
+        {
+          const known = new Set(getAllMaterials())
+          for (const m of [...activeMaterials]) if (!known.has(m)) activeMaterials.delete(m)
+        }
+        // Ohne Hersteller: Schritt 2/3 zurücksetzen und laufende Filament-Anfragen abbrechen
+        if (filamentDebounceTimer) clearTimeout(filamentDebounceTimer)
+        void loadFilamentsForSelected()
 
         renderStep1()
         updateSummary()
@@ -402,7 +413,7 @@ import FormSection from '../../../components/FormSection.astro'
             <div style="display: flex; flex-wrap: wrap; gap: 6px;" id="material-filter">
               ${materials.map(m => `
                 <label style="display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; font-size: 0.8rem; cursor: pointer; background: var(--bg-soft);">
-                  <input type="checkbox" value="${escapeHtml(m)}" class="mat-filter-cb" ${activeMaterials.size === 0 || activeMaterials.has(m) ? '' : ''} />
+                  <input type="checkbox" value="${escapeHtml(m)}" class="mat-filter-cb" ${activeMaterials.has(m) ? 'checked' : ''} />
                   ${escapeHtml(m)}
                 </label>
               `).join('')}
@@ -534,8 +545,16 @@ import FormSection from '../../../components/FormSection.astro'
       })
       renderMfrList()
       updateMfrCount()
-      // Filamente neu laden wenn welche selektiert sind
-      if (selectedMfrIds.size > 0) scheduleFilamentLoad()
+      // Nur neu laden, wenn die Filamentdaten nicht zur aktuellen Herstellerauswahl passen
+      if (selectedMfrIds.size > 0) {
+        if (filamentData && loadedMfrKey === mfrSelectionKey(selectedMfrIds)) {
+          renderFilamentList()
+          updateSummary()
+          resetImportButton()
+        } else {
+          scheduleFilamentLoad()
+        }
+      }
     }
 
     // ================================================================
@@ -553,7 +572,9 @@ import FormSection from '../../../components/FormSection.astro'
       const hint = document.getElementById('no-mfr-hint')!
 
       if (selectedMfrIds.size === 0) {
+        if (filamentAbortCtrl) { filamentAbortCtrl.abort(); filamentAbortCtrl = null }
         filamentData = null
+        loadedMfrKey = null
         selectedFilIds.clear()
         rejectedFuzzyIds.clear()
         container.style.display = 'none'
@@ -567,6 +588,7 @@ import FormSection from '../../../components/FormSection.astro'
       // Vorherigen Request abbrechen
       if (filamentAbortCtrl) filamentAbortCtrl.abort()
       filamentAbortCtrl = new AbortController()
+      const requestKey = mfrSelectionKey(selectedMfrIds)
 
       // Loading-State anzeigen
       enableStep('step-filaments')
@@ -590,10 +612,13 @@ import FormSection from '../../../components/FormSection.astro'
 
         const catalog: NonNullable<typeof filamentData> = await response.json()
         filamentData = catalog
+        loadedMfrKey = requestKey
         currentSnapshotId = catalog.snapshot_id ?? currentSnapshotId
 
-        selectedFilIds.clear()
-        rejectedFuzzyIds.clear()
+        // Auswahl auf die in der neuen Antwort vorhandenen IDs beschraenken
+        const newIds = catalog.filaments.map(f => f.id).filter((id): id is number => !!id)
+        retainIds(selectedFilIds, newIds)
+        retainIds(rejectedFuzzyIds, newIds)
 
         renderFilamentList()
         updateSummary()
@@ -776,12 +801,21 @@ import FormSection from '../../../components/FormSection.astro'
     //  Summary
     // ================================================================
 
+    /** Selected filaments that are actually visible (selected manufacturer + material filter). */
+    function visibleSelectedFilIds(): number[] {
+      if (!filamentData) return []
+      return visibleSelectedIds(filamentData.filaments, selectedFilIds, f => {
+        const mId = filMfrId(f)
+        return !!mId && selectedMfrIds.has(mId) && filPassesMaterialFilter(f)
+      })
+    }
+
     function updateSummary() {
       const el = document.getElementById('summary-text')
       if (!el) return
       el.textContent = t('filamentdb.importSummaryText')
         .replace('{manufacturers}', String(selectedMfrIds.size))
-        .replace('{filaments}', String(selectedFilIds.size))
+        .replace('{filaments}', String(visibleSelectedFilIds().length))
     }
 
     // ================================================================
@@ -811,8 +845,9 @@ import FormSection from '../../../components/FormSection.astro'
 
       // Existierende Filamente in der Auswahl finden
       const existingFdbIds: number[] = []
+      const visibleIds = new Set(visibleSelectedFilIds())
       for (const f of filamentData.filaments) {
-        if (f._exists && f.id && selectedFilIds.has(f.id) && !rejectedFuzzyIds.has(f.id)) {
+        if (f._exists && f.id && visibleIds.has(f.id) && !rejectedFuzzyIds.has(f.id)) {
           existingFdbIds.push(f.id)
         }
       }
@@ -1361,6 +1396,7 @@ import FormSection from '../../../components/FormSection.astro'
                 const res = await linkApi('POST', '/admin/system/filamentdb-import/link', {
                   snapshot_id: linkedSnapshotId, items: [{ local_id: localId, fdb_id: fdbId }], replace: true,
                 })
+                if (typeof res.snapshot_id === 'string') linkedSnapshotId = res.snapshot_id
                 if (!Number(res.linked)) {
                   const warnings = Array.isArray(res.warnings) ? res.warnings.map(String) : []
                   throw new Error(warnings[0] || t('filamentdb.linkIssueFailed'))
@@ -1496,7 +1532,8 @@ import FormSection from '../../../components/FormSection.astro'
               const d = await res.json().catch(() => ({}))
               throw new Error(d.detail?.message || t('filamentdb.unlinkedLinkFailed'))
             }
-            const r: { linked: number; warnings: string[] } = await res.json()
+            const r: { linked: number; warnings: string[]; snapshot_id?: string | null } = await res.json()
+            linkedSnapshotId = r.snapshot_id ?? linkedSnapshotId
             area.innerHTML = completionBoxHtml({
               variant: r.linked > 0 ? 'success' : 'warning', title: t('filamentdb.unlinkedDoneTitle'),
               lines: [t('filamentdb.unlinkedLinked', { count: r.linked })], warnings: r.warnings ?? [],
@@ -1587,7 +1624,8 @@ import FormSection from '../../../components/FormSection.astro'
             failure = data.detail?.message || t('filamentdb.syncLinkedFailed')
             break
           }
-          const result: ImportResult = await response.json()
+          const result: ImportResult & { snapshot_id?: string | null } = await response.json()
+          linkedSnapshotId = result.snapshot_id ?? linkedSnapshotId
           sum.filaments += result.filaments_updated ?? 0
           sum.manufacturers += result.manufacturers_updated ?? 0
           sum.logos += result.logos_downloaded ?? 0
@@ -1631,7 +1669,7 @@ import FormSection from '../../../components/FormSection.astro'
       const statusText = document.getElementById('import-status')!
       const btn = document.getElementById('btn-import') as HTMLButtonElement
 
-      if (selectedMfrIds.size === 0 || selectedFilIds.size === 0) return
+      if (selectedMfrIds.size === 0 || visibleSelectedFilIds().length === 0) return
 
       // Phase 1: Pruefen
       if (!importChecked) {
@@ -1666,7 +1704,7 @@ import FormSection from '../../../components/FormSection.astro'
         const requestBody = {
           spool_detail_target: getSelectedTarget(),
           manufacturer_ids: [...selectedMfrIds],
-          filament_ids: [...selectedFilIds],
+          filament_ids: visibleSelectedFilIds(),
           snapshot_id: currentSnapshotId,
           update_filament_ids: updateFilIds.size ? [...updateFilIds] : undefined,
           skip_fuzzy_ids: rejectedFuzzyIds.size ? [...rejectedFuzzyIds] : undefined,
