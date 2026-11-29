@@ -1,5 +1,7 @@
+// @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest'
-import { canSaveLocally, canSendOffer, extractOffers, isValidShopUrl, offerHistoryText, renderOffer, type FdbOffer } from './filamentdb-offers'
+import { setLang } from './i18n'
+import { canResendOffer, canSaveLocally, offerDraftKey, canSendOffer, extractOffers, isValidShopUrl, offerHistoryText, renderOffer, type FdbOffer } from './filamentdb-offers'
 
 beforeEach(() => {
   const store: Record<string, string> = { lang: 'de' }
@@ -64,5 +66,20 @@ describe('filamentdb-offers', () => {
     expect(extractOffers([offer])).toEqual([offer])
     expect(extractOffers({})).toEqual([])
     expect(extractOffers(null)).toEqual([])
+  })
+
+  it('blocks re-sending an unchanged form until something changes', () => {
+    const d = { url: 'https://s.example', price: '19,90', currency: 'eur' }
+    expect(canResendOffer(d, null)).toBe(true)
+    const key = offerDraftKey(d)
+    expect(canResendOffer({ ...d, currency: 'EUR ' }, key)).toBe(false)
+    expect(canResendOffer({ ...d, price: '18' }, key)).toBe(true)
+  })
+
+  it('formats prices with the current UI language', () => {
+    setLang('de')
+    expect(offerHistoryText(offer)).toContain('19,90')
+    setLang('en')
+    expect(offerHistoryText(offer)).toContain('19.90')
   })
 })

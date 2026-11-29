@@ -13,18 +13,25 @@ Typ + lokale ID):
   lokal und sendet wartende Beiträge nach.
 """
 
+import asyncio
 import hashlib
 import json
 import logging
 import re
+import time
+import weakref
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.app_secret import AppSecretError, decrypt_app_secret
+from app.core.config import settings
 from app.models import (
     Color,
     Filament,
@@ -36,6 +43,7 @@ from app.models import (
     User,
 )
 from app.services.fdb_protection import protected_filament_ids, protected_manufacturer_ids
+from app.services import filamentdb_contrib_client as _client
 from app.services.filamentdb_contrib_client import FilamentDBError, fdb_request
 from app.services.print_profile_validation import (
     FILAMENT_PAYLOAD_RANGES,
@@ -100,6 +108,57 @@ FILAMENT_EDIT_KEYS = (
 FILAMENT_EDIT_EXTRA_KEYS = ("designation", "sku")
 FILAMENT_COLOR_KEYS = ("color_name", "color_mode", "multi_color_style", "hex_color", "colors")
 MAX_DB_COLORS = 20
+
+
+# ── Sperren gegen Doppelklick / parallele Anfragen ───────────────────────
+
+# Je Event-Loop und (Typ, lokale ID) ein asyncio.Lock mit Referenzzähler. Eintraege verschwinden, sobald
+# niemand mehr hält oder wartet (Speicher bleibt begrenzt); die Loop-Bindung (Tests mit mehreren Loops)
+# löst das schwache Dictionary je Loop.
+# Deadlock-frei, weil immer nur EINE Sperre gleichzeitig gehalten wird: sie liegt nur auf der obersten
+# Ebene (submit, link, unlink, Senden einer wartenden Zeile in advance_waiting), nie verschachtelt
+# und nicht in den Abhängigkeitsketten darunter. Doppelte Abhängigkeitszeilen fängt der
+# Unique-Constraint (IntegrityError -> 409 already_submitted) ab.
+_locks: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, dict[tuple[str, int], list[Any]]]" = (
+    weakref.WeakKeyDictionary()
+)
+
+
+@asynccontextmanager
+async def entity_lock(entity_type: str, local_id: int) -> AsyncIterator[None]:
+    per_loop = _locks.setdefault(asyncio.get_running_loop(), {})
+    key = (entity_type, local_id)
+    entry = per_loop.get(key)
+    if entry is None:
+        entry = per_loop[key] = [asyncio.Lock(), 0]
+    entry[1] += 1
+    try:
+        async with entry[0]:
+            yield
+    finally:
+        entry[1] -= 1
+        if entry[1] <= 0 and per_loop.get(key) is entry:
+            del per_loop[key]
+
+
+def _clean_shown_matches(raw: Any) -> list[dict[str, Any]]:
+    """Nur {type, id, score} mit str/int/float übernehmen, ungültige verwerfen, höchstens 20."""
+    out: list[dict[str, Any]] = []
+    for m in raw if isinstance(raw, list) else []:
+        if not isinstance(m, dict):
+            continue
+        type_, id_, score = m.get("type"), m.get("id"), m.get("score")
+        if (
+            isinstance(type_, str)
+            and isinstance(id_, int)
+            and not isinstance(id_, bool)
+            and isinstance(score, (int, float))
+            and not isinstance(score, bool)
+        ):
+            out.append({"type": type_[:50], "id": id_, "score": float(score)})
+        if len(out) >= 20:
+            break
+    return out
 
 
 @dataclass
@@ -255,8 +314,36 @@ async def _fetch_all_items(path: str) -> list[dict[str, Any]]:
     return collected
 
 
+_MATERIALS_TTL = 10 * 60.0
+# (Zeitpunkt, FilaMan-DB-URL, Transport, Liste). URL und Transport gehören zum Schlüssel: ein anderer
+# Server (oder in Tests ein anderer MockTransport) bekommt nie eine fremde Liste.
+_materials_cache: tuple[float, str, Any, list[dict[str, Any]]] | None = None
+
+
+def clear_materials_cache() -> None:
+    global _materials_cache
+    _materials_cache = None
+
+
+async def _materials() -> list[dict[str, Any]]:
+    """Materialliste der FilaMan-DB, 10 Minuten im Speicher; Fehler werden nie gecacht."""
+    global _materials_cache
+    url = settings.filamentdb_url
+    cached = _materials_cache
+    if (
+        cached is not None
+        and cached[1] == url
+        and cached[2] is _client._TRANSPORT
+        and time.monotonic() - cached[0] < _MATERIALS_TTL
+    ):
+        return cached[3]
+    items = await _fetch_all_items("/materials")  # wirft bei Fehlern, dann bleibt der Cache unberührt
+    _materials_cache = (time.monotonic(), url, _client._TRANSPORT, items)
+    return items
+
+
 async def _resolve_material_id(material_type: str) -> int | None:
-    items = await _fetch_all_items("/materials")
+    items = await _materials()
     wanted = _norm(material_type)
     for item in items:
         if wanted and wanted in (_norm(item.get("name")), _norm(item.get("key"))):
@@ -584,6 +671,11 @@ async def build(db: AsyncSession, entity_type: str, local_id: int) -> Build:
         if row is not None and row.status == "published" and row.remote_entity_id:
             result.mode = "update"
             result.entity_id = row.remote_entity_id
+            # PUT ändert nur gesetzte Felder: lokal geleerte Werte müssen explizit als null mit, sonst
+            # bleibt der alte Wert in der DB. Pflichtfeld nozzle_diameter_mm nie null (Blocker oben).
+            for name in PROFILE_FIELDS:
+                if name != "nozzle_diameter_mm" and name not in payload:
+                    payload[name] = None
         result.can_check = (
             result.mode == "create" and "filament_id" in payload and "printer_model_id" in payload
         )
@@ -884,6 +976,12 @@ async def is_protected(db: AsyncSession, entity_type: str, local_id: int) -> boo
 
 
 
+_RATE_LIMIT_BLOCKER = {
+    "code": "filamentdb_rate_limited",
+    "message": "FilamentDB rate limit reached, not checked. Please try again later",
+}
+
+
 def _bulk_matches(raw: list[dict[str, Any]]) -> list[dict[str, Any]]:
     out = []
     for m in raw:
@@ -942,6 +1040,24 @@ async def _local_summary(db: AsyncSession, entity_type: str, local_id: int) -> d
 
 
 BULK_BATCH_MAX = 25
+RATE_LIMIT_MAX_WAIT = 10.0  # höchstens so lange (Sekunden) auf Retry-After warten
+RATE_LIMIT_DEFAULT_WAIT = 1.0
+
+
+def _is_rate_limited(exc: FilamentDBError) -> bool:
+    return exc.status_code == 429 and exc.code in ("filamentdb_rate_limited", "filamentdb_error")
+
+
+async def _check_with_retry(db: AsyncSession, b: Build, token: str) -> list[dict[str, Any]]:
+    """``check_matches``; bei 429 einmal nach Retry-After (höchstens 10 s) wiederholen."""
+    try:
+        return await check_matches(db, b, token)
+    except FilamentDBError as exc:
+        if not _is_rate_limited(exc):
+            raise
+        wait = exc.retry_after if exc.retry_after is not None else RATE_LIMIT_DEFAULT_WAIT
+        await asyncio.sleep(min(wait, RATE_LIMIT_MAX_WAIT))
+        return await check_matches(db, b, token)
 
 
 async def bulk_candidates(db: AsyncSession, user_id: int | None, entity_type: str) -> dict[str, Any]:
@@ -1000,7 +1116,21 @@ async def bulk_check(
     candidates = [i for i in dict.fromkeys(ids) if i in still_open]
 
     items: list[dict[str, Any]] = []
+    rate_limited = False
     for local_id in candidates:
+        if rate_limited:
+            # Nach einem Limit der DB die restlichen Einträge nicht prüfen, aber klar kennzeichnen.
+            items.append(
+                {
+                    "local_id": local_id,
+                    "label": await _label(db, entity_type, local_id) or f"#{local_id}",
+                    "category": "blocked",
+                    "matches": [],
+                    "blockers": [_RATE_LIMIT_BLOCKER],
+                    "local": await _local_summary(db, entity_type, local_id),
+                }
+            )
+            continue
         item: dict[str, Any] = {
             "local_id": local_id,
             "label": await _label(db, entity_type, local_id) or f"#{local_id}",
@@ -1015,13 +1145,14 @@ async def bulk_check(
                 item["category"] = "blocked"
                 item["blockers"] = b.blockers
             else:
-                item["matches"] = _bulk_matches(await check_matches(db, b, token))
+                item["matches"] = _bulk_matches(await _check_with_retry(db, b, token))
                 best = item["matches"][0] if item["matches"] else None
                 protected = await is_protected(db, entity_type, local_id)
                 if protected:
                     item["protected"] = True  # nie automatisch verknuepfen, nur Vorschlaege
                 if auto_link_exact and not protected and best and best["score"] >= AUTO_LINK_SCORE:
-                    await link(db, user_id, entity_type, local_id, best["id"])
+                    async with entity_lock(entity_type, local_id):
+                        await link(db, user_id, entity_type, local_id, best["id"])
                     item["category"] = "linked"
                     item["linked_remote_id"] = best["id"]
                 elif item["matches"]:
@@ -1034,6 +1165,16 @@ async def bulk_check(
             if exc.status_code == 401 or exc.code in ("invalid_token", "filamentdb_token_invalid"):
                 raise
             await db.rollback()
+            if _is_rate_limited(exc):
+                if not items:
+                    # Gleich der erste Eintrag: Lauf abbrechen (das Frontend stoppt bei diesem Code).
+                    raise _err(429, "filamentdb_rate_limited", _RATE_LIMIT_BLOCKER["message"]) from exc
+                rate_limited = True
+                item["category"] = "blocked"
+                item["matches"] = []
+                item["blockers"] = [_RATE_LIMIT_BLOCKER]
+                items.append(item)
+                continue
             item["category"] = "blocked"
             item["matches"] = []
             item["blockers"] = [{"code": exc.code, "message": exc.message}]
@@ -1048,12 +1189,15 @@ async def bulk_check(
     counts = {c: 0 for c in ("linked", "suggested", "none", "blocked")}
     for item in items:
         counts[item["category"]] += 1
-    return {
+    result: dict[str, Any] = {
         "type": entity_type,
         "items": items,
         "counts": counts,
         "total": len(items),
     }
+    if rate_limited:
+        result["rate_limited"] = True  # additiv: Rest des Pakets wurde nicht geprüft
+    return result
 
 
 async def unlink(
@@ -1066,18 +1210,19 @@ async def unlink(
     """
     if entity_type not in ("manufacturer", "filament"):
         raise _err(422, "invalid_type", f"Unlink is not available for {entity_type}")
-    obj = (
-        await _get_manufacturer(db, local_id)
-        if entity_type == "manufacturer"
-        else await _get_filament(db, local_id)
-    )
-    cf = dict(obj.custom_fields or {})
-    cf.pop("filamentdb_id", None)
-    obj.custom_fields = cf or None
-    row = await get_row(db, entity_type, local_id)
-    if row is not None and row.status in ("linked", "approved"):
-        await db.delete(row)
-    await db.commit()
+    async with entity_lock(entity_type, local_id):
+        obj = (
+            await _get_manufacturer(db, local_id)
+            if entity_type == "manufacturer"
+            else await _get_filament(db, local_id)
+        )
+        cf = dict(obj.custom_fields or {})
+        cf.pop("filamentdb_id", None)
+        obj.custom_fields = cf or None
+        row = await get_row(db, entity_type, local_id)
+        if row is not None and row.status in ("linked", "approved"):
+            await db.delete(row)
+        await db.commit()
 
 
 # ── Lokale Verknüpfung ───────────────────────────────────────────────────
@@ -1129,8 +1274,17 @@ async def _upsert_row(
         row = FilamentDBContribution(
             entity_type=entity_type, local_id=local_id, status="draft", created_by=user_id
         )
-        db.add(row)
-        await db.flush()
+        try:
+            # Savepoint: ein zweiter, paralleler Worker scheitert am Unique-Constraint, ohne die Session zu vergiften.
+            async with db.begin_nested():
+                db.add(row)
+                await db.flush()
+        except IntegrityError as exc:
+            raise _err(
+                409,
+                "already_submitted",
+                "This object is already being submitted",
+            ) from exc
         _new_drafts(db).append(row.id)
     return row
 
@@ -1269,6 +1423,17 @@ async def _submit_row(
     if b.blockers:
         _raise_blockers(b)
     row = await _upsert_row(db, entity_type, local_id, user_id)
+    # Eigene, vom Prüfer zur Überarbeitung zurückgegebene Einreichung: dieselbe Einreichung wird überarbeitet.
+    # Vor _take_over auswerten: eine fremde, übernommene Zeile verliert dort ihre Remote-ID.
+    replaces = (
+        row.remote_submission_id
+        if not as_dependency
+        and row.status == "changes_requested"
+        and row.remote_submission_id is not None
+        and user_id is not None
+        and row.created_by == user_id
+        else None
+    )
     await _take_over(db, row, user_id)
     if b.mode == "edit" and user_id is not None and row.created_by != user_id:
         # Update eines verknuepften Objekts: die Freigabe wird mit dem Token des Senders abgefragt.
@@ -1293,7 +1458,7 @@ async def _submit_row(
             {"type": m.get("type"), "id": m.get("id"), "score": m.get("score")} for m in matches
         ]
 
-    await _send_or_wait(db, token, user_id, row, b, shown_matches)
+    await _send_or_wait(db, token, user_id, row, b, shown_matches, replaces=replaces)
     return row
 
 
@@ -1314,6 +1479,8 @@ async def _send_or_wait(
     row: FilamentDBContribution,
     b: Build,
     shown_matches: list[dict[str, Any]] | None = None,
+    *,
+    replaces: int | None = None,
 ) -> None:
     if b.dependencies:
         dep_rows = [
@@ -1360,8 +1527,10 @@ async def _send_or_wait(
             "entity_id": b.entity_id,
             "data": b.payload,
             "client_ref": client_ref,
-            "shown_matches": shown_matches or [],
+            "shown_matches": _clean_shown_matches(shown_matches),
         }
+        if replaces is not None and b.entity_type != "print_profile":
+            body["replaces_submission_id"] = replaces
         try:
             resp = await fdb_request("POST", "/contribute", token=token, json=body)
         except FilamentDBError as exc:
@@ -1406,6 +1575,50 @@ async def submit(
     match_id: int | None = None,
     shown_matches: list[dict[str, Any]] | None = None,
 ) -> FilamentDBContribution:
+    # Eine Sperre je (Typ, lokale ID): Doppelklick oder parallele Anfragen laufen nacheinander.
+    async with entity_lock(entity_type, local_id):
+        return await _submit_locked(
+            db, user_id, entity_type, local_id, action=action, match_id=match_id, shown_matches=shown_matches
+        )
+
+
+async def _existing_unchanged_pending(
+    db: AsyncSession, user_id: int | None, entity_type: str, local_id: int
+) -> FilamentDBContribution | None:
+    """Eigene offene Einreichung (CREATE) mit unverändertem Stand: gibt es schon, nicht noch einmal senden."""
+    row = await get_row(db, entity_type, local_id)
+    if (
+        row is None
+        or user_id is None
+        or row.created_by != user_id
+        or row.status != "pending"
+        or row.remote_submission_id is None
+        or row.payload_hash is None
+    ):
+        return None
+    await db.refresh(row)  # frisch laden: eine parallele Anfrage hat evtl. gerade erst gesendet
+    if row.status != "pending" or row.remote_submission_id is None or row.payload_hash is None:
+        return None
+    b = await build(db, entity_type, local_id)
+    if b.mode != "create" or b.blockers:
+        return None
+    try:
+        current = await local_fingerprint(db, entity_type, local_id)
+    except FilamentDBError:
+        return None
+    return row if row.payload_hash == current else None
+
+
+async def _submit_locked(
+    db: AsyncSession,
+    user_id: int | None,
+    entity_type: str,
+    local_id: int,
+    *,
+    action: str,
+    match_id: int | None = None,
+    shown_matches: list[dict[str, Any]] | None = None,
+) -> FilamentDBContribution:
     if action == "link":
         if not match_id:
             raise _err(422, "match_required", "match_id is required to link")
@@ -1417,6 +1630,9 @@ async def submit(
             raise _err(400, "filamentdb_match_invalid", "match_id is not a match for this object")
         return await link(db, user_id, entity_type, local_id, match_id)
     token = await require_token(db, user_id)
+    existing = await _existing_unchanged_pending(db, user_id, entity_type, local_id)
+    if existing is not None:
+        return existing
     db.sync_session.info.pop("fdb_committed", None)
     _new_drafts(db).clear()
     try:
@@ -1452,6 +1668,7 @@ _TRANSIENT_CODES = frozenset(
     {
         "filamentdb_timeout",
         "filamentdb_unreachable",
+        "filamentdb_rate_limited",
         "daily_limit_reached",
         "filamentdb_token_invalid",
         "filamentdb_token_missing",
@@ -1464,6 +1681,42 @@ _TRANSIENT_CODES = frozenset(
 def is_transient_error(exc: FilamentDBError) -> bool:
     """Vorübergehender Fehler (Timeout, 5xx, nicht erreichbar, 429/Tageslimit, Token): später erneut versuchen."""
     return exc.status_code in (401, 429) or exc.status_code >= 500 or exc.code in _TRANSIENT_CODES
+
+
+async def _advance_row(db: AsyncSession, token: str, row: FilamentDBContribution) -> str:
+    """Eine wartende Zeile senden. Ergebnis: ``progressed``, ``idle`` oder ``stop`` (vorübergehender Fehler)."""
+    dep = await db.get(FilamentDBContribution, row.depends_on_id) if row.depends_on_id else None
+    if dep is not None and dep.status in ("rejected", "error"):
+        row.status = "error"
+        row.last_error = f"Dependency was {dep.status}: {dep.entity_type} #{dep.local_id}"
+        return "progressed"
+    saved_dependency = row.depends_on_id
+    try:
+        b = await build(db, row.entity_type, row.local_id)
+        if b.blockers:
+            row.status = "error"
+            row.last_error = b.blockers[0]["message"]
+            return "progressed"
+        await _send_or_wait(db, token, row.created_by, row, b)
+    except FilamentDBError as exc:
+        await _discard_new_drafts(db)
+        if is_transient_error(exc):
+            row.status = "waiting"
+            row.depends_on_id = saved_dependency
+            row.last_error = exc.message
+            await db.flush()
+            return "stop"
+        row.status = "error"
+        row.last_error = exc.message
+        return "progressed"
+    except Exception:
+        # Lokales Objekt gelöscht o. Ä.: Beitrag verwerfen statt ewig warten.
+        logger.exception("Waiting contribution %s failed", row.id)
+        await _discard_new_drafts(db)
+        row.status = "error"
+        row.last_error = "Local object no longer available"
+        return "progressed"
+    return "progressed" if row.status != "waiting" else "idle"
 
 
 async def advance_waiting(db: AsyncSession, token: str, user_id: int) -> None:
@@ -1484,43 +1737,18 @@ async def advance_waiting(db: AsyncSession, token: str, user_id: int) -> None:
         ).all()
         progressed = False
         for row in waiting:
-            dep = await db.get(FilamentDBContribution, row.depends_on_id) if row.depends_on_id else None
-            if dep is not None and dep.status in ("rejected", "error"):
-                row.status = "error"
-                row.last_error = f"Dependency was {dep.status}: {dep.entity_type} #{dep.local_id}"
-                progressed = True
-                continue
-            saved_dependency = row.depends_on_id
-            try:
-                b = await build(db, row.entity_type, row.local_id)
-                if b.blockers:
-                    row.status = "error"
-                    row.last_error = b.blockers[0]["message"]
-                    progressed = True
+            # Pro Zeile gesperrt (wie submit), die Zeile frisch laden: nur senden, wenn sie noch wartet.
+            async with entity_lock(row.entity_type, row.local_id):
+                try:
+                    await db.refresh(row)
+                except Exception:  # noqa: BLE001 - Zeile inzwischen gelöscht
                     continue
-                await _send_or_wait(db, token, row.created_by, row, b)
-            except FilamentDBError as exc:
-                await _discard_new_drafts(db)
-                if is_transient_error(exc):
-                    row.status = "waiting"
-                    row.depends_on_id = saved_dependency
-                    row.last_error = exc.message
-                    await db.flush()
-                    return
-                row.status = "error"
-                row.last_error = exc.message
-                progressed = True
-                continue
-            except Exception:
-                # Lokales Objekt gelöscht o. Ä.: Beitrag verwerfen statt ewig warten.
-                logger.exception("Waiting contribution %s failed", row.id)
-                await _discard_new_drafts(db)
-                row.status = "error"
-                row.last_error = "Local object no longer available"
-                progressed = True
-                continue
-            if row.status != "waiting":
-                progressed = True
+                if row.status != "waiting" or row.created_by != user_id:
+                    continue
+                outcome = await _advance_row(db, token, row)
+            if outcome == "stop":
+                return
+            progressed = progressed or outcome == "progressed"
         await db.flush()
         if not progressed:
             break
@@ -1540,7 +1768,39 @@ async def _drop_unlinked_edit_row(db: AsyncSession, row: FilamentDBContribution)
     await db.flush()
 
 
+STALE_AFTER = timedelta(days=14)
+STALE_ERROR = "Submission no longer known to FilamentDB"
+
+
+def _is_stale(row: FilamentDBContribution, now: datetime) -> bool:
+    """Seit 14 Tagen angelegt. ``updated_at`` und ``last_checked_at`` ändern sich bei jedem Abgleich, taugen also nicht."""
+    created = row.created_at
+    if created is None:
+        return False
+    if created.tzinfo is None:
+        created = created.replace(tzinfo=UTC)
+    return now - created > STALE_AFTER
+
+
+async def _expire_stuck_rows(db: AsyncSession, user_id: int, now: datetime) -> None:
+    """Offene Zeilen ohne Remote-ID: die DB kennt sie nie, nach 14 Tagen als Fehler markieren."""
+    stuck = (
+        await db.scalars(
+            select(FilamentDBContribution).where(
+                FilamentDBContribution.created_by == user_id,
+                FilamentDBContribution.status == "pending",
+                FilamentDBContribution.remote_submission_id.is_(None),
+            )
+        )
+    ).all()
+    for row in stuck:
+        if _is_stale(row, now):
+            row.status = "error"
+            row.last_error = STALE_ERROR
+
+
 async def _refresh_user(db: AsyncSession, user_id: int, token: str) -> list[FilamentDBContribution]:
+    await _expire_stuck_rows(db, user_id, datetime.now(UTC))
     open_rows = (
         await db.scalars(
             select(FilamentDBContribution).where(
@@ -1574,6 +1834,10 @@ async def _refresh_user(db: AsyncSession, user_id: int, token: str) -> list[Fila
             row.last_checked_at = now
             item = by_id.get(row.remote_submission_id)
             if item is None:
+                # Der Server hat in einer erfolgreichen Abfrage nichts zu dieser ID geliefert.
+                if _is_stale(row, now):
+                    row.status = "error"
+                    row.last_error = STALE_ERROR
                 continue
             status = _REMOTE_STATUS.get(item.get("status"), row.status)
             row.status = status
@@ -1718,7 +1982,21 @@ async def _user_label(db: AsyncSession, user_id: int | None) -> str | None:
     return user.display_name or user.email
 
 
-async def serialize(db: AsyncSession, row: FilamentDBContribution) -> dict[str, Any]:
+async def user_labels(db: AsyncSession, user_ids: set[int | None]) -> dict[int, str | None]:
+    """Anzeigenamen gesammelt laden (statt je Zeile eine Abfrage)."""
+    ids = {i for i in user_ids if i is not None}
+    if not ids:
+        return {}
+    rows = (await db.execute(select(User.id, User.display_name, User.email).where(User.id.in_(ids)))).all()
+    return {uid: (name or email) for uid, name, email in rows}
+
+
+async def serialize(
+    db: AsyncSession,
+    row: FilamentDBContribution,
+    *,
+    user_names: dict[int, str | None] | None = None,
+) -> dict[str, Any]:
     dep = await db.get(FilamentDBContribution, row.depends_on_id) if row.depends_on_id else None
     try:
         current = await local_fingerprint(db, row.entity_type, row.local_id)
@@ -1758,7 +2036,9 @@ async def serialize(db: AsyncSession, row: FilamentDBContribution) -> dict[str, 
             else None
         ),
         "created_by": row.created_by,
-        "created_by_name": await _user_label(db, row.created_by),
+        "created_by_name": (
+            (user_names or {}).get(row.created_by) if user_names is not None else await _user_label(db, row.created_by)
+        ),
         "last_error": row.last_error,
         "last_checked_at": row.last_checked_at,
         "created_at": row.created_at,

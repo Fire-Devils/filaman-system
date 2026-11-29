@@ -114,7 +114,8 @@ import FormSection from '../../../components/FormSection.astro'
   </div>
 
   <script>
-    import { mfrSelectionKey, retainIds, visibleSelectedIds } from '../../../lib/filamentdb-selection'
+    import { importButtonDisabled, mfrSelectionKey, retainIds, visibleSelectedIds } from '../../../lib/filamentdb-selection'
+    import { fdbDetailMessage } from '../../../lib/filamentdb-errors'
     import { t, initI18n } from '../../../lib/i18n'
     import { ensureFdbTooltip, loadContribContext, openContributeDialog, statusBadge } from '../../../lib/filamentdb-contrib'
     import { getAbortSignal, isAbortError } from '../../../lib/abort'
@@ -341,7 +342,7 @@ import FormSection from '../../../components/FormSection.astro'
 
         if (!response.ok) {
           const data = await response.json().catch(() => ({}))
-          throw new Error(data.detail?.message || t('filamentdb.previewFailed'))
+          throw new Error(fdbDetailMessage(data, t('filamentdb.previewFailed')))
         }
 
         const preview: ImportPreview = await response.json()
@@ -499,7 +500,7 @@ import FormSection from '../../../components/FormSection.astro'
         `
       }
 
-      container.innerHTML = rows || `<div style="padding: 16px; color: var(--text-muted); text-align: center;">No manufacturers match the filter.</div>`
+      container.innerHTML = rows || `<div style="padding: 16px; color: var(--text-muted); text-align: center;">${escapeHtml(t('filamentdb.noManufacturersMatch'))}</div>`
 
       // Wire checkbox events
       container.querySelectorAll('.mfr-cb').forEach(cb => {
@@ -607,7 +608,7 @@ import FormSection from '../../../components/FormSection.astro'
 
         if (!response.ok) {
           const data = await response.json().catch(() => ({}))
-          throw new Error(data.detail?.message || t('filamentdb.previewFailed'))
+          throw new Error(fdbDetailMessage(data, t('filamentdb.previewFailed')))
         }
 
         const catalog: NonNullable<typeof filamentData> = await response.json()
@@ -727,7 +728,7 @@ import FormSection from '../../../components/FormSection.astro'
         html += `</div></div>`
       }
 
-      container.innerHTML = html || `<div style="padding: 16px; color: var(--text-muted); text-align: center;">No filaments for selected manufacturers.</div>`
+      container.innerHTML = html || `<div style="padding: 16px; color: var(--text-muted); text-align: center;">${escapeHtml(t('filamentdb.noFilamentsSelected'))}</div>`
 
       // Wire events
       container.querySelectorAll('.fil-cb').forEach(cb => {
@@ -816,6 +817,15 @@ import FormSection from '../../../components/FormSection.astro'
       el.textContent = t('filamentdb.importSummaryText')
         .replace('{manufacturers}', String(selectedMfrIds.size))
         .replace('{filaments}', String(visibleSelectedFilIds().length))
+      syncImportButton()
+    }
+
+    /** true, solange Prüfen oder Import laufen (der Knopf bleibt dann gesperrt). */
+    let importBusy = false
+
+    function syncImportButton() {
+      const btn = document.getElementById('btn-import') as HTMLButtonElement | null
+      if (btn) btn.disabled = importButtonDisabled(visibleSelectedFilIds().length, importBusy)
     }
 
     // ================================================================
@@ -832,7 +842,7 @@ import FormSection from '../../../components/FormSection.astro'
       const btn = document.getElementById('btn-import') as HTMLButtonElement | null
       if (btn) {
         btn.textContent = t('filamentdb.checkImport')
-        btn.disabled = false
+        syncImportButton()
       }
       // Diff-Bereich verstecken
       const diffSection = document.getElementById('diff-section')
@@ -879,7 +889,7 @@ import FormSection from '../../../components/FormSection.astro'
 
         if (!response.ok) {
           const data = await response.json().catch(() => ({}))
-          throw new Error(data.detail?.message || 'Diff failed')
+          throw new Error(fdbDetailMessage(data, t('filamentdb.diffFailed')))
         }
 
         const diffData: { snapshot_id?: string | null; results?: (FilamentDiff | { not_found: true })[] } = await response.json()
@@ -1223,6 +1233,8 @@ import FormSection from '../../../components/FormSection.astro'
       const btn = document.getElementById('btn-sync-linked') as HTMLButtonElement
       const out = document.getElementById('sync-linked-result')!
       btn.disabled = true
+      const unlinkedArea = document.getElementById('unlinked-area')
+      if (unlinkedArea) { unlinkedArea.innerHTML = ''; unlinkedArea.style.display = 'none' }
       out.style.display = 'block'
       out.innerHTML = progressBarHtml(0, 0, t('filamentdb.syncLinkedLoading'))
       try {
@@ -1235,7 +1247,7 @@ import FormSection from '../../../components/FormSection.astro'
         })
         if (!response.ok) {
           const data = await response.json().catch(() => ({}))
-          throw new Error(data.detail?.message || t('filamentdb.syncLinkedFailed'))
+          throw new Error(fdbDetailMessage(data, t('filamentdb.syncLinkedFailed')))
         }
         const data: LinkedDiff = await response.json()
         canContribute = (await loadContribContext()).canContribute
@@ -1471,6 +1483,9 @@ import FormSection from '../../../components/FormSection.astro'
 
     async function loadUnlinked(note = '') {
       const area = document.getElementById('unlinked-area')!
+      const checkBtn = document.getElementById('btn-unlinked-check') as HTMLButtonElement | null
+      if (checkBtn?.disabled) return
+      if (checkBtn) checkBtn.disabled = true
       area.style.display = 'block'
       area.innerHTML = linkedMsg(t('filamentdb.unlinkedLoading'))
       try {
@@ -1483,7 +1498,7 @@ import FormSection from '../../../components/FormSection.astro'
         })
         if (!response.ok) {
           const data = await response.json().catch(() => ({}))
-          throw new Error(data.detail?.message || t('filamentdb.unlinkedFailed'))
+          throw new Error(fdbDetailMessage(data, t('filamentdb.unlinkedFailed')))
         }
         const data: { snapshot_id: string | null; items: UnlinkedItem[] } = await response.json()
         linkedSnapshotId = data.snapshot_id ?? linkedSnapshotId
@@ -1530,7 +1545,7 @@ import FormSection from '../../../components/FormSection.astro'
             })
             if (!res.ok) {
               const d = await res.json().catch(() => ({}))
-              throw new Error(d.detail?.message || t('filamentdb.unlinkedLinkFailed'))
+              throw new Error(fdbDetailMessage(d, t('filamentdb.unlinkedLinkFailed')))
             }
             const r: { linked: number; warnings: string[]; snapshot_id?: string | null } = await res.json()
             linkedSnapshotId = r.snapshot_id ?? linkedSnapshotId
@@ -1549,6 +1564,8 @@ import FormSection from '../../../components/FormSection.astro'
       } catch (err) {
         if (isAbortError(err)) return
         area.innerHTML = linkedMsg(err instanceof Error ? err.message : String(err), true)
+      } finally {
+        if (checkBtn) checkBtn.disabled = false
       }
     }
 
@@ -1621,7 +1638,7 @@ import FormSection from '../../../components/FormSection.astro'
           })
           if (!response.ok) {
             const data = await response.json().catch(() => ({}))
-            failure = data.detail?.message || t('filamentdb.syncLinkedFailed')
+            failure = fdbDetailMessage(data, t('filamentdb.syncLinkedFailed'))
             break
           }
           const result: ImportResult & { snapshot_id?: string | null } = await response.json()
@@ -1673,24 +1690,27 @@ import FormSection from '../../../components/FormSection.astro'
 
       // Phase 1: Pruefen
       if (!importChecked) {
+        importBusy = true
         btn.disabled = true
         btn.textContent = t('filamentdb.loadingDiff')
 
         const diffOk = await checkForExistingFilaments()
+        importBusy = false
         if (!diffOk) {
-          btn.disabled = false
+          syncImportButton()
           btn.textContent = t('filamentdb.checkImport')
           return
         }
 
         importChecked = true
-        btn.disabled = false
+        syncImportButton()
         btn.textContent = t('filamentdb.startImport')
         return
       }
 
       // Phase 2: Import ausfuehren
 
+      importBusy = true
       btn.disabled = true
       btn.textContent = t('filamentdb.importing')
       progressDiv.style.display = 'block'
@@ -1722,7 +1742,7 @@ import FormSection from '../../../components/FormSection.astro'
 
         if (!response.ok) {
           const data = await response.json().catch(() => ({}))
-          throw new Error(data.detail?.message || t('filamentdb.importFailed'))
+          throw new Error(fdbDetailMessage(data, t('filamentdb.importFailed')))
         }
 
         const result = await response.json()
@@ -1743,7 +1763,8 @@ import FormSection from '../../../components/FormSection.astro'
           </div>
         `
       } finally {
-        btn.disabled = false
+        importBusy = false
+        syncImportButton()
         btn.textContent = t('filamentdb.startImport')
       }
     })

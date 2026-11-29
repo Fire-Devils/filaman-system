@@ -13,6 +13,7 @@ import httpx
 from fastapi import HTTPException
 
 from app.core.config import settings
+from app.core.fdb_http import fdb_headers
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +35,14 @@ class FilamentDBError(Exception):
         self.code = code
         self.message = message
         self.extra = extra or {}
+
+    @property
+    def retry_after(self) -> float | None:
+        """``Retry-After`` (Sekunden) einer 429-Antwort, sonst ``None``."""
+        value = self.extra.get("retry_after")
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
+            return None
+        return float(value)
 
     @property
     def merged_into(self) -> int | None:
@@ -67,7 +76,9 @@ async def fdb_request(
     json: Any = None,
     params: dict[str, Any] | None = None,
 ) -> Any:
-    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    headers = dict(fdb_headers())
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
     try:
         async with httpx.AsyncClient(timeout=TIMEOUT, transport=_TRANSPORT) as client:
             resp = await client.request(
@@ -114,4 +125,13 @@ def _error_from_response(resp: httpx.Response) -> FilamentDBError:
             if isinstance(ctx.get(key), (int, float)):
                 extra[target] = ctx[key]
         code = "validation_error"
+    if resp.status_code == 429:
+        # slowapi liefert nur {"error": "..."} ohne detail: ein eigener Code macht daraus eine klare Meldung.
+        if code == "filamentdb_error":
+            code = "filamentdb_rate_limited"
+            if message == "FilamentDB returned 429":
+                message = "FilamentDB rate limit reached, please try again later"
+        raw = resp.headers.get("retry-after", "").strip()
+        if raw.isdigit() and "retry_after" not in extra:
+            extra["retry_after"] = int(raw)
     return FilamentDBError(resp.status_code, code, message, extra)

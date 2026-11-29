@@ -19,6 +19,7 @@ from sqlalchemy import func, select
 
 from app.api.deps import DBSession, PrincipalDep, RequirePermission, ensure_any_permission
 from app.core.config import settings
+from app.core.fdb_http import fdb_headers
 from app.models import Color, Manufacturer
 from app.models.plugin import InstalledPlugin
 from app.services.color_cleanup import is_unnamed_color_name
@@ -239,7 +240,7 @@ async def _proxy_get(
     url = _api_url(path)
 
     async def fetch(active_client: httpx.AsyncClient) -> Any:
-        resp = await active_client.get(url, params=params)
+        resp = await active_client.get(url, params=params, headers=fdb_headers())
         resp.raise_for_status()
         return resp.json()
 
@@ -477,7 +478,7 @@ async def manufacturer_logo(
 ):
     url = f"{settings.filamentdb_url.rstrip('/')}/uploads/logos/{kind}/{slug}.png"
     try:
-        async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
+        async with httpx.AsyncClient(timeout=_TIMEOUT, headers=fdb_headers()) as client:
             response = await client.get(url)
             response.raise_for_status()
     except httpx.HTTPError:
@@ -589,7 +590,7 @@ async def proxy_spool_profile_image(
         f"{settings.filamentdb_url.rstrip('/')}/uploads/spool-profiles/{image_file}"
     )
     try:
-        async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
+        async with httpx.AsyncClient(timeout=_TIMEOUT, headers=fdb_headers()) as client:
             resp = await client.get(image_url)
             resp.raise_for_status()
     except (httpx.HTTPStatusError, httpx.HTTPError):
@@ -799,7 +800,7 @@ async def prepare_filament(
                     kinds.append(("label_logo", "label"))
                 for kind, folder in kinds:
                     try:
-                        async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
+                        async with httpx.AsyncClient(timeout=_TIMEOUT, headers=fdb_headers()) as client:
                             resp = await client.get(f"{base_url}/uploads/logos/{folder}/{slug}.png")
                             resp.raise_for_status()
                         problem = importer._check_logo_bytes(resp.content)

@@ -10,7 +10,7 @@ import { contribErrorMessage, loadContribContext, noTokenNoticeHtml } from './fi
 import { escapeHtml } from './extra-fields'
 import { bindFormDialog } from './form-dialog'
 import { getCurrency } from './format'
-import { t } from './i18n'
+import { getLang, t } from './i18n'
 
 export interface FdbOfferPrice {
   price: number
@@ -69,6 +69,16 @@ export function canSaveLocally(draft: OfferDraft): boolean {
   return parsePrice(draft.price) !== null && isValidCurrency(draft.currency) && (!draft.url.trim() || isValidShopUrl(draft.url))
 }
 
+/** Gleiche Eingaben nach erfolgreichem Senden ergeben denselben Schlüssel (erneutes Senden gesperrt). */
+export function offerDraftKey(draft: OfferDraft): string {
+  return JSON.stringify([draft.url.trim(), parsePrice(draft.price), draft.currency.trim().toUpperCase()])
+}
+
+/** Senden ist erlaubt, wenn das Formular gültig ist und sich seit dem letzten erfolgreichen Senden etwas geändert hat. */
+export function canResendOffer(draft: OfferDraft, lastSentKey: string | null): boolean {
+  return canSendOffer(draft) && offerDraftKey(draft) !== lastSentKey
+}
+
 export function isActiveOffer(offer: Pick<FdbOffer, 'status'>): boolean {
   const status = (offer.status ?? 'active').toLowerCase()
   return status === 'active'
@@ -77,7 +87,7 @@ export function isActiveOffer(offer: Pick<FdbOffer, 'status'>): boolean {
 function formatMoney(value: number, currency: string | null | undefined): string {
   const code = (currency ?? '').toUpperCase()
   try {
-    if (code) return new Intl.NumberFormat(localStorage.getItem('lang') === 'de' ? 'de-DE' : undefined, { style: 'currency', currency: code }).format(value)
+    if (code) return new Intl.NumberFormat(getLang() || undefined, { style: 'currency', currency: code }).format(value)
   } catch { /* unbekannte Währung: als Zahl */ }
   return `${value.toFixed(2)} ${code}`.trim()
 }
@@ -267,9 +277,10 @@ async function loadOffers(options: FdbOffersOptions, user: NonNullable<Awaited<R
     priceInput.value = options.price != null ? String(options.price) : ''
     currencyInput.value = currency
     const draft = (): OfferDraft => ({ url: urlInput.value, price: priceInput.value, currency: currencyInput.value })
+    let lastSentKey: string | null = null
     const refresh = () => {
       const d = draft()
-      if (sendButton) sendButton.disabled = !canSendOffer(d)
+      if (sendButton) sendButton.disabled = !canResendOffer(d, lastSentKey)
       if (localButton) localButton.disabled = !canSaveLocally(d)
       hint.classList.toggle('hidden', isValidShopUrl(d.url) || !canLocal)
     }
@@ -285,6 +296,7 @@ async function loadOffers(options: FdbOffersOptions, user: NonNullable<Awaited<R
         await api.post(`/filamentdb/filaments/${filamentdbId}/offers`, {
           url: d.url.trim(), price: parsePrice(d.price), currency: d.currency.trim().toUpperCase(),
         })
+        lastSentKey = offerDraftKey(d)
         message.textContent = t('fdbOffers.sent')
         await load()
       } catch (error) {

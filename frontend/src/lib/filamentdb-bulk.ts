@@ -61,10 +61,21 @@ export async function openBulkSendDialog(options: BulkSendOptions): Promise<void
   controller.open()
   const e = escapeHtml
   let sentAny = false
-  dialog.addEventListener('close', () => { if (sentAny) options.onDone?.() })
+  let closed = false
+  let running = 0
+  let doneCalled = false
+  /** onDone genau einmal: erst wenn der Dialog zu ist und kein Lauf mehr aktiv ist. */
+  const maybeDone = () => {
+    if (closed && running === 0 && sentAny && !doneCalled) {
+      doneCalled = true
+      options.onDone?.()
+    }
+  }
+  dialog.addEventListener('close', () => { closed = true; maybeDone() })
 
   const total = options.ids.length
   const progress = (done: number, key: string) => {
+    if (closed) return
     const label = t(key, { done, total })
     if (!updateProgressBar(body, done, total, label)) body.innerHTML = progressBarHtml(done, total, label)
   }
@@ -76,6 +87,7 @@ export async function openBulkSendDialog(options: BulkSendOptions): Promise<void
   const candidates: BulkCandidate[] = []
   const messages = new Map<number, string>()
   for (const [index, id] of options.ids.entries()) {
+    if (closed) return
     progress(index, 'fdbContrib.bulkChecking')
     const entry = entries.get(id)
     if (sendButtonMode(entry) === null) { candidates.push({ id, entry }); continue }
@@ -88,6 +100,7 @@ export async function openBulkSendDialog(options: BulkSendOptions): Promise<void
       messages.set(id, contribErrorMessage(error))
     }
   }
+  if (closed) return
   const plan = planBulkSend(candidates)
   const previews = new Map(candidates.map(c => [c.id, c.preview]))
   const toSend = plan.filter(d => d.action === 'send')
@@ -110,13 +123,18 @@ export async function openBulkSendDialog(options: BulkSendOptions): Promise<void
   submit.addEventListener('click', () => void run())
 
   async function run() {
+    running++
+    try { await sendAll() } finally { running--; maybeDone() }
+  }
+
+  async function sendAll() {
     submit.classList.add('hidden')
     const sent: number[] = []
     const failed: { id: number; message: string }[] = []
     const notSent: number[] = []
     let aborted = false
     for (const [index, d] of toSend.entries()) {
-      if (aborted) { notSent.push(d.id); continue }
+      if (aborted || closed) { notSent.push(d.id); continue }
       progress(index, 'fdbContrib.bulkProgress')
       const preview = previews.get(d.id)
       try {
@@ -130,9 +148,10 @@ export async function openBulkSendDialog(options: BulkSendOptions): Promise<void
         sentAny = true
       } catch (error) {
         failed.push({ id: d.id, message: contribErrorMessage(error) })
-        if (error instanceof ApiError && error.code === 'daily_limit_reached') aborted = true
+        if (error instanceof ApiError && ['daily_limit_reached', 'filamentdb_token_invalid', 'filamentdb_rate_limited'].includes(error.code ?? '')) aborted = true
       }
     }
+    if (closed) return
     const skipped = plan.filter(d => d.action !== 'send')
     const lines = (items: string[]) => `<ul>${items.map(x => `<li>${x}</li>`).join('')}</ul>`
     body.innerHTML = `<p role="status"><strong>${e(t('fdbContrib.bulkSummary', { sent: sent.length, skipped: skipped.length, failed: failed.length + notSent.length }))}</strong></p>`

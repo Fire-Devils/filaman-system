@@ -92,6 +92,26 @@ describe('bulk match logic', () => {
     expect(progress).toHaveBeenCalledTimes(3)
   })
 
+  it('stops runApply after the current request when cancelled or rate limited', async () => {
+    post.mockReset()
+    post.mockResolvedValue({})
+    let cancelled = false
+    post.mockImplementationOnce(async () => { cancelled = true; return {} })
+    const actions = [1, 2, 3].map(id => ({ local_id: id, action: 'submit' as const, shown_matches: [] }))
+    const result = await runApply('manufacturer', actions, undefined, () => cancelled)
+    expect(result.done).toEqual([1])
+    expect(result.notSent).toEqual([2, 3])
+    expect(post).toHaveBeenCalledTimes(1)
+
+    post.mockReset()
+    post.mockRejectedValueOnce(new ApiError(429, 'filamentdb_rate_limited', 'slow'))
+    post.mockResolvedValue({})
+    const limited = await runApply('manufacturer', actions)
+    expect(limited.failed.map(f => f.local_id)).toEqual([1])
+    expect(limited.notSent).toEqual([2, 3])
+    expect(post).toHaveBeenCalledTimes(1)
+  })
+
   it('renders sections, escapes labels and offers a "none of these" option', () => {
     const response: BulkCheckResponse = {
       type: 'manufacturer', items, total: 4,

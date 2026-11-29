@@ -18,3 +18,13 @@ describe('filamentdb-selection', () => {
     expect(ids).toEqual([1])
   })
 })
+
+import { importButtonDisabled } from './filamentdb-selection'
+
+describe('importButtonDisabled', () => {
+  it('is locked without a visible selection or while busy', () => {
+    expect(importButtonDisabled(0, false)).toBe(true)
+    expect(importButtonDisabled(2, false)).toBe(false)
+    expect(importButtonDisabled(2, true)).toBe(true)
+  })
+})

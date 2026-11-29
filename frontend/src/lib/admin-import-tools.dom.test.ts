@@ -5,9 +5,11 @@ import { initSpoolmanImportController } from './spoolman-import-controller'
 import { initSpoolmanRepairController } from './spoolman-repair-controller'
 import { fakeSpoolmanApi } from './spoolman-controller-test-support'
 import { progressBarHtml, updateProgressBar } from './progress-bar'
+import * as filamentdbErrors from './filamentdb-errors'
+import * as filamentdbSelection from './filamentdb-selection'
 
 afterEach(() => { document.body.replaceChildren(); vi.unstubAllGlobals() })
-const dependencies = {
+const dependencies = { ...filamentdbErrors, ...filamentdbSelection,
   progressBarHtml,
   updateProgressBar,
   initI18n: async () => {},

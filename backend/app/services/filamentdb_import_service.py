@@ -2,11 +2,13 @@
 
 import asyncio
 import copy
+import functools
 import hashlib
 import logging
 import os
 import tempfile
 import time
+import weakref
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Any, ClassVar, Literal
@@ -19,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only, selectinload
 
 from app.core.cache import response_cache
+from app.core.fdb_http import fdb_headers
 from app.models.filament import Color, Filament, FilamentColor, Manufacturer
 from app.models.filamentdb_contribution import FilamentDBContribution
 from app.services.bambu_idx import clear_bambu_idx_for_filament
@@ -29,6 +32,7 @@ from app.services.fdb_color_library import (
     color_key,
     colors_diff,
     fdb_color_entries,
+    fdb_color_entries_ordered,
     hex_key,
     real_name,
 )
@@ -61,6 +65,35 @@ from app.core.config import MANUFACTURER_LOGO_DIR as LOGO_DIR
 LOGO_MAX_BYTES = 2 * 1024 * 1024
 LOGO_PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 LOGO_CONCURRENCY = 5
+
+# Asyncio-Locks sind an eine Event-Loop gebunden; Tests und Reloads nutzen mehrere Loops.
+# Deshalb ein Lock je (Name, laufender Loop), automatisch freigegeben mit der Loop.
+_loop_locks: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, dict[str, asyncio.Lock]]" = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def _loop_lock(name: str) -> asyncio.Lock:
+    loop = asyncio.get_running_loop()
+    return _loop_locks.setdefault(loop, {}).setdefault(name, asyncio.Lock())
+
+
+def _annotatable(rows: list[Any]) -> list[Any]:
+    """Flache Kopie je Zeile statt tiefer Kopie des Katalogs: nur Top-Level-Schluessel
+    (``_exists`` usw.) werden gesetzt, verschachtelte Daten bleiben geteilt und werden nie veraendert."""
+    return [dict(r) if isinstance(r, dict) else r for r in rows]
+
+
+def _serialized_write(fn):
+    """Schreibpfade (Import, Aktualisieren, Verknuepfen) laufen nacheinander, nie parallel."""
+
+    @functools.wraps(fn)
+    async def wrapper(self, *args, **kwargs):
+        async with _loop_lock("fdb_write"):
+            return await fn(self, *args, **kwargs)
+
+    return wrapper
+
 
 # Schwellwert fuer Fuzzy-Matching (75%)
 FUZZY_THRESHOLD = FUZZY_MATCH_THRESHOLD
@@ -389,6 +422,54 @@ async def find_local_manufacturer(
     return found
 
 
+def local_manufacturer_ids_by_fdb(
+    fdb_manufacturers: list[dict[str, Any]], local: list[Manufacturer]
+) -> dict[int, int]:
+    """FDB-Hersteller-ID -> lokale Hersteller-ID, gleiche Reihenfolge wie der Import.
+
+    Zuerst die gespeicherte filamentdb_id, Name (casefold) nur als Rueckfall: bevorzugt ein
+    Hersteller ohne fremde ID, sonst irgendein gleichnamiger (der Import verwendet ihn ebenfalls).
+    """
+    by_id: dict[int, int] = {}
+    by_name: dict[str, list[Manufacturer]] = defaultdict(list)
+    for m in local:
+        fid = _fdb_id_of(m)
+        if fid is not None:
+            by_id.setdefault(fid, m.id)
+        by_name[(m.name or "").strip().casefold()].append(m)
+    out: dict[int, int] = {}
+    for fm in fdb_manufacturers:
+        if not isinstance(fm, dict) or not fm.get("id"):
+            continue
+        fdb_id = fm["id"]
+        if fdb_id in by_id:
+            out[fdb_id] = by_id[fdb_id]
+            continue
+        same = by_name.get((fm.get("name") or "").strip().casefold(), [])
+        usable = [m for m in same if _fdb_id_of(m) in (None, fdb_id)]
+        pick = (usable or same or [None])[0]
+        if pick is not None:
+            out[fdb_id] = pick.id
+    return out
+
+
+def pick_linked_row(rows: list[Filament], fdb_mfr_id: int | None, fdb_mfr_name: str) -> Filament | None:
+    """Zeile im passenden Hersteller: gespeicherte FDB-Hersteller-ID, sonst gleicher Name.
+
+    ``rows`` sind nach lokaler ID sortiert; ohne Treffer ``None`` (Aufrufer nimmt ``rows[0]``).
+    """
+    if fdb_mfr_id:
+        for fil in rows:
+            if fil.manufacturer is not None and _fdb_id_of(fil.manufacturer) == fdb_mfr_id:
+                return fil
+    name = (fdb_mfr_name or "").strip().casefold()
+    if name:
+        for fil in rows:
+            if fil.manufacturer is not None and (fil.manufacturer.name or "").strip().casefold() == name:
+                return fil
+    return None
+
+
 @dataclass
 class ImportPreview:
     """Vorschau der zu importierenden Daten."""
@@ -521,7 +602,7 @@ class FilamentDBImportService:
         Ruft den Sync-Endpoint mit einem kuerzlichen Datum auf, um die
         Erreichbarkeit zu pruefen.
         """
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with httpx.AsyncClient(timeout=10.0, headers=fdb_headers()) as client:
             try:
                 resp = await client.get(
                     f"{FILAMENTDB_URL}/api/v1/sync",
@@ -573,19 +654,35 @@ class FilamentDBImportService:
         """
         # -- Versuch aus Cache zu lesen (sofern kein force_refresh) --
         if not force_refresh:
-            cached = response_cache.get(SYNC_CACHE_KEY)
-            if isinstance(cached, dict) and isinstance(cached.get("data"), dict):
-                cached_id = cached.get("snapshot_id", "")
-                # Treffer wenn keine bestimmte ID verlangt oder die ID stimmt
-                if not snapshot_id or snapshot_id == cached_id:
-                    return SyncSnapshot(
-                        snapshot_id=cached_id,
-                        synced_at=cached.get("synced_at"),
-                        data=cached["data"],
-                    )
+            hit = self._cached_snapshot(snapshot_id)
+            if hit is not None:
+                return hit
 
-        # -- Cache-Miss oder force_refresh: frisch von FilamentDB laden --
-        async with httpx.AsyncClient(timeout=HTTP_TIMEOUT) as client:
+        # Single-Flight: parallele Cache-Misses laden den Katalog nur einmal.
+        async with _loop_lock("fdb_sync_fetch"):
+            if not force_refresh:
+                hit = self._cached_snapshot(snapshot_id)
+                if hit is not None:
+                    return hit
+            return await self._fetch_sync_data_uncached()
+
+    @staticmethod
+    def _cached_snapshot(snapshot_id: str | None) -> "SyncSnapshot | None":
+        cached = response_cache.get(SYNC_CACHE_KEY)
+        if isinstance(cached, dict) and isinstance(cached.get("data"), dict):
+            cached_id = cached.get("snapshot_id", "")
+            # Treffer wenn keine bestimmte ID verlangt oder die ID stimmt
+            if not snapshot_id or snapshot_id == cached_id:
+                return SyncSnapshot(
+                    snapshot_id=cached_id,
+                    synced_at=cached.get("synced_at"),
+                    data=cached["data"],
+                )
+        return None
+
+    async def _fetch_sync_data_uncached(self) -> "SyncSnapshot":
+        """Katalog frisch von der FilamentDB laden und im Cache-Slot ablegen."""
+        async with httpx.AsyncClient(timeout=HTTP_TIMEOUT, headers=fdb_headers()) as client:
             try:
                 resp = await client.get(
                     f"{FILAMENTDB_URL}/api/v1/sync",
@@ -696,14 +793,14 @@ class FilamentDBImportService:
         filaments = data.get("filaments", [])
 
         # -- Duplikat-Abgleich: Manufacturers --
-        existing_mfr_result = await self.db.execute(select(Manufacturer))
-        existing_mfr_names: set[str] = {
-            (m.name or "").lower() for m in existing_mfr_result.scalars().all()
-        }
+        local_mfrs = list((await self.db.execute(select(Manufacturer).order_by(Manufacturer.id))).scalars().all())
+        local_mfr_of = local_manufacturer_ids_by_fdb(manufacturers, local_mfrs)
+        existing_mfr_names: set[str] = {(m.name or "").lower() for m in local_mfrs}
 
         for mfr in manufacturers:
             name = (mfr.get("name") or "").strip().lower()
-            mfr["_exists"] = name in existing_mfr_names
+            # Gespeicherte filamentdb_id zuerst, Name als Rueckfall.
+            mfr["_exists"] = mfr.get("id") in local_mfr_of or name in existing_mfr_names
 
         # -- Material-Map fuer Filament-Zaehlung --
         mat_map: dict[int, str] = {}
@@ -784,36 +881,32 @@ class FilamentDBImportService:
 
         mat_legacy_map = {mat.get("id"): mat.get("key") for mat in materials}
 
-        # FDB-Manufacturer-ID -> Name (fuer Filament-Duplikat-Check)
-        fdb_mfr_id_to_name: dict[int, str] = {}
-        for mfr in manufacturers:
-            fdb_id = mfr.get("id")
-            if fdb_id:
-                fdb_mfr_id_to_name[fdb_id] = (mfr.get("name") or "").strip()
-
         # Duplikat-Abgleich: Filaments (exakt + fuzzy)
+        # Hersteller-Zuordnung wie im Import: gespeicherte filamentdb_id, Name nur als Rueckfall.
+        local_mfr_of = local_manufacturer_ids_by_fdb(
+            manufacturers,
+            list((await self.db.execute(select(Manufacturer).order_by(Manufacturer.id))).scalars().all()),
+        )
         existing_fil_result = await self.db.execute(
             select(
                 Filament.designation,
                 Filament.material_type,
-                Manufacturer.name,
+                Filament.manufacturer_id,
                 Filament.custom_fields["filamentdb_id"].as_string(),
-            ).join(Manufacturer, Filament.manufacturer_id == Manufacturer.id).order_by(Filament.id)
+            ).order_by(Filament.id)
         )
         existing_rows = existing_fil_result.all()
-        existing_catalog_ids = {
-            ((row[2] or "").lower(), str(row[3])) for row in existing_rows if row[3] is not None
-        }
+        existing_catalog_ids = {(row[2], str(row[3])) for row in existing_rows if row[3] is not None}
         # A filament linked by ID counts as existing under any local manufacturer.
         existing_catalog_ids_any = {str(row[3]) for row in existing_rows if row[3] not in (None, "")}
-        existing_fil_keys: set[tuple[str, str, str]] = set()
-        # Index fuer Fuzzy-Lookup: (mfr_name_lower, material_lower) -> [designation, ...]
-        existing_by_mfr_mat: dict[tuple[str, str], list[str]] = defaultdict(list)
+        existing_fil_keys: set[tuple[int, str, str]] = set()
+        # Index fuer Fuzzy-Lookup: (lokaler Hersteller, material_lower) -> [designation, ...]
+        existing_by_mfr_mat: dict[tuple[int, str], list[str]] = defaultdict(list)
         for row in existing_rows:
             # A saved identity must never be reassigned by name/material matching.
             if row[3] not in (None, ""):
                 continue
-            mfr = (row[2] or "").lower()
+            mfr = row[2]
             desig = (row[0] or "").lower()
             mat = (row[1] or "").lower()
             existing_fil_keys.add((mfr, desig, mat))
@@ -846,10 +939,10 @@ class FilamentDBImportService:
 
             # Duplikat-Check: exakt, dann fuzzy
             designation = (fil.get("designation") or "").strip()
-            mfr_name = fdb_mfr_id_to_name.get(mfr_id_fdb, "")
-            known = (mfr_name.lower(), str(fil.get("id"))) in existing_catalog_ids
+            local_mfr = local_mfr_of.get(mfr_id_fdb)
+            known = (local_mfr, str(fil.get("id"))) in existing_catalog_ids
             known = known or any(
-                (mfr_name.lower(), designation.lower(), material) in existing_fil_keys
+                (local_mfr, designation.lower(), material) in existing_fil_keys
                 for material in material_keys
             )
 
@@ -860,10 +953,11 @@ class FilamentDBImportService:
                 # Fuzzy-Fallback: alle lokalen Filamente desselben Herstellers+Materials
                 candidates = [
                     name for material in material_keys
-                    for name in existing_by_mfr_mat.get((mfr_name.lower(), material), [])
+                    for name in existing_by_mfr_mat.get((local_mfr, material), [])
                 ]
                 best_score = 0.0
                 best_name: str | None = None
+                await asyncio.sleep(0)  # lange Fuzzy-Schleife: andere Anfragen weiterlaufen lassen
                 for local_desig in candidates:
                     score = fuzzy_token_score(local_desig, designation)
                     if score > best_score:
@@ -999,33 +1093,35 @@ class FilamentDBImportService:
             if fid in fdb_fils:
                 local_by_fdb_id[fid] = row
 
-        # Strategie: Alle Filamente mit filamentdb_id laden
-        local_result = await self.db.execute(
-            select(Filament)
-            .order_by(Filament.id)
-            .options(
-                selectinload(Filament.manufacturer),
-                selectinload(Filament.filament_colors),
+        # Strategie: Alle Filamente mit filamentdb_id laden. Mit vollstaendig uebergebenen
+        # ``linked_rows`` entfaellt die Abfrage.
+        if len(local_by_fdb_id) < len(fdb_fils):
+            local_result = await self.db.execute(
+                select(Filament)
+                .order_by(Filament.id)
+                .options(
+                    selectinload(Filament.manufacturer),
+                    selectinload(Filament.filament_colors),
+                )
+                .where(Filament.custom_fields.isnot(None))
             )
-            .where(Filament.custom_fields.isnot(None))
-        )
-        for fil in local_result.scalars().all():
-            cf = fil.custom_fields
-            if isinstance(cf, dict) and cf.get("filamentdb_id"):
-                fid = requested_ids.get(str(cf["filamentdb_id"]))
-                if fid is None or fid not in fdb_fils or fid in local_by_fdb_id:
-                    continue
+            rows_by_fid: dict[int, list[Filament]] = defaultdict(list)
+            for fil in local_result.scalars().all():
+                cf = fil.custom_fields
+                if isinstance(cf, dict) and cf.get("filamentdb_id"):
+                    fid = requested_ids.get(str(cf["filamentdb_id"]))
+                    if fid is None or fid not in fdb_fils or fid in local_by_fdb_id:
+                        continue
+                    rows_by_fid[fid].append(fil)
+            for fid, group in rows_by_fid.items():
                 # Prefer the manufacturer scope used by preview and execution; a row
                 # in another manufacturer is only the last resort (lowest local id).
                 fdb_mfr_id = _resolve_mfr_id(fdb_fils[fid])
-                mfr_name = fdb_mfr_map.get(fdb_mfr_id, "").lower()
-                if fil.manufacturer and (
-                    fil.manufacturer.name.lower() == mfr_name
-                    or (fdb_mfr_id and _fdb_id_of(fil.manufacturer) == fdb_mfr_id)
-                ):
-                    local_by_fdb_id[fid] = fil
+                picked = pick_linked_row(group, fdb_mfr_id, fdb_mfr_map.get(fdb_mfr_id, "") if fdb_mfr_id else "")
+                if picked is not None:
+                    local_by_fdb_id[fid] = picked
                 else:
-                    foreign_by_fdb_id.setdefault(fid, fil)
+                    foreign_by_fdb_id.setdefault(fid, group[0])
 
         # Fallback: Filamente ueber Name+Hersteller+Material matchen
         if len(local_by_fdb_id) < len(fdb_fils):
@@ -1074,6 +1170,7 @@ class FilamentDBImportService:
                     continue
 
                 # Fuzzy-Fallback
+                await asyncio.sleep(0)  # andere Anfragen weiterlaufen lassen
                 fdb_desig_raw = (fdb_f.get("designation") or "").strip()
                 candidates = [
                     c for m in materials for c in local_by_mfr_mat.get((mfr_name, m), [])
@@ -1262,8 +1359,11 @@ class FilamentDBImportService:
     #  Vorschau (komplett — wird intern von execute() genutzt)
     # ------------------------------------------------------------------ #
 
-    async def preview(self, snapshot_id: str | None = None) -> ImportPreview:
+    async def preview(self, snapshot_id: str | None = None, *, isolate: bool = True) -> ImportPreview:
         """Vorschau: welche Daten wuerden importiert?
+
+        ``isolate=False`` (nur ``execute``): flache Kopie je Zeile statt tiefer Kopie des
+        ganzen Katalogs; das Ergebnis darf dann nicht an Aufrufer ausserhalb geliefert werden.
 
         Fuegt jedem Manufacturer und Filament ein ``_exists``-Flag hinzu,
         das anzeigt, ob der Eintrag bereits in der lokalen DB vorhanden ist.
@@ -1273,22 +1373,23 @@ class FilamentDBImportService:
         snapshot = await self._fetch_sync_data(snapshot_id=snapshot_id)
         data = snapshot.data
 
-        manufacturers = copy.deepcopy(data.get("manufacturers", []))
+        duplicate = copy.deepcopy if isolate else _annotatable
+        manufacturers = duplicate(data.get("manufacturers", []))
         materials = data.get("materials", [])
-        filaments = copy.deepcopy(data.get("filaments", []))
-        spool_profiles = copy.deepcopy(data.get("spool_profiles", []))
+        filaments = duplicate(data.get("filaments", []))
+        spool_profiles = duplicate(data.get("spool_profiles", []))
         colors = self._extract_colors(filaments)
         await self._mark_colors_exist(colors)
 
         # -- Duplikat-Abgleich: Manufacturers --
-        existing_mfr_result = await self.db.execute(select(Manufacturer))
-        existing_mfr_names: set[str] = {
-            (m.name or "").lower() for m in existing_mfr_result.scalars().all()
-        }
+        local_mfrs = list((await self.db.execute(select(Manufacturer).order_by(Manufacturer.id))).scalars().all())
+        local_mfr_of = local_manufacturer_ids_by_fdb(manufacturers, local_mfrs)
+        existing_mfr_names: set[str] = {(m.name or "").lower() for m in local_mfrs}
 
         for mfr in manufacturers:
             name = (mfr.get("name") or "").strip().lower()
-            mfr["_exists"] = name in existing_mfr_names
+            # Gespeicherte filamentdb_id zuerst, Name als Rueckfall.
+            mfr["_exists"] = mfr.get("id") in local_mfr_of or name in existing_mfr_names
 
         # -- Material-Map fuer Filament-Anreicherung --
         mat_map: dict[int, str] = {}
@@ -1300,31 +1401,22 @@ class FilamentDBImportService:
 
         mat_legacy_map = {mat.get("id"): mat.get("key") for mat in materials}
 
-        # -- FDB-Manufacturer-ID -> Name (fuer Filament-Duplikat-Check) --
-        fdb_mfr_id_to_name: dict[int, str] = {}
-        for mfr in manufacturers:
-            fdb_id = mfr.get("id")
-            if fdb_id:
-                fdb_mfr_id_to_name[fdb_id] = (mfr.get("name") or "").strip()
-
         # -- Duplikat-Abgleich: Filaments --
         # Lade alle lokalen (manufacturer_name, designation, material_type)
         existing_fil_result = await self.db.execute(
             select(
                 Filament.designation,
                 Filament.material_type,
-                Manufacturer.name,
+                Filament.manufacturer_id,
                 Filament.custom_fields["filamentdb_id"].as_string(),
-            ).join(Manufacturer, Filament.manufacturer_id == Manufacturer.id).order_by(Filament.id)
+            ).order_by(Filament.id)
         )
         existing_rows = existing_fil_result.all()
-        existing_catalog_ids = {
-            ((row[2] or "").lower(), str(row[3])) for row in existing_rows if row[3] is not None
-        }
+        existing_catalog_ids = {(row[2], str(row[3])) for row in existing_rows if row[3] is not None}
         existing_catalog_ids_any = {str(row[3]) for row in existing_rows if row[3] not in (None, "")}
-        existing_fil_keys: set[tuple[str, str, str]] = {
+        existing_fil_keys: set[tuple[int, str, str]] = {
             (
-                (row[2] or "").lower(),
+                row[2],
                 (row[0] or "").lower(),
                 (row[1] or "").lower(),
             )
@@ -1366,10 +1458,10 @@ class FilamentDBImportService:
 
             # Duplikat-Check
             designation = (fil.get("designation") or "").strip()
-            mfr_name = fdb_mfr_id_to_name.get(mfr_id_fdb, "") if mfr_id_fdb else ""
-            known = (mfr_name.lower(), str(fil.get("id"))) in existing_catalog_ids
+            local_mfr = local_mfr_of.get(mfr_id_fdb) if mfr_id_fdb else None
+            known = (local_mfr, str(fil.get("id"))) in existing_catalog_ids
             known = known or any(
-                (mfr_name.lower(), designation.lower(), material) in existing_fil_keys
+                (local_mfr, designation.lower(), material) in existing_fil_keys
                 for material in material_keys
             )
             # Linked by ID under another local manufacturer: still existing, never a duplicate.
@@ -1389,7 +1481,7 @@ class FilamentDBImportService:
         return ImportPreview(
             snapshot_id=snapshot.snapshot_id,
             manufacturers=manufacturers,
-            materials=copy.deepcopy(materials),
+            materials=duplicate(materials),
             filaments=filaments,
             spool_profiles=spool_profiles,
             colors=colors,
@@ -1494,7 +1586,7 @@ class FilamentDBImportService:
             return out
         sem = asyncio.Semaphore(LOGO_CONCURRENCY)
 
-        async with httpx.AsyncClient(timeout=HTTP_TIMEOUT) as client:
+        async with httpx.AsyncClient(timeout=HTTP_TIMEOUT, headers=fdb_headers()) as client:
 
             async def fetch(url: str) -> tuple[bytes | None, str | None]:
                 async with sem:
@@ -1554,12 +1646,17 @@ class FilamentDBImportService:
         {"id", "manufacturer_id", "custom_fields", "label_field_aliases", "record_token"}
     )
 
-    async def _linked_local_filaments(self) -> tuple[dict[int, Filament], int]:
-        """Lokale Filamente mit gueltiger filamentdb_id: (FDB-ID -> Filament, unverknuepft)."""
+    async def _linked_local_filaments(self, data: dict[str, Any] | None = None) -> tuple[dict[int, Filament], int]:
+        """Lokale Filamente mit gueltiger filamentdb_id: (FDB-ID -> Filament, unverknuepft).
+
+        Mehrere lokale Filamente mit derselben FDB-ID gelten alle als verknuepft; fuer
+        Schreibzugriffe wird eine Zeile gewaehlt. Mit Snapshot-``data`` bevorzugt sie die
+        Zeile im passenden Hersteller (wie ``diff_filaments``), sonst die kleinste ID.
+        """
         rows = await self.db.execute(
             select(Filament).order_by(Filament.id).options(selectinload(Filament.manufacturer))
         )
-        linked: dict[int, Filament] = {}
+        by_fdb: dict[int, list[Filament]] = defaultdict(list)
         unlinked = 0
         for fil in rows.scalars().all():
             cf = fil.custom_fields
@@ -1571,7 +1668,21 @@ class FilamentDBImportService:
             if fdb_id is None:
                 unlinked += 1
             else:
-                linked.setdefault(fdb_id, fil)
+                by_fdb[fdb_id].append(fil)
+        fdb_fils: dict[int, dict[str, Any]] = {}
+        fdb_mfr_names: dict[int, str] = {}
+        if data is not None:
+            fdb_fils = {f["id"]: f for f in data.get("filaments", []) if isinstance(f, dict) and f.get("id")}
+            fdb_mfr_names = {
+                m["id"]: (m.get("name") or "") for m in data.get("manufacturers", []) if isinstance(m, dict) and m.get("id")
+            }
+        linked: dict[int, Filament] = {}
+        for fdb_id, group in by_fdb.items():
+            picked = None
+            if len(group) > 1 and fdb_id in fdb_fils:
+                mid = _resolve_mfr_id(fdb_fils[fdb_id])
+                picked = pick_linked_row(group, mid, fdb_mfr_names.get(mid, "") if mid else "")
+            linked[fdb_id] = picked or group[0]
         return linked, unlinked
 
     @staticmethod
@@ -1615,7 +1726,7 @@ class FilamentDBImportService:
         )
         if redirected["relinked"]:
             await self.db.commit()
-        linked, unlinked_count = await self._linked_local_filaments()
+        linked, unlinked_count = await self._linked_local_filaments(data)
         # Ueber ALLE verknuepften Filamente (nicht nur das Paket): Pruefen und Uebernehmen
         # muessen dieselben Sammelhersteller erkennen.
         fdb_mfr_of_fil = {f["id"]: _resolve_mfr_id(f) for f in data.get("filaments", []) if f.get("id")}
@@ -1905,16 +2016,21 @@ class FilamentDBImportService:
         snapshot = await self._fetch_sync_data(snapshot_id=snapshot_id)
         data = snapshot.data
         mfr_map, mat_map, legacy_map = self._snapshot_maps(data)
-        linked, _ = await self._linked_local_filaments()
+        linked, _ = await self._linked_local_filaments(data)
 
         # FDB-Index: (Hersteller lower, Material lower) -> [(Bezeichnung, FDB-Filament)]
         fdb_index: dict[tuple[str, str], list[tuple[str, dict[str, Any]]]] = defaultdict(list)
+        # Gleicher Index ueber die FDB-Hersteller-ID (hat Vorrang vor dem Namen).
+        fdb_index_by_id: dict[tuple[int, str], list[tuple[str, dict[str, Any]]]] = defaultdict(list)
         for f in data.get("filaments", []):
             if not f.get("id") or not _is_active(f):
                 continue
             mfr_name, _desig, materials = _fdb_match_keys(f, mfr_map, mat_map, legacy_map)
+            fdb_mid = _resolve_mfr_id(f)
             for m in materials:
                 fdb_index[(mfr_name, m)].append((f.get("designation") or "", f))
+                if fdb_mid:
+                    fdb_index_by_id[(fdb_mid, m)].append((f.get("designation") or "", f))
 
         rows = await self.db.execute(
             select(Filament).order_by(Filament.id).options(selectinload(Filament.manufacturer))
@@ -1952,12 +2068,17 @@ class FilamentDBImportService:
         for fil in unlinked:
             mfr_name = (fil.manufacturer.name if fil.manufacturer else "").lower()
             desig = (fil.designation or "").strip()
-            candidates = fdb_index.get((mfr_name, (fil.material_type or "").lower()), [])
+            material_lower = (fil.material_type or "").lower()
+            stored_mfr_id = _fdb_id_of(fil.manufacturer) if fil.manufacturer else None
+            candidates = fdb_index_by_id.get((stored_mfr_id, material_lower), []) if stored_mfr_id else []
+            if not candidates:
+                candidates = fdb_index.get((mfr_name, material_lower), [])
             suggestion: dict[str, Any] | None = None
             match = next((f for d, f in candidates if d.strip().lower() == desig.lower()), None)
             score = 1.0
             exact = match is not None
             if match is None:
+                await asyncio.sleep(0)  # andere Anfragen weiterlaufen lassen
                 match, score = _best_fuzzy(desig, candidates)
                 if score < FUZZY_THRESHOLD:
                     match = None
@@ -1986,6 +2107,7 @@ class FilamentDBImportService:
         items.sort(key=lambda i: (i["manufacturer_name"].lower(), i["designation"].lower()))
         return {"snapshot_id": snapshot.snapshot_id, "items": items}
 
+    @_serialized_write
     async def link_filaments(
         self,
         items: list[dict[str, Any]],
@@ -2001,7 +2123,7 @@ class FilamentDBImportService:
         data = snapshot.data
         mfr_map, _, _ = self._snapshot_maps(data)
         fdb_fils = {f["id"]: f for f in data.get("filaments", []) if f.get("id")}
-        linked, _ = await self._linked_local_filaments()
+        linked, _ = await self._linked_local_filaments(data)
         warnings: list[str] = []
         done = 0
         claimed: dict[int, int] = {}  # fdb_id -> local_id in diesem Aufruf
@@ -2039,10 +2161,9 @@ class FilamentDBImportService:
             fdb_mfr_id = _resolve_mfr_id(fdb_f)
             fdb_mfr = mfr_map.get(fdb_mfr_id, "").lower() if fdb_mfr_id else ""
             local_mfr = (fil.manufacturer.name if fil.manufacturer else "").lower()
-            mfr_by_id = bool(
-                replace and fdb_mfr_id and fil.manufacturer and _fdb_id_of(fil.manufacturer) == fdb_mfr_id
-            )
-            if not fdb_mfr or (fdb_mfr != local_mfr and not mfr_by_id):
+            # Gespeicherte Hersteller-ID zuerst, Name nur als Rueckfall.
+            mfr_by_id = bool(fdb_mfr_id and fil.manufacturer and _fdb_id_of(fil.manufacturer) == fdb_mfr_id)
+            if not mfr_by_id and (not fdb_mfr or fdb_mfr != local_mfr):
                 warnings.append(f"Hersteller passt nicht fuer Filament #{local_id} (FilamentDB {fdb_id}).")
                 continue
             other = linked.get(fdb_id)
@@ -2071,6 +2192,7 @@ class FilamentDBImportService:
             detail.pop(key, None)
         return detail
 
+    @_serialized_write
     async def update_linked_filaments(
         self,
         filaments: list[dict[str, Any]],
@@ -2271,6 +2393,7 @@ class FilamentDBImportService:
     #  Import ausfuehren
     # ------------------------------------------------------------------ #
 
+    @_serialized_write
     async def execute(
         self,
         spool_detail_target: Literal["filament", "manufacturer", "both"] = "filament",
@@ -2308,7 +2431,7 @@ class FilamentDBImportService:
                 f"Zusammenfuehrung nicht uebernommen, '{conflict['conflict_local_name']}' "
                 f"(#{conflict['conflict_local_id']}) ist bereits betroffen."
             )
-        preview = await self.preview(snapshot_id=snapshot.snapshot_id)
+        preview = await self.preview(snapshot_id=snapshot.snapshot_id, isolate=False)
 
         # -- Filtern nach Auswahl --
         selected_manufacturers = preview.manufacturers
@@ -2404,6 +2527,8 @@ class FilamentDBImportService:
     ) -> dict[int, int]:
         """Manufacturers importieren. Gibt FilamentDB-ID -> FilaMan-ID."""
         mfr_map: dict[int, int] = {}
+        # Herstellerliste einmal laden; neu angelegte Hersteller werden angehaengt.
+        local_mfrs = list((await self.db.execute(select(Manufacturer).order_by(Manufacturer.id))).scalars().all())
 
         for mfr_data in manufacturers:
             if not isinstance(mfr_data, dict):
@@ -2415,7 +2540,7 @@ class FilamentDBImportService:
                 continue
 
             # Zuerst ueber filamentdb_id, dann ueber den Namen suchen
-            existing_mfr = await find_local_manufacturer(self.db, fdb_id, name)
+            existing_mfr = await find_local_manufacturer(self.db, fdb_id, name, manufacturers=local_mfrs)
 
             if existing_mfr:
                 if fdb_id:
@@ -2425,11 +2550,7 @@ class FilamentDBImportService:
 
             # Same name, different (or dead) FilamentDB ID: reuse it, keep its link,
             # never run into the unique-name constraint.
-            same_name = (
-                await self.db.execute(
-                    select(Manufacturer).where(func.lower(Manufacturer.name) == name.lower()).order_by(Manufacturer.id)
-                )
-            ).scalars().first()
+            same_name = next((m for m in local_mfrs if (m.name or "").lower() == name.lower()), None)
             if same_name is not None:
                 if fdb_id:
                     mfr_map[fdb_id] = same_name.id
@@ -2448,6 +2569,7 @@ class FilamentDBImportService:
             )
             self.db.add(new_mfr)
             await self.db.flush()
+            local_mfrs.append(new_mfr)
 
             if fdb_id:
                 mfr_map[fdb_id] = new_mfr.id
@@ -2889,7 +3011,8 @@ class FilamentDBImportService:
 
         used_positions: set[int] = set()
         next_position = 1
-        for entry in fdb_color_entries(fil_data):
+        # Gleiche Reihenfolge wie colors_diff, sonst bleibt bei position 0 eine Scheinaenderung.
+        for entry in fdb_color_entries_ordered(fil_data):
             color_id = color_map.get(color_key(entry["hex_code"], entry["name"]))
             if not color_id:
                 continue
@@ -2933,19 +3056,16 @@ class FilamentDBImportService:
 
         Verwendet das haeufigste SpoolProfile pro Manufacturer.
         """
-        # Sammle SpoolProfile-IDs pro Manufacturer
+        # Sammle SpoolProfile-IDs pro Manufacturer (Hersteller und Profil auch aus verschachtelten Objekten)
         mfr_profiles: dict[int, list[int]] = {}
+        profiles_by_id: dict[int, dict[str, Any]] = {}
         for fil in filaments:
-            mfr_id_fdb = fil.get("manufacturer_id")
-            sp_nested = fil.get("spool_profile")
-            sp_id = None
-            if isinstance(sp_nested, dict):
-                sp_id = sp_nested.get("id")
-            elif fil.get("spool_profile_id"):
-                sp_id = fil["spool_profile_id"]
-
+            mfr_id_fdb = _resolve_mfr_id(fil)
+            profile = _resolve_spool_profile(fil, spool_profile_map)
+            sp_id = profile.get("id") if isinstance(profile, dict) else None
             if mfr_id_fdb and sp_id:
                 mfr_profiles.setdefault(mfr_id_fdb, []).append(sp_id)
+                profiles_by_id.setdefault(sp_id, profile)
 
         for fdb_mfr_id, sp_ids in mfr_profiles.items():
             filaman_mfr_id = manufacturer_map.get(fdb_mfr_id)
@@ -2954,7 +3074,7 @@ class FilamentDBImportService:
 
             # Haeufigstes SpoolProfile
             most_common_sp_id = Counter(sp_ids).most_common(1)[0][0]
-            sp_data = spool_profile_map.get(most_common_sp_id)
+            sp_data = profiles_by_id.get(most_common_sp_id)
             if not sp_data:
                 continue
 
@@ -2990,7 +3110,7 @@ class FilamentDBImportService:
         LOGO_DIR.mkdir(parents=True, exist_ok=True)
         protected_mfrs = await protected_manufacturer_ids(self.db)
 
-        async with httpx.AsyncClient(timeout=HTTP_TIMEOUT) as client:
+        async with httpx.AsyncClient(timeout=HTTP_TIMEOUT, headers=fdb_headers()) as client:
             for mfr_data in manufacturers:
                 if not isinstance(mfr_data, dict):
                     continue
@@ -3091,12 +3211,16 @@ class FilamentDBImportService:
 
 LINK_CHECK_TTL_SECONDS = 3600
 LINK_CHECK_ERROR_TTL_SECONDS = 300
+LINK_CHECK_FETCH_TIMEOUT = HTTP_TIMEOUT  # grosse Kataloge brauchen auf kleinen Geraeten laenger; Wartende blockieren nicht
 _link_check_cache: dict[str, Any] = {}
-_link_check_lock = asyncio.Lock()
+# Letzter bekannter Stand (auch abgelaufen): wartende Aufrufer bekommen ihn sofort,
+# statt hinter dem laufenden Abruf zu stehen.
+_link_check_stale: dict[str, Any] = {}
 
 
 def reset_link_check_cache() -> None:
     _link_check_cache.clear()
+    _link_check_stale.clear()
 
 
 def _color_names_by_hex(data: dict[str, Any]) -> dict[str, list[tuple[str, int]]]:
@@ -3145,6 +3269,7 @@ def remember_link_check_side(data: dict[str, Any]) -> None:
     _link_check_cache.clear()
     _link_check_cache["side"] = _light_side(data)
     _link_check_cache["expires"] = time.monotonic() + LINK_CHECK_TTL_SECONDS
+    _link_check_stale["side"] = _link_check_cache["side"]
 
 
 async def _link_check_side(db: AsyncSession) -> dict[str, Any] | None:
@@ -3153,14 +3278,20 @@ async def _link_check_side(db: AsyncSession) -> dict[str, Any] | None:
         return None
     if _link_check_cache.get("side") is not None and _link_check_cache.get("expires", 0) > now:
         return _link_check_cache["side"]
-    async with _link_check_lock:
+    lock = _loop_lock("fdb_link_check")
+    if lock.locked():
+        # Ein anderer Aufrufer laedt gerade: nicht warten, alten Stand bzw. "nicht verfuegbar".
+        return _link_check_stale.get("side")
+    async with lock:
         now = time.monotonic()
         if _link_check_cache.get("error_until", 0) > now:
             return None
         if _link_check_cache.get("side") is not None and _link_check_cache.get("expires", 0) > now:
             return _link_check_cache["side"]
         try:
-            snapshot = await FilamentDBImportService(db)._fetch_sync_data()
+            snapshot = await asyncio.wait_for(
+                FilamentDBImportService(db)._fetch_sync_data(), timeout=LINK_CHECK_FETCH_TIMEOUT
+            )
         except Exception:  # noqa: BLE001 - nie fuer Fehler "missing" melden
             logger.warning("FilamentDB link check: sync failed", exc_info=True)
             _link_check_cache.clear()

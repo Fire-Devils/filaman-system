@@ -62,8 +62,10 @@ export interface ContribContext {
 }
 
 let contextPromise: Promise<ContribContext> | null = null
+let contextGeneration = 0
 
 export function resetContribContext() {
+  contextGeneration++
   contextPromise = null
 }
 
@@ -74,7 +76,10 @@ if (typeof document !== 'undefined') {
 }
 
 export function loadContribContext(): Promise<ContribContext> {
-  contextPromise ??= (async () => {
+  if (contextPromise) return contextPromise
+  const generation = contextGeneration
+  let failed = false
+  const promise = (async () => {
     const none: ContribContext = { hasPermission: false, userId: null, canContribute: false, pluginActive: false, tokenSaved: false, needsToken: false }
     try {
       const user = await getMe()
@@ -90,10 +95,16 @@ export function loadContribContext(): Promise<ContribContext> {
         needsToken: status.plugin_active && !status.token_saved,
       }
     } catch {
+      // Fehler (Netz, 5xx) nicht dauerhaft als „kein Zugriff“ merken: nächster Aufruf versucht es neu.
+      failed = true
       return none
     }
   })()
-  return contextPromise
+  contextPromise = promise
+  void promise.then(() => {
+    if (failed && contextPromise === promise && generation === contextGeneration) contextPromise = null
+  })
+  return promise
 }
 
 export function statusText(entry: Pick<ContribRef, 'status' | 'depends_on'>): string {
@@ -585,7 +596,8 @@ export async function openContributeDialog(options: ContributeDialogOptions): Pr
       hint?.remove()
       options.onDone?.(entry)
     } catch (error) {
-      body.insertAdjacentHTML('afterbegin', `<div class="fm-alert-error" role="alert">${escapeHtml(contribErrorMessage(error))}</div>`)
+      body.querySelectorAll('[data-fdb-send-error]').forEach(node => node.remove())
+      body.insertAdjacentHTML('afterbegin', `<div class="fm-alert-error" data-fdb-send-error role="alert">${escapeHtml(contribErrorMessage(error))}</div>`)
       submit.disabled = false
       body.querySelectorAll('button').forEach(b => { (b as HTMLButtonElement).disabled = false })
     }

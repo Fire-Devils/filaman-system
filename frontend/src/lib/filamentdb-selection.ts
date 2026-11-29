@@ -31,3 +31,8 @@ export function visibleSelectedIds<F extends SelectableFilament>(
   }
   return out
 }
+
+/** Import-Knopf: gesperrt ohne sichtbare Auswahl oder solange ein Lauf aktiv ist. */
+export function importButtonDisabled(visibleSelectedCount: number, busy: boolean): boolean {
+  return busy || visibleSelectedCount === 0
+}

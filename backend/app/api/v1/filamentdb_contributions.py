@@ -17,7 +17,7 @@ from typing import Any, Literal, TypeVar
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.api.deps import DBSession, PrincipalDep, RequirePermission, ensure_any_permission, resolve_user_permissions
 from app.core.app_secret import encrypt_app_secret
@@ -263,12 +263,21 @@ async def _sees_all(db: DBSession, principal) -> bool:
     return "admin:system" in await resolve_user_permissions(db, principal.user_id)
 
 
+_LIST_LIMIT = 500
+
+
 async def _list_for(db: DBSession, principal, stmt) -> dict[str, Any]:
     all_users = await _sees_all(db, principal)
     if not all_users:
         stmt = stmt.where(FilamentDBContribution.created_by == principal.user_id)
-    rows = (await db.scalars(stmt.limit(500))).all()
-    return {"items": [await svc.serialize(db, row) for row in rows], "all_users": all_users}
+    total = await db.scalar(select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
+    rows = (await db.scalars(stmt.limit(_LIST_LIMIT))).all()
+    names = await svc.user_labels(db, {r.created_by for r in rows})
+    return {
+        "items": [await svc.serialize(db, row, user_names=names) for row in rows],
+        "all_users": all_users,
+        "total": total,  # additiv: größer als len(items), wenn die Liste auf 500 begrenzt wurde
+    }
 
 
 @router.get("/contributions")
@@ -423,7 +432,17 @@ async def search_print_profiles(
         token = await svc.get_token(db, principal.user_id)
     except FilamentDBError:
         token = None
-    result = await _guard(fdb_request("GET", "/print-profiles", token=token, params=params))
+    try:
+        result = await fdb_request("GET", "/print-profiles", token=token, params=params)
+    except FilamentDBError as exc:
+        if token and (exc.status_code == 401 or exc.code in ("invalid_token", "filamentdb_token_invalid")):
+            # Öffentliche Suche: ein ungültiger Token darf sie nicht blockieren. Ohne Token (dann ohne ``is_own``).
+            try:
+                result = await fdb_request("GET", "/print-profiles", token=None, params=params)
+            except FilamentDBError as retry_exc:
+                raise retry_exc.to_http() from retry_exc
+        else:
+            raise exc.to_http() from exc
     if local_filament_id and isinstance(result, dict) and isinstance(result.get("items"), list):
         items = [i for i in result["items"] if isinstance(i, dict)]
         ids = [i["id"] for i in items if isinstance(i.get("id"), int)]

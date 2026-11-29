@@ -18,6 +18,26 @@ export function tokenStatusText(status: TokenStatus): string {
     : t('fdbContrib.settings.saved')
 }
 
+export const MIN_TOKEN_LENGTH = 8
+
+export function isTokenTooShort(token: string): boolean {
+  return token.trim().length < MIN_TOKEN_LENGTH
+}
+
+/** Fehlertext; ein 422 mit detail-Array (Feldvalidierung) wird als „feld: Meldung“ lesbar gemacht. */
+export function tokenErrorMessage(error: unknown): string {
+  if (error instanceof ApiError && error.status === 422 && Array.isArray(error.detail)) {
+    const parts = (error.detail as unknown[]).map(item => {
+      const entry = item as { loc?: unknown; msg?: unknown }
+      const field = Array.isArray(entry.loc) && entry.loc.length ? String(entry.loc[entry.loc.length - 1]) : ''
+      const msg = typeof entry.msg === 'string' ? entry.msg : ''
+      return field && field !== 'body' && msg ? `${field}: ${msg}` : msg || field
+    }).filter(Boolean)
+    if (parts.length) return parts.join('; ')
+  }
+  return contribErrorMessage(error)
+}
+
 /** Blendet den Abschnitt nur ein, wenn der User die Berechtigung hat (sonst 403). */
 export async function initFdbTokenSettings(wrap: HTMLElement): Promise<void> {
   const root = (wrap.querySelector('#fdb-token-section') as HTMLElement | null) ?? wrap
@@ -44,7 +64,7 @@ export async function initFdbTokenSettings(wrap: HTMLElement): Promise<void> {
     try {
       await action()
     } catch (error) {
-      message(contribErrorMessage(error), true)
+      message(tokenErrorMessage(error), true)
     }
   }
 
@@ -60,6 +80,7 @@ export async function initFdbTokenSettings(wrap: HTMLElement): Promise<void> {
   saveButton.addEventListener('click', () => run(async () => {
     const token = input.value.trim()
     if (!token) return
+    if (isTokenTooShort(token)) { message(t('fdbContrib.settings.tokenTooShort'), true); return }
     const status = await api.put<TokenStatus>('/filamentdb/token', { token })
     input.value = ''
     resetContribContext()

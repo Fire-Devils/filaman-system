@@ -101,7 +101,7 @@ export async function runBulkCheck(
         part = await api.post<BulkCheckResponse>('/filamentdb/contributions/bulk-check', { type, auto_link_exact: autoLink, ids })
       } catch (error) {
         lastError = error
-        if (isTokenError(error)) break
+        if (isTokenError(error) || (error instanceof ApiError && error.code === 'filamentdb_rate_limited')) break
       }
     }
     if (!part) return result({ error: lastError })
@@ -198,11 +198,12 @@ export async function runApply(
   type: BulkMatchType,
   actions: BulkAction[],
   onProgress?: (done: number, total: number) => void,
+  isCancelled?: () => boolean,
 ): Promise<ApplyResult> {
   const result: ApplyResult = { done: [], failed: [], notSent: [] }
   let aborted = false
   for (const [index, action] of actions.entries()) {
-    if (aborted) { result.notSent.push(action.local_id); continue }
+    if (aborted || isCancelled?.()) { result.notSent.push(action.local_id); continue }
     onProgress?.(index, actions.length)
     try {
       await api.post('/filamentdb/contributions/submit', {
@@ -215,7 +216,7 @@ export async function runApply(
       result.done.push(action.local_id)
     } catch (error) {
       result.failed.push({ local_id: action.local_id, message: contribErrorMessage(error) })
-      if (error instanceof ApiError && (error.code === 'daily_limit_reached' || error.code === 'filamentdb_token_invalid')) aborted = true
+      if (error instanceof ApiError && (error.code === 'daily_limit_reached' || error.code === 'filamentdb_token_invalid' || error.code === 'filamentdb_rate_limited')) aborted = true
     }
   }
   return result
@@ -326,7 +327,18 @@ export async function openBulkMatchDialog(options: BulkMatchOptions): Promise<vo
   closeButton.textContent = t('fdbContrib.close')
   const controller = bindFormDialog(dialog)
   let changed = false
-  dialog.addEventListener('close', () => { if (changed) options.onDone?.() })
+  let closed = false
+  let running = 0
+  let doneCalled = false
+  let cancelRequested = false
+  /** onDone genau einmal: erst wenn der Dialog zu ist und kein Lauf mehr aktiv ist. */
+  function maybeDone() {
+    if (closed && running === 0 && changed && !doneCalled) {
+      doneCalled = true
+      options.onDone?.()
+    }
+  }
+  dialog.addEventListener('close', () => { closed = true; cancelRequested = true; maybeDone() })
 
   body.innerHTML = `<p class="fm-field-hint">${e(t('fdbContrib.bulkMatchIntro'))}</p>
     <label class="fdb-bm-auto"><input type="checkbox" data-bm-auto checked> ${e(t('fdbContrib.bulkMatchAutoLink'))}</label>`
@@ -347,8 +359,9 @@ export async function openBulkMatchDialog(options: BulkMatchOptions): Promise<vo
 
   function showResult(notes = '') {
     if (!response) return
-    body.innerHTML = `${notes}<p role="status"><strong>${e(t('fdbContrib.bulkMatchSummary', { ...response.counts, total: response.total }))}</strong></p>${renderResult(response, selection, dismissed)}`
     if (response.counts.linked) changed = true
+    if (closed) return
+    body.innerHTML = `${notes}<p role="status"><strong>${e(t('fdbContrib.bulkMatchSummary', { ...response.counts, total: response.total }))}</strong></p>${renderResult(response, selection, dismissed)}`
     const actionable = response.counts.suggested + response.counts.none
     submit.classList.toggle('hidden', actionable === 0)
     submit.removeEventListener('click', onStart)
@@ -356,13 +369,17 @@ export async function openBulkMatchDialog(options: BulkMatchOptions): Promise<vo
     updateApplyButton()
   }
 
-  let cancelRequested = false
-
   async function onStart() {
+    running++
+    try { await startRun() } finally { running--; maybeDone() }
+  }
+
+  async function startRun() {
     const auto = (body.querySelector('[data-bm-auto]') as HTMLInputElement | null)?.checked ?? false
     submit.classList.add('hidden')
-    cancelRequested = false
+    cancelRequested = closed // neuer Lauf nach einem Abbruch
     const showProgress = (done: number, total: number) => {
+      if (closed) return
       const label = total ? t('fdbContrib.bulkMatch.progress', { done, total }) : t('fdbContrib.bulkMatchRunning')
       if (updateProgressBar(body, done, total, label)) return
       body.innerHTML = `${progressBarHtml(done, total, label)}
@@ -373,11 +390,19 @@ export async function openBulkMatchDialog(options: BulkMatchOptions): Promise<vo
     try {
       run = await runBulkCheck(options.type, auto, { isCancelled: () => cancelRequested, onProgress: showProgress })
     } catch (error) {
+      if (closed) return
       body.innerHTML = `<div class="fm-alert-error" role="alert">${e(contribErrorMessage(error))}</div>`
       submit.classList.remove('hidden')
       return
     }
+    if (run.cancelled && !run.checked) {
+      if (closed) return
+      body.innerHTML = `<p class="fm-field-hint" role="status">${e(t('fdbContrib.bulkMatch.cancelled'))}</p>`
+      submit.classList.remove('hidden')
+      return
+    }
     if (!run.candidateTotal) {
+      if (closed) return
       body.innerHTML = `<p class="fm-field-hint" role="status">${e(t('fdbContrib.bulkMatch.allLinked'))}</p>`
       return
     }
@@ -390,17 +415,24 @@ export async function openBulkMatchDialog(options: BulkMatchOptions): Promise<vo
   }
 
   async function onApply() {
+    running++
+    try { await applyRun() } finally { running--; maybeDone() }
+  }
+
+  async function applyRun() {
     if (!response) return
     const actions = planApply(response.items, selection, dismissed)
     if (!actions.length) return
     submit.classList.add('hidden')
     const progress = (done: number, total: number) => {
+      if (closed) return
       const label = t('fdbContrib.bulkMatchProgress', { done, total })
       if (!updateProgressBar(body, done, total, label)) body.innerHTML = progressBarHtml(done, total, label)
     }
     progress(0, actions.length)
-    const result = await runApply(options.type, actions, progress)
+    const result = await runApply(options.type, actions, progress, () => closed)
     if (result.done.length) changed = true
+    if (closed) return
     const labels = new Map(response.items.map(i => [i.local_id, i.label]))
     const name = (id: number) => e(labels.get(id) ?? `#${id}`)
     const lines = (list: string[]) => `<ul>${list.map(x => `<li>${x}</li>`).join('')}</ul>`

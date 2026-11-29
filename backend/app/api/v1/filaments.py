@@ -41,6 +41,7 @@ from app.services.spool_metrics import remaining_value_expression
 from app.services.bambu_idx import clear_bambu_idx_for_filament
 from app.core.config import MANUFACTURER_LOGO_DIR, settings
 from app.core.db_utils import get_next_available_id
+from app.core.fdb_http import fdb_headers
 from app.core.event_bus import event_bus
 from app.api.v1.filamentdb_proxy import fetch_fdb_manufacturer
 from app.services.filamentdb_contribution_service import record_manufacturer_baseline
@@ -281,7 +282,7 @@ async def get_manufacturer_label_logo(manufacturer_id: int, _principal: Principa
 
 
 class DownloadLogoRequest(BaseModel):
-    slug: str
+    slug: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,255}$")
     has_web_logo: bool = True
     has_label_logo: bool = False
 
@@ -313,7 +314,7 @@ async def download_manufacturer_logo(
         # Download web logo
         logo_url = f"{base_url}/uploads/logos/web/{data.slug}.png"
         try:
-            async with httpx.AsyncClient(timeout=15.0) as client:
+            async with httpx.AsyncClient(timeout=15.0, headers=fdb_headers()) as client:
                 resp = await client.get(logo_url)
                 resp.raise_for_status()
         except (httpx.HTTPStatusError, httpx.HTTPError) as exc:
@@ -340,7 +341,7 @@ async def download_manufacturer_logo(
     if data.has_label_logo:
         label_logo_url = f"{base_url}/uploads/logos/label/{data.slug}.png"
         try:
-            async with httpx.AsyncClient(timeout=15.0) as client:
+            async with httpx.AsyncClient(timeout=15.0, headers=fdb_headers()) as client:
                 label_resp = await client.get(label_logo_url)
                 label_resp.raise_for_status()
             label_path = MANUFACTURER_LOGO_DIR / f"{manufacturer_id}_label.png"
