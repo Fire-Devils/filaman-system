@@ -295,6 +295,12 @@ async def list_contributions(
     return await _list_for(db, principal, stmt)
 
 
+@router.post("/contributions/{contribution_id}/withdraw")
+async def withdraw_contribution(contribution_id: int, db: DBSession, principal=_CONTRIBUTE):
+    """Eigene, noch nicht entschiedene Einreichung zurückziehen."""
+    return await _guard(svc.withdraw(db, principal.user_id, contribution_id))
+
+
 @router.post("/contributions/refresh")
 async def refresh_contributions(db: DBSession, principal=_CONTRIBUTE):
     await _guard(svc.refresh(db, principal.user_id))

@@ -154,6 +154,12 @@ describe('FilaMan-DB contribution rendering', () => {
     expect(invalid).toContain('200')
   })
 
+  it('has messages for the withdraw error codes', () => {
+    for (const code of ['contribution_not_withdrawable', 'contribution_already_decided', 'filamentdb_withdraw_unsupported', 'contribution_not_found']) {
+      expect(contribErrorMessage(new ApiError(409, code, 'raw'))).not.toBe('raw')
+    }
+  })
+
   it('describes token status', () => {
     expect(tokenStatusText({ saved: false })).toBe('No token saved')
     expect(tokenStatusText({ saved: true, display_name: 'Maker' })).toBe('Saved for Maker')

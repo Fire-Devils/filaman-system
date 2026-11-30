@@ -3325,6 +3325,10 @@
     "errors": {
       "already_submitted": "Un autre utilisateur a déjà soumis cet élément. La soumission est encore en attente.",
       "link_dead": "L'entrée liée n'existe plus dans la FilaMan-DB. Veuillez la relier à nouveau ou la dissocier.",
+      "contribution_not_withdrawable": "Cette soumission ne peut plus être retirée.",
+      "contribution_already_decided": "La soumission a été traitée entre-temps et ne peut plus être retirée. La liste affiche l'état actuel.",
+      "filamentdb_withdraw_unsupported": "Ce serveur FilaMan-DB ne prend pas encore en charge le retrait. Veuillez réessayer plus tard.",
+      "contribution_not_found": "Cette soumission n'existe plus.",
       "no_changes": "FilaMan-DB contient déjà les mêmes valeurs. Rien à envoyer.",
       "filamentdb_token_missing": "Aucun jeton FilaMan-DB n'est enregistré.",
       "filamentdb_token_invalid": "Le jeton FilaMan-DB est invalide ou expiré. Saisissez-le à nouveau dans les paramètres du profil.",
@@ -3425,7 +3429,13 @@
       "note": "Remarque",
       "failed": "La liste n'a pas pu être chargée.",
       "cardTitle": "Mes soumissions",
-      "cardDesc": "État des soumissions à FilaMan-DB"
+      "cardDesc": "État des soumissions à FilaMan-DB",
+      "actions": "Actions",
+      "withdraw": "Retirer",
+      "withdrawLabel": "Retirer la soumission {label}",
+      "withdrawConfirm": "Retirer la soumission « {label} » ? Elle ne sera pas examinée dans FilaMan-DB.",
+      "withdrawConfirmDeps": "Retirer la soumission « {label} » ? Elle ne sera pas examinée dans FilaMan-DB. Les soumissions en attente qui en dépendent sont également retirées.",
+      "withdrawn": "La soumission a été retirée."
     },
     "fields": {
       "name": "Nom",

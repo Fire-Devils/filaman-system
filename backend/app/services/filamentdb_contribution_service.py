@@ -1768,6 +1768,155 @@ async def _drop_unlinked_edit_row(db: AsyncSession, row: FilamentDBContribution)
     await db.flush()
 
 
+WITHDRAWABLE_STATUSES = ("pending", "waiting", "changes_requested")
+
+
+async def _object_linked(db: AsyncSession, row: FilamentDBContribution) -> int | None:
+    """Verknüpfungs-ID des lokalen Objekts (0 = verknüpft ohne bekannte ID), sonst ``None``."""
+    try:
+        if row.entity_type in ("manufacturer", "filament"):
+            obj = await db.get(Manufacturer if row.entity_type == "manufacturer" else Filament, row.local_id)
+            return (_cf_id(obj.custom_fields) or None) if obj is not None else None
+        if row.entity_type == "printer_model":
+            source = await _get_model_source(db, row.local_id)
+            return source.filamentdb_printer_model_id or None
+    except FilamentDBError:
+        return None
+    return None
+
+
+async def _reset_or_drop(db: AsyncSession, row: FilamentDBContribution) -> None:
+    """Zurückgezogene Einreichung lokal entfernen.
+
+    Ist das Objekt noch verknüpft (Update-Einreichung), geht die Zeile auf ``linked`` zurück; der
+    Hash wird geleert, damit sie als lokal geändert gilt und das Update erneut gesendet werden kann.
+    Sonst entfällt die Zeile, das Objekt ist wieder Kandidat.
+    """
+    linked_id = await _object_linked(db, row)
+    if linked_id:
+        row.status = "linked"
+        row.remote_submission_id = None
+        row.depends_on_id = None
+        row.last_error = None
+        row.payload = None
+        row.payload_hash = None
+        row.remote_entity_id = row.remote_entity_id or linked_id
+        await db.execute(
+            update(FilamentDBContribution)
+            .where(FilamentDBContribution.depends_on_id == row.id)
+            .values(depends_on_id=None)
+        )
+        await db.flush()
+    else:
+        await _drop_unlinked_edit_row(db, row)
+
+
+async def _remove_withdrawn(db: AsyncSession, row: FilamentDBContribution, user_id: int) -> list[int]:
+    """Zeile (Aufrufer hält deren entity_lock) und davon abhängige wartende Zeilen desselben Users entfernen.
+
+    Sonst würde ``advance_waiting`` die zurückgezogene Abhängigkeit über ``_ensure_dependency``
+    stillschweigend erneut senden. Verweise anderer Zeilen auf die Hauptzeile löst erst
+    ``_reset_or_drop`` der Hauptzeile.
+
+    Locks: Vor dem Warten auf einen Lock gibt es keine offene Schreibtransaktion (Anfang: Commit,
+    Sammeln nur lesend, je abhängiger Zeile Lock -> Änderung -> Commit im Lock). Sonst blockiert ein
+    Halter von submit/advance_waiting, der schreiben will, an der SQLite-Sperre. Die Locks der
+    abhängigen Zeilen werden nacheinander gehalten, nie verschachtelt untereinander. Ein Abbruch
+    zwischen den Commits ist harmlos: ein Wiederholen findet nur noch die übrigen Zeilen.
+    Das Ergebnis gilt für die Hauptzeile erst nach dem Commit des Aufrufers.
+    """
+    await db.commit()
+    row_id = row.id
+    dependents: list[int] = []
+    seen = {row_id}
+    frontier = [row_id]
+    while frontier:
+        deps = (
+            await db.scalars(
+                select(FilamentDBContribution).where(FilamentDBContribution.depends_on_id.in_(frontier))
+            )
+        ).all()
+        frontier = []
+        for dep in deps:
+            if dep.id in seen:
+                continue
+            seen.add(dep.id)
+            if dep.status == "waiting" and dep.created_by == user_id:
+                dependents.append(dep.id)
+                frontier.append(dep.id)
+    removed: list[int] = []
+    for dep_id in reversed(dependents):  # tiefste Abhängigkeit zuerst
+        dep = await db.get(FilamentDBContribution, dep_id)
+        if dep is None:
+            continue
+        async with entity_lock(dep.entity_type, dep.local_id):
+            try:
+                await db.refresh(dep)
+            except Exception:  # noqa: BLE001 - inzwischen gelöscht
+                continue
+            if dep.status != "waiting" or dep.created_by != user_id:
+                continue
+            await _reset_or_drop(db, dep)
+            await db.commit()
+            removed.append(dep_id)
+    await _reset_or_drop(db, row)
+    removed.append(row_id)
+    return removed
+
+
+async def withdraw(db: AsyncSession, user_id: int | None, contribution_id: int) -> dict[str, Any]:
+    """Eigene, noch nicht entschiedene Einreichung zurückziehen (FilaMan-DB und lokal)."""
+    not_found = _err(404, "contribution_not_found", "Contribution not found")
+    row = await db.get(FilamentDBContribution, contribution_id)
+    if row is None or user_id is None or row.created_by != user_id:
+        raise not_found  # fremde Zeilen auch für Admins: der Token gehört dem Einreicher
+    decided = False
+    removed: list[int] = []
+    async with entity_lock(row.entity_type, row.local_id):
+        try:
+            await db.refresh(row)
+        except Exception as exc:  # noqa: BLE001 - Zeile inzwischen gelöscht
+            raise not_found from exc
+        if row.created_by != user_id:
+            raise not_found
+        if row.status not in WITHDRAWABLE_STATUSES:
+            raise _err(409, "contribution_not_withdrawable", "This contribution can no longer be withdrawn")
+        if row.remote_submission_id is not None:
+            # Auch eine wartende Zeile kann noch die ID einer früheren, offenen Einreichung tragen
+            # (zurückgegebene Einreichung, die auf eine Abhängigkeit wartet).
+            token = await require_token(db, user_id)
+            try:
+                await fdb_request("POST", f"/me/submissions/{row.remote_submission_id}/withdraw", token=token)
+            except FilamentDBError as exc:
+                if exc.status_code == 404 and exc.code == "submission_not_found":
+                    pass  # DB kennt sie nicht mehr: lokal entfernen
+                elif exc.status_code == 404:
+                    raise _err(
+                        400,
+                        "filamentdb_withdraw_unsupported",
+                        "The FilaMan-DB server does not support withdrawing yet",
+                    ) from exc
+                elif exc.status_code == 409 and exc.code == "invalid_status":
+                    # Eine wartende Zeile wurde nie neu gesendet: die alte, schon entschiedene
+                    # Einreichung betrifft sie nicht, lokal zurückziehen ist richtig.
+                    if row.status != "waiting":
+                        decided = True
+                else:
+                    raise
+        if not decided:
+            removed = await _remove_withdrawn(db, row, user_id)
+            await db.commit()
+    if decided:
+        # Außerhalb des Locks: der Abgleich nimmt Locks wartender Zeilen (auch dieser).
+        try:
+            await _refresh_user(db, user_id, token)
+        except FilamentDBError:
+            pass
+        await db.commit()
+        raise _err(409, "contribution_already_decided", "The submission was already decided")
+    return {"withdrawn": True, "id": contribution_id, "removed_ids": removed}
+
+
 STALE_AFTER = timedelta(days=14)
 STALE_ERROR = "Submission no longer known to FilamentDB"
 
@@ -1799,6 +1948,41 @@ async def _expire_stuck_rows(db: AsyncSession, user_id: int, now: datetime) -> N
             row.last_error = STALE_ERROR
 
 
+async def _apply_remote_withdrawals(
+    db: AsyncSession,
+    user_id: int,
+    withdrawn: list[tuple[int, Any, str, int]],
+    kept: list[FilamentDBContribution],
+) -> list[FilamentDBContribution]:
+    """Auf der Webseite zurückgezogene Zeilen lokal entfernen, je Zeile gesperrt und frisch geladen.
+
+    Nur wenn die Zeile noch dem User gehört, offen ist und dieselbe Remote-ID trägt (sonst wurde sie
+    inzwischen neu eingereicht oder anders behandelt und bleibt unberührt).
+    """
+    await db.commit()  # keine offenen Änderungen beim Warten auf Locks
+    gone: set[int] = set()
+    for row_id, remote_id, entity_type, local_id in withdrawn:
+        async with entity_lock(entity_type, local_id):
+            row = await db.get(FilamentDBContribution, row_id)
+            if row is None:
+                gone.add(row_id)
+                continue
+            try:
+                await db.refresh(row)
+            except Exception:  # noqa: BLE001 - inzwischen gelöscht
+                gone.add(row_id)
+                continue
+            if (
+                row.created_by != user_id
+                or row.status not in ("pending", "changes_requested")
+                or row.remote_submission_id != remote_id
+            ):
+                continue
+            gone.update(await _remove_withdrawn(db, row, user_id))
+            await db.commit()
+    return [r for r in kept if r.id not in gone]
+
+
 async def _refresh_user(db: AsyncSession, user_id: int, token: str) -> list[FilamentDBContribution]:
     await _expire_stuck_rows(db, user_id, datetime.now(UTC))
     open_rows = (
@@ -1813,6 +1997,7 @@ async def _refresh_user(db: AsyncSession, user_id: int, token: str) -> list[Fila
     now = datetime.now(UTC)
     kept: list[FilamentDBContribution] = list(open_rows)
     first_error: FilamentDBError | None = None
+    withdrawn: list[tuple[int, Any, str, int]] = []
     if open_rows:
         by_id: dict[Any, dict[str, Any]] = {}
         failed: set[int] = set()
@@ -1820,7 +2005,9 @@ async def _refresh_user(db: AsyncSession, user_id: int, token: str) -> list[Fila
             chunk = open_rows[start : start + SUBMISSIONS_CHUNK]
             ids = ",".join(str(r.remote_submission_id) for r in chunk)
             try:
-                data = await fdb_request("GET", "/me/submissions", token=token, params={"ids": ids})
+                data = await fdb_request(
+                    "GET", "/me/submissions", token=token, params={"ids": ids, "include_withdrawn": "true"}
+                )
             except FilamentDBError as exc:
                 first_error = first_error or exc
                 failed.update(r.id for r in chunk)
@@ -1833,6 +2020,10 @@ async def _refresh_user(db: AsyncSession, user_id: int, token: str) -> list[Fila
                 continue
             row.last_checked_at = now
             item = by_id.get(row.remote_submission_id)
+            if item is not None and item.get("status") == "withdrawn":
+                # Auf der Webseite zurückgezogen: nach der Schleife (ohne offene Änderungen) behandeln.
+                withdrawn.append((row.id, row.remote_submission_id, row.entity_type, row.local_id))
+                continue
             if item is None:
                 # Der Server hat in einer erfolgreichen Abfrage nichts zu dieser ID geliefert.
                 if _is_stale(row, now):
@@ -1879,6 +2070,8 @@ async def _refresh_user(db: AsyncSession, user_id: int, token: str) -> list[Fila
                         await _stamp(db, row)
                 except FilamentDBError as exc:
                     row.last_error = exc.message
+    if withdrawn:
+        kept = await _apply_remote_withdrawals(db, user_id, withdrawn, kept)
     if first_error is not None:
         # Ergebnisse der erfolgreichen Blöcke behalten, den Fehler danach weiterreichen.
         await db.commit()

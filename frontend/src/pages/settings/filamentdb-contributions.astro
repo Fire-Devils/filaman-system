@@ -23,6 +23,7 @@ import Layout from '../../layouts/Layout.astro'
           <th data-i18n="fdbContrib.list.status">Status</th>
           <th data-i18n="fdbContrib.list.checked">Last checked</th>
           <th data-i18n="fdbContrib.list.note">Note</th>
+          <th data-i18n="fdbContrib.list.actions" id="fdb-actions-head">Actions</th>
         </tr></thead>
         <tbody id="fdb-contrib-body"></tbody>
       </table>
@@ -46,9 +47,20 @@ import Layout from '../../layouts/Layout.astro'
     interface ContribList { items: ContribRef[]; all_users?: boolean }
     const fetchList = () => api.get<ContribList>('/filamentdb/contributions')
 
+    let currentItems: ContribRef[] = []
+    const WITHDRAWABLE = ['pending', 'waiting', 'changes_requested']
+    const dialogWindow = window as unknown as { __fmConfirm: (message: string) => Promise<boolean> }
+
+    function withdrawButton(item: ContribRef): string {
+      if (!context.canContribute || context.userId === null || item.created_by !== context.userId || !WITHDRAWABLE.includes(item.status)) return ''
+      const label = item.label ?? `#${item.local_id}`
+      return `<button type="button" class="fm-btn fm-btn-sm fm-btn-danger" data-withdraw="${item.id}" aria-label="${escapeHtml(t('fdbContrib.list.withdrawLabel', { label }))}">${escapeHtml(t('fdbContrib.list.withdraw'))}</button>`
+    }
+
     function render({ items, all_users: allUsers }: ContribList) {
+      currentItems = items
       senderHead.hidden = !allUsers
-      const columns = allUsers ? 6 : 5
+      const columns = allUsers ? 7 : 6
       if (!items.length) {
         body.innerHTML = `<tr><td colspan="${columns}" style="text-align: center; color: var(--text-muted); padding: 24px;">${escapeHtml(t('fdbContrib.list.empty'))}</td></tr>`
         return
@@ -59,12 +71,13 @@ import Layout from '../../layouts/Layout.astro'
         ${allUsers ? `<td>${escapeHtml(item.created_by_name ?? '—')}</td>` : ''}
         <td>${statusBadge(item)}</td>
         <td>${item.last_checked_at ? escapeHtml(new Date(item.last_checked_at).toLocaleString()) : '—'}</td>
-        <td>${escapeHtml(item.last_error ?? '')}</td></tr>`).join('')
+        <td>${escapeHtml(item.last_error ?? '')}</td>
+        <td>${withdrawButton(item)}</td></tr>`).join('')
     }
 
     async function load(refresh: boolean) {
       message.textContent = ''
-      message.classList.remove('fm-alert-error')
+      message.classList.remove('fm-alert-error', 'fm-alert-success')
       refreshButton.disabled = true
       try {
         render(refresh ? await api.post<ContribList>('/filamentdb/contributions/refresh') : await fetchList())
@@ -78,6 +91,31 @@ import Layout from '../../layouts/Layout.astro'
     }
 
     refreshButton.addEventListener('click', () => void load(true))
+    body.addEventListener('click', event => {
+      const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-withdraw]')
+      if (!button) return
+      const item = currentItems.find(entry => String(entry.id) === button.dataset.withdraw)
+      if (item) void withdraw(item, button)
+    })
+
+    async function withdraw(item: ContribRef, button: HTMLButtonElement) {
+      const label = item.label ?? `#${item.local_id}`
+      const hasDependents = item.entity_type === 'manufacturer' || item.entity_type === 'printer_model'
+      const text = t(hasDependents ? 'fdbContrib.list.withdrawConfirmDeps' : 'fdbContrib.list.withdrawConfirm', { label })
+      if (!(await dialogWindow.__fmConfirm(text))) return
+      button.disabled = true
+      message.classList.remove('fm-alert-error', 'fm-alert-success')
+      try {
+        await api.post(`/filamentdb/contributions/${item.id}/withdraw`)
+        await load(false)
+        message.textContent = t('fdbContrib.list.withdrawn')
+        message.classList.add('fm-alert-success')
+      } catch (error) {
+        await load(false)
+        message.textContent = contribErrorMessage(error)
+        message.classList.add('fm-alert-error')
+      }
+    }
     // Beim Öffnen laden und, sofern ein Token da ist und etwas offen ist, höchstens alle 2 Minuten abgleichen.
     void (async () => {
       await load(false)

@@ -3325,6 +3325,10 @@
     "errors": {
       "already_submitted": "Another user has already submitted this item. The submission is still pending.",
       "link_dead": "The linked entry no longer exists in the FilaMan-DB. Please relink or unlink it.",
+      "contribution_not_withdrawable": "This submission can no longer be withdrawn.",
+      "contribution_already_decided": "The submission has been decided in the meantime and can no longer be withdrawn. The list shows the current status.",
+      "filamentdb_withdraw_unsupported": "This FilaMan-DB server does not support withdrawing yet. Please try again later.",
+      "contribution_not_found": "This submission no longer exists.",
       "no_changes": "The FilaMan-DB already has the same values. There is nothing to send.",
       "filamentdb_token_missing": "No FilaMan-DB token is saved.",
       "filamentdb_token_invalid": "The FilaMan-DB token is invalid or expired. Please enter it again in your profile settings.",
@@ -3425,7 +3429,13 @@
       "note": "Note",
       "failed": "The list could not be loaded.",
       "cardTitle": "My submissions",
-      "cardDesc": "Status of submissions to the FilaMan-DB"
+      "cardDesc": "Status of submissions to the FilaMan-DB",
+      "actions": "Actions",
+      "withdraw": "Withdraw",
+      "withdrawLabel": "Withdraw submission {label}",
+      "withdrawConfirm": "Withdraw submission \"{label}\"? It will not be reviewed in the FilaMan-DB.",
+      "withdrawConfirmDeps": "Withdraw submission \"{label}\"? It will not be reviewed in the FilaMan-DB. Waiting submissions that depend on it are withdrawn as well.",
+      "withdrawn": "The submission has been withdrawn."
     },
     "fields": {
       "name": "Name",

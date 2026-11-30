@@ -3326,6 +3326,10 @@
     "errors": {
       "already_submitted": "Ein anderer Nutzer hat dieses Objekt bereits eingereicht. Die Einreichung ist noch offen.",
       "link_dead": "Der verknüpfte Eintrag existiert in der FilaMan-DB nicht mehr. Bitte neu verknüpfen oder trennen.",
+      "contribution_not_withdrawable": "Diese Einreichung kann nicht mehr zurückgezogen werden.",
+      "contribution_already_decided": "Die Einreichung wurde in der Zwischenzeit entschieden und kann nicht mehr zurückgezogen werden. Die Liste zeigt den aktuellen Stand.",
+      "filamentdb_withdraw_unsupported": "Dieser FilaMan-DB-Server unterstützt das Zurückziehen noch nicht. Bitte versuche es später erneut.",
+      "contribution_not_found": "Diese Einreichung gibt es nicht mehr.",
       "no_changes": "In der FilaMan-DB stehen schon dieselben Werte. Es gibt nichts zu senden.",
       "filamentdb_token_missing": "Es ist kein FilaMan-DB-Token hinterlegt.",
       "filamentdb_token_invalid": "Der FilaMan-DB-Token ist ungültig oder abgelaufen. Bitte in den Profileinstellungen neu eingeben.",
@@ -3426,7 +3430,13 @@
       "note": "Hinweis",
       "failed": "Die Liste konnte nicht geladen werden.",
       "cardTitle": "Meine Einreichungen",
-      "cardDesc": "Stand der Einreichungen an die FilaMan-DB"
+      "cardDesc": "Stand der Einreichungen an die FilaMan-DB",
+      "actions": "Aktionen",
+      "withdraw": "Zurückziehen",
+      "withdrawLabel": "Einreichung {label} zurückziehen",
+      "withdrawConfirm": "Einreichung „{label}“ zurückziehen? Sie wird in der FilaMan-DB nicht geprüft.",
+      "withdrawConfirmDeps": "Einreichung „{label}“ zurückziehen? Sie wird in der FilaMan-DB nicht geprüft. Wartende Einreichungen, die davon abhängen, werden ebenfalls zurückgezogen.",
+      "withdrawn": "Die Einreichung wurde zurückgezogen."
     },
     "fields": {
       "name": "Name",

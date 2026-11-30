@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "feature", "text": "FilaMan-DB: Eigene Einreichungen lassen sich unter „Meine Einreichungen“ zurückziehen, solange sie noch nicht freigegeben sind. Bei einem Update bleibt die Verknüpfung bestehen und du kannst es erneut senden. Wartende Einreichungen, die von einer zurückgezogenen abhängen, werden mit zurückgezogen." }
+        ],
+        "en": [
+          { "type": "feature", "text": "FilaMan-DB: you can withdraw your own submissions under \"My submissions\" as long as they are not approved yet. For an update the link stays in place and you can send it again. Waiting submissions that depend on a withdrawn one are withdrawn as well." }
+        ]
+      }
+    },
+    {
       "version": "2.19.0",
       "date": "",
       "changes": {
