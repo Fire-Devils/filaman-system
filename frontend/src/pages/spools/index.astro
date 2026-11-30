@@ -46,7 +46,7 @@ import InventoryFilterReset from '../../components/InventoryFilterReset.astro'
       />
       <button id="filter-search-clear" class="fm-filter-search-clear" type="button" aria-label="Clear search" title="Clear search" data-i18n-aria-label="common.clearSearch" data-i18n-title="common.clearSearch">&times;</button>
     </div>
-    <label id="filter-group-control" class="fm-column-group-control" hidden>
+    <label id="filter-group-control" class="fm-column-group-control">
       <input type="checkbox" id="filter-group" class="fm-checkbox" />
       <span data-i18n="spools.groupByFilament">Group by Filament</span>
     </label>
@@ -974,7 +974,6 @@ import InventoryFilterReset from '../../components/InventoryFilterReset.astro'
         },
         {
           key: 'filament',
-          groupControlId: 'filter-group-control',
           label: t('spools.filament'),
           columnSelector: 'th.col-filament',
           type: 'text',
