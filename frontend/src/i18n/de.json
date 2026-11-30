@@ -637,6 +637,8 @@
     "colFinish": "Oberfläche",
     "colSubgroup": "Untergruppe",
     "colWeight": "Materialgewicht",
+    "colTotalRemaining": "Restgewicht gesamt",
+    "onlyInStock": "Nur vorrätige",
     "colDensity": "Dichte",
     "colFdbLink": "FilaMan-DB",
     "colFdbContrib": "Einreichung"
@@ -644,6 +646,7 @@
   "spools": {
     "title": "Spulen",
     "hideSealed": "Versiegelte ausblenden",
+    "groupRemaining": "Restgewicht der angezeigten Spulen",
     "addSpool": "Spule hinzufügen",
     "addSpoolFromEmpty": "Aus leerer Spule",
     "selectEmptySpoolTitle": "Leere Spule auswählen",

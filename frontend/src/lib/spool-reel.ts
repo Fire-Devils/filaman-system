@@ -13,6 +13,20 @@ export function spoolRemainingWeight(spool: { remaining_weight_g?: number | null
   return valid(weight) ? weight : null
 }
 
+export function sumRemainingWeight(spools: Array<{ remaining_weight_g?: number | null; metrics?: SpoolMetrics | null }>): number | null {
+  let total: number | null = null
+  for (const spool of spools) {
+    const weight = spoolRemainingWeight(spool)
+    if (weight !== null) total = (total ?? 0) + weight
+  }
+  return total
+}
+
+export function formatGrams(value: number | null | undefined, locale = 'en'): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '-'
+  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(value)} g`
+}
+
 export function formatSpoolMetrics(metrics?: SpoolMetrics | null, locale = 'en') {
   const fraction = valid(metrics?.remaining_percent) ? Math.min(100, metrics.remaining_percent) / 100 : null
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 })

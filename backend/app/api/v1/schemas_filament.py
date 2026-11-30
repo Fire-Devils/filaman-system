@@ -375,6 +375,7 @@ class FilamentResponse(FilamentStandardProperties):
 class FilamentDetailResponse(FilamentResponse):
     manufacturer: ManufacturerSummaryResponse | None = None
     spool_count: int = 0
+    total_remaining_weight_g: float | None = None
     spool_status_ids: list[int] = []
     colors: list[FilamentColorResponse] = []
 

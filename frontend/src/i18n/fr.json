@@ -636,6 +636,8 @@
     "colFinish": "Finition",
     "colSubgroup": "Sous-groupe",
     "colWeight": "Poids de matière",
+    "colTotalRemaining": "Poids restant total",
+    "onlyInStock": "En stock uniquement",
     "colDensity": "Densité",
     "colFdbLink": "FilaMan-DB",
     "colFdbContrib": "Soumission"
@@ -643,6 +645,7 @@
   "spools": {
     "title": "Bobines",
     "hideSealed": "Masquer les bobines scellées",
+    "groupRemaining": "Poids restant des bobines affichées",
     "addSpool": "Ajouter une bobine",
     "addSpoolFromEmpty": "À partir d'une bobine vide",
     "selectEmptySpoolTitle": "Sélectionner une bobine vide",

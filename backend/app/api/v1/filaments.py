@@ -5,7 +5,8 @@ import httpx
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, exists, func, or_, select
+from sqlalchemy.orm import aliased
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import DBSession, PrincipalDep, RequirePermission
@@ -37,7 +38,7 @@ from app.api.v1.schemas_filament import (
     ResolveFilamentFromTagResponse,
 )
 from app.services.spool_deletion import preserve_spool_statistics
-from app.services.spool_metrics import remaining_value_expression
+from app.services.spool_metrics import remaining_value_expression, spool_metric_expressions
 from app.services.bambu_idx import clear_bambu_idx_for_filament
 from app.core.config import MANUFACTURER_LOGO_DIR, settings
 from app.core.db_utils import get_next_available_id
@@ -1137,6 +1138,53 @@ async def list_filament_filter_options(db: DBSession, principal: PrincipalDep):
     return payload
 
 
+def _counted_weight_query(dialect: str):
+    """Per-filament sum of effective remaining grams over spools that count
+    (not archived/empty). Returns (select of filament_id, spool count, sum)."""
+    weight = spool_metric_expressions(dialect)["effective_remaining_weight_g"]
+    return (
+        select(
+            Spool.filament_id.label("filament_id"),
+            func.count(Spool.id).label("counted"),
+            func.sum(weight).label("total"),
+        )
+        .select_from(Spool)
+        .join(Filament, Spool.filament_id == Filament.id)
+        .join(SpoolStatus, Spool.status_id == SpoolStatus.id)
+        .where(SpoolStatus.key.not_in(("archived", "empty")))
+        .group_by(Spool.filament_id)
+    )
+
+
+def _in_stock_condition(dialect: str):
+    """EXISTS a counted spool (not archived/empty) whose effective weight is > 0 or unknown."""
+    weight = spool_metric_expressions(dialect)["effective_remaining_weight_g"]
+    status = aliased(SpoolStatus)
+    return exists(
+        select(Spool.id)
+        .join(status, Spool.status_id == status.id)
+        .where(
+            Spool.filament_id == Filament.id,
+            status.key.not_in(("archived", "empty")),
+            or_(weight.is_(None), weight > 0),
+        )
+        .correlate(Filament)
+    )
+
+
+async def _total_remaining_weights(db, filament_ids: list[int]) -> dict[int, float | None]:
+    """Total remaining grams per filament: 0 without counted spools, None if none has a known weight."""
+    totals: dict[int, float | None] = {fid: 0.0 for fid in filament_ids}
+    if not filament_ids:
+        return totals
+    query = _counted_weight_query(db.get_bind().dialect.name).where(
+        Spool.filament_id.in_(filament_ids)
+    )
+    for fid, _counted, total in (await db.execute(query)).all():
+        totals[fid] = None if total is None else float(total)
+    return totals
+
+
 @router_filaments.get("", response_model=PaginatedResponse[FilamentListItem])
 async def list_filaments(
     db: DBSession,
@@ -1151,11 +1199,12 @@ async def list_filaments(
     search: str | None = Query(None, max_length=200),
     sort_by: str = Query(
         "designation",
-        pattern="^(id|designation|material_type|diameter_mm|price|manufacturer_color_name|density_g_cm3|raw_material_weight_g|finish_type|material_subgroup|manufacturer|spool_count)$",
+        pattern="^(id|designation|material_type|diameter_mm|price|manufacturer_color_name|density_g_cm3|raw_material_weight_g|finish_type|material_subgroup|manufacturer|spool_count|total_remaining_weight_g)$",
     ),
     sort_order: str = Query("asc", pattern="^(asc|desc)$"),
     include_record_token: bool = Query(False),
     filament_id: list[int] | None = Query(None, max_length=50),
+    in_stock: bool = Query(False),
 ):
     # -- Build filter conditions (shared between data query and count query) --
     conditions = []
@@ -1174,6 +1223,8 @@ async def list_filaments(
         conditions.append(Filament.manufacturer_id.in_(manufacturer_ids))
     if filament_id:
         conditions.append(Filament.id.in_(filament_id))
+    if in_stock:
+        conditions.append(_in_stock_condition(db.get_bind().dialect.name))
 
     if search:
         search_term = f"%{search}%"
@@ -1203,6 +1254,10 @@ async def list_filaments(
             .subquery()
         )
         sort_column = func.coalesce(spool_count_subquery.c.spool_count, 0)
+        needs_spool_count_join = True
+    elif sort_by == "total_remaining_weight_g":
+        spool_count_subquery = _counted_weight_query(db.get_bind().dialect.name).subquery()
+        sort_column = func.coalesce(spool_count_subquery.c.total, 0)
         needs_spool_count_join = True
     else:
         sort_column = getattr(Filament, sort_by, Filament.designation)
@@ -1252,6 +1307,7 @@ async def list_filaments(
     filament_ids = [f.id for f in items]
     spool_counts: dict[int, int] = {}
     spool_status_ids: dict[int, list[int]] = {}
+    total_weights = await _total_remaining_weights(db, filament_ids)
     if filament_ids:
         spool_count_query = (
             select(Spool.filament_id, func.count(Spool.id))
@@ -1279,6 +1335,7 @@ async def list_filaments(
                 "record_token": f.record_token if include_record_token else None,
                 "manufacturer": f.manufacturer,
                 "spool_count": spool_counts.get(f.id, 0),
+                "total_remaining_weight_g": total_weights.get(f.id, 0.0),
                 "spool_status_ids": spool_status_ids.get(f.id, []),
                 "colors": sorted(f.filament_colors, key=lambda fc: fc.position),
             }
@@ -1352,6 +1409,7 @@ async def create_filament(
             **filament.__dict__,
             "manufacturer": filament.manufacturer,
             "spool_count": 0,
+            "total_remaining_weight_g": 0.0,
             "colors": sorted(filament.filament_colors, key=lambda fc: fc.position),
         }
     )
@@ -1391,6 +1449,7 @@ async def get_filament(
             "manufacturer": filament.manufacturer,
             "record_token": filament.record_token if include_record_token else None,
             "spool_count": spool_count,
+            "total_remaining_weight_g": (await _total_remaining_weights(db, [filament_id]))[filament_id],
             "colors": sorted(filament.filament_colors, key=lambda fc: fc.position),
         }
     )

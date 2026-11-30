@@ -636,6 +636,8 @@
     "colFinish": "Finish",
     "colSubgroup": "Subgroup",
     "colWeight": "Material Weight",
+    "colTotalRemaining": "Total remaining",
+    "onlyInStock": "Only in stock",
     "colDensity": "Density",
     "colFdbLink": "FilaMan-DB",
     "colFdbContrib": "Submission"
@@ -643,6 +645,7 @@
   "spools": {
     "title": "Spools",
     "hideSealed": "Hide sealed spools",
+    "groupRemaining": "Remaining weight of the spools shown",
     "addSpool": "Add Spool",
     "addSpoolFromEmpty": "From Empty Spool",
     "selectEmptySpoolTitle": "Select Empty Spool",

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
-import { buildReelSegments, formatSpoolMetrics, reelColorAt, renderSpoolReel, spoolRemainingWeight } from './spool-reel'
+import { buildReelSegments, formatGrams, formatSpoolMetrics, reelColorAt, renderSpoolReel, spoolRemainingWeight, sumRemainingWeight } from './spool-reel'
 import { buildFilamentHeroStyle, buildFilamentSwatchStyle, getFilamentColors, renderFilamentHeaderColors } from './filament-detail'
 
 describe('read-only spool metric presentation', () => {
@@ -134,4 +134,19 @@ it('bounds SVG nodes and markup for a transparent gradient gallery', () => {
   svg.innerHTML = reel
   expect(svg.querySelectorAll('path').length).toBeLessThanOrEqual(260)
   expect(reel.length).toBeLessThan(100 * 1024)
+})
+
+describe('remaining weight totals', () => {
+  it('sums known weights, ignores unknown ones and returns null when none is known', () => {
+    expect(sumRemainingWeight([{ remaining_weight_g: 100.4 }, { remaining_weight_g: null }, { remaining_weight_g: 250 }])).toBe(350.4)
+    expect(sumRemainingWeight([{ remaining_weight_g: null }, { remaining_weight_g: 0 }])).toBe(0)
+    expect(sumRemainingWeight([{ remaining_weight_g: null }])).toBeNull()
+    expect(sumRemainingWeight([])).toBeNull()
+  })
+
+  it('formats rounded, locale-aware grams and a dash for null', () => {
+    expect(formatGrams(1234.6, 'en')).toBe('1,235 g')
+    expect(formatGrams(1234.6, 'de')).toBe('1.235 g')
+    expect(formatGrams(null)).toBe('-')
+  })
 })

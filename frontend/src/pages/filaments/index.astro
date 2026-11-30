@@ -68,6 +68,12 @@ const { compactPicker = false } = Astro.props
       <input type="checkbox" id="filter-group" class="fm-checkbox" />
       <span data-i18n="filaments.groupByManufacturer">Group by Manufacturer</span>
     </label>
+    {!compactPicker && (
+      <label id="filter-in-stock-control" class="fm-column-group-control">
+        <input type="checkbox" id="filter-in-stock" class="fm-checkbox" />
+        <span data-i18n="filaments.onlyInStock">Only in stock</span>
+      </label>
+    )}
   </div>
 
   {compactPicker && <p id="picker-selection-count" role="status"></p>}
@@ -95,6 +101,7 @@ const { compactPicker = false } = Astro.props
           <th data-i18n="filaments.colors" data-sort="colors" class="sortable col-colors">Colors</th>
           <th data-i18n="filaments.diameter" data-sort="diameter_mm" class="sortable col-diameter">Diameter</th>
           <th style="text-align: right;" data-i18n="filaments.spools" data-sort="spool_count" class="sortable col-spools fm-header-filter-align-end">Spools</th>
+          <th style="text-align: right;" data-i18n="filaments.colTotalRemaining" data-sort="total_remaining_weight_g" class="sortable col-total_remaining fm-header-filter-align-end">Total remaining</th>
           <th data-i18n="filaments.colPrice" data-sort="price" class="sortable col-price">Price</th>
           <th data-i18n="filaments.colMfrColor" data-sort="manufacturer_color_name" class="sortable col-mfr_color">Mfr. Color</th>
           <th data-i18n="filaments.colFinish" data-sort="finish_type" class="sortable col-finish">Finish</th>
@@ -167,7 +174,9 @@ const { compactPicker = false } = Astro.props
   </div>
   
   <script>
-    import { t, initI18n, translatePage } from '../../lib/i18n'
+    import { t, getLang, initI18n, translatePage } from '../../lib/i18n'
+    import { readInStock, writeInStock } from '../../lib/filament-in-stock'
+    import { formatGrams } from '../../lib/spool-reel'
     import { getAbortSignal, isAbortError } from '../../lib/abort'
     import { initInventoryScroll, inventoryApiPages, inventoryLocalPages, inventoryUnfilteredTotal } from '../../lib/inventory-scroll'
     import { colorFilterParams, fetchAllPages } from '../../lib/api'
@@ -233,6 +242,7 @@ const { compactPicker = false } = Astro.props
       price: number | null
       price_currency?: string | null
       spool_count: number
+      total_remaining_weight_g?: number | null
       spool_status_ids: number[]
       colors: FilamentColor[]
       manufacturer_sku?: string | null
@@ -297,13 +307,28 @@ const { compactPicker = false } = Astro.props
     let allSpoolStatusIds: string[] = []
 
     const urlParams = new URLSearchParams(window.location.search)
-    if (urlParams.get('clear_filters') === '1') {
+    const clearFilters = urlParams.get('clear_filters') === '1'
+    if (clearFilters) {
       savedFilterState = null
       columnFilters = {}
       removeFilterUrlParams('clear_filters')
     }
     const filterManufacturerId = urlParams.get('manufacturer_id')
     const selectForSpool = !compactPicker && urlParams.get('select_for_spool') === '1'
+    // The in-stock toggle never applies to the pickers: every filament must stay selectable there.
+    const inStockControl = document.getElementById('filter-in-stock-control')
+    const inStockInput = document.getElementById('filter-in-stock') as HTMLInputElement | null
+    const inStockAvailable = !compactPicker && !selectForSpool && inStockInput !== null
+    if (inStockControl && !inStockAvailable) inStockControl.hidden = true
+    const inStockActive = () => inStockAvailable && inStockInput!.checked
+    if (inStockAvailable) {
+      // A link with clear_filters shows every filament it promises, without changing the remembered choice.
+      inStockInput!.checked = !clearFilters && readInStock()
+      inStockInput!.addEventListener('change', () => {
+        writeInStock(inStockInput!.checked)
+        applyFiltersAndRender()
+      }, { signal: panelSignal })
+    }
     if (!selectForSpool) void mountConnectBanner(document.getElementById('fdb-connect-banner'), panelSignal)
     const createFilamentHref = selectForSpool ? '/filaments/new?create_spool=1' : '/filaments/new'
     if (selectForSpool) {
@@ -389,7 +414,7 @@ const { compactPicker = false } = Astro.props
 
     function sortFilaments(filaments: Filament[]): Filament[] {
       if (!sortKey || !sortDirection) return filaments
-      if (sortKey === 'spool_count') return filaments  // server-only sort: skip client re-sort
+      if (sortKey === 'spool_count' || sortKey === 'total_remaining_weight_g') return filaments  // server-only sort: skip client re-sort
       const sortBy = sortKey
       const field = filamentExtraFields.find((candidate) => `cf_${candidate.key}` === sortBy)
       const sortValue = field
@@ -443,6 +468,7 @@ const { compactPicker = false } = Astro.props
       if (key === 'colors') return filamentColorValues(filament, 'name')
       if (key === 'diameter') return filament.diameter_mm
       if (key === 'spools') return filament.spool_count
+      if (key === 'total_remaining') return filament.total_remaining_weight_g ?? null
       if (key === 'spoolStatus') return (filament.spool_status_ids || []).map(String)
       if (key === 'price') return filament.price
       if (key === 'mfr_color') return filament.manufacturer_color_name
@@ -557,6 +583,7 @@ const { compactPicker = false } = Astro.props
       manufacturerIds.forEach((id) => params.append('manufacturer_id', id))
       types.forEach((item) => params.append('type', item))
       if (search) params.set('search', search)
+      if (inStockActive()) params.set('in_stock', 'true')
       // sortKeyMap lives at module scope; '' means client-side only
       if (sortKey && sortDirection && !sortKey.startsWith('cf_') && !isClientOnlySort(sortKey)) {
         const backendSortKey = sortKeyMap[sortKey] ?? sortKey
@@ -575,7 +602,7 @@ const { compactPicker = false } = Astro.props
           ? inventoryLocalPages(async () => {
               const { items } = await fetchAllPages<Filament>(`/api/v1/filaments?${params}`)
               return sortFilaments(hasLocalColumnFilters() ? filterFilaments(items) : items)
-            }, groupBy, search || Object.entries(columnFilters).some(([key, value]) => isEffectiveColumnFilterActive(key, value)) ? () => inventoryUnfilteredTotal('/api/v1/filaments') : undefined)
+            }, groupBy, search || inStockActive() || Object.entries(columnFilters).some(([key, value]) => isEffectiveColumnFilterActive(key, value)) ? () => inventoryUnfilteredTotal('/api/v1/filaments') : undefined)
           : inventoryApiPages<Filament>('/api/v1/filaments', params)
         if (!await filamentList.load(source, reset, (items, append) => {
           if (compactPicker) reconcilePickerSelection(items)
@@ -608,7 +635,7 @@ const { compactPicker = false } = Astro.props
       
       if (filaments.length === 0) {
         const { search } = getFilterValues()
-        const hasFilters = search || Object.entries(columnFilters).some(([key, value]) => isEffectiveColumnFilterActive(key, value))
+        const hasFilters = search || inStockActive() || Object.entries(columnFilters).some(([key, value]) => isEffectiveColumnFilterActive(key, value))
         tbody.innerHTML = `
           <tr>
             <td colspan="35" style="text-align: center; color: var(--text-muted);">
@@ -645,6 +672,7 @@ const { compactPicker = false } = Astro.props
           <td class="col-colors" style="padding: 12px;">${renderColorDots(f.colors)}</td>
           <td class="col-diameter" style="padding: 12px; color: var(--text-muted);">${f.diameter_mm}mm</td>
           <td class="col-spools" style="padding: 12px; text-align: right; color: var(--text-muted);">${f.spool_count ?? 0}</td>
+          <td class="col-total_remaining" style="padding: 12px; text-align: right; color: var(--text-muted); white-space: nowrap;">${formatGrams(f.total_remaining_weight_g, getLang())}</td>
           <td class="col-price" style="padding: 12px; font-family: monospace;">${f.price != null ? formatPrice(f.price, currency) : '-'}</td>
           <td class="col-mfr_color" style="padding: 12px; color: var(--text-muted);">${escapeHtml(f.manufacturer_color_name || '-')}</td>
           <td class="col-finish" style="padding: 12px; color: var(--text-muted);">${escapeHtml(f.finish_type || '-')}</td>
@@ -687,7 +715,7 @@ const { compactPicker = false } = Astro.props
 
       if (filaments.length === 0) {
         const { search } = getFilterValues()
-        const hasFilters = search || Object.entries(columnFilters).some(([key, value]) => isEffectiveColumnFilterActive(key, value))
+        const hasFilters = search || inStockActive() || Object.entries(columnFilters).some(([key, value]) => isEffectiveColumnFilterActive(key, value))
         tbody.innerHTML = `
           <tr>
             <td colspan="35" style="text-align: center; color: var(--text-muted);">
@@ -815,6 +843,14 @@ const { compactPicker = false } = Astro.props
           autocomplete: true,
           initialValue: columnFilters.spools,
           onApply: (value) => applyColumnFilter('spools', value),
+        },
+        {
+          key: 'total_remaining',
+          label: t('filaments.colTotalRemaining'),
+          columnSelector: 'th.col-total_remaining',
+          type: 'number',
+          initialValue: columnFilters.total_remaining,
+          onApply: (value) => applyColumnFilter('total_remaining', value),
         },
         {
           key: 'spoolStatus',
@@ -946,9 +982,13 @@ const { compactPicker = false } = Astro.props
 
     const updateFilterResets = bindTableFilterControls({
       signal: panelSignal,
-      hasColumnFilters: () => filHeaderFilters !== null && Object.entries(columnFilters).some(([key, value]) => isEffectiveColumnFilterActive(key, value)),
+      hasColumnFilters: () => inStockActive() || filHeaderFilters !== null && Object.entries(columnFilters).some(([key, value]) => isEffectiveColumnFilterActive(key, value)),
       onApply: applyFiltersAndRender,
       onClearColumns: () => {
+        if (inStockAvailable) {
+          inStockInput!.checked = false
+          writeInStock(false)
+        }
         columnFilters = {}
         filHeaderFilters?.resetAll()
         removeFilterUrlParams('manufacturer_id')
@@ -968,6 +1008,7 @@ const { compactPicker = false } = Astro.props
           { key: 'colors', label: t('filaments.colors') },
           { key: 'diameter', label: t('filaments.diameter') },
           { key: 'spools', label: t('filaments.spools') },
+          { key: 'total_remaining', label: t('filaments.colTotalRemaining') },
           { key: 'fdb_link', label: t('filaments.colFdbLink') },
           ...(fdbCanContribute ? [{ key: 'fdb_contrib', label: t('filaments.colFdbContrib') }] : []),
         ],

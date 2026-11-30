@@ -837,6 +837,86 @@ class TestFilamentCRUD:
         ]
 
     @pytest.mark.asyncio
+    async def test_total_remaining_weight_sum_sort_and_detail(self, auth_client, db_session):
+        client, _ = auth_client
+        maker = await _create_manufacturer(db_session, name="TotalMaker")
+        summed = await _create_filament(db_session, maker.id, designation="Summed", raw_material_weight_g=1000.0)
+        unknown = await _create_filament(db_session, maker.id, designation="Unknown")
+        nospool = await _create_filament(db_session, maker.id, designation="NoSpool")
+        small = await _create_filament(db_session, maker.id, designation="Small")
+        new = await _get_status(db_session, "new")
+        archived = await _get_status(db_session, "archived")
+        empty = await _get_status(db_session, "empty")
+        await _create_spool(db_session, summed.id, new.id, remaining_weight_g=None)  # inferred 1000
+        await _create_spool(db_session, summed.id, new.id, remaining_weight_g=200.5)
+        await _create_spool(db_session, summed.id, archived.id, remaining_weight_g=500.0)
+        await _create_spool(db_session, summed.id, empty.id, remaining_weight_g=300.0)
+        await _create_spool(db_session, unknown.id, empty.id, remaining_weight_g=None)
+        await _create_spool(db_session, unknown.id, new.id, remaining_weight_g=None)
+        await _create_spool(db_session, small.id, new.id, remaining_weight_g=50.0)
+        ids = {summed.id, unknown.id, nospool.id, small.id}
+
+        async def listed(order):
+            r = await client.get(
+                f"/api/v1/filaments?page_size=50&sort_by=total_remaining_weight_g&sort_order={order}"
+            )
+            assert r.status_code == 200
+            return [i for i in r.json()["items"] if i["id"] in ids]
+
+        asc = await listed("asc")
+        by_id = {i["id"]: i["total_remaining_weight_g"] for i in asc}
+        assert by_id == {summed.id: 1200.5, unknown.id: None, nospool.id: 0, small.id: 50}
+        assert [i["id"] for i in asc] == [unknown.id, nospool.id, small.id, summed.id]
+        desc = await listed("desc")
+        assert [i["id"] for i in desc] == [summed.id, small.id, nospool.id, unknown.id]
+
+        detail = await client.get(f"/api/v1/filaments/{summed.id}")
+        assert detail.json()["total_remaining_weight_g"] == 1200.5
+        assert (await client.get(f"/api/v1/filaments/{nospool.id}")).json()["total_remaining_weight_g"] == 0
+        assert (await client.get(f"/api/v1/filaments/{unknown.id}")).json()["total_remaining_weight_g"] is None
+
+    @pytest.mark.asyncio
+    async def test_list_filaments_in_stock_filter(self, auth_client, db_session):
+        client, _ = auth_client
+        maker = await _create_manufacturer(db_session, name="StockMaker")
+        other = await _create_manufacturer(db_session, name="StockOther")
+        new = await _get_status(db_session, "new")
+        archived = await _get_status(db_session, "archived")
+        empty = await _get_status(db_session, "empty")
+        positive = await _create_filament(db_session, maker.id, designation="Positive")
+        unknown = await _create_filament(db_session, maker.id, designation="UnknownW")
+        zero = await _create_filament(db_session, maker.id, designation="Zero")
+        arch = await _create_filament(db_session, maker.id, designation="Arch")
+        emp = await _create_filament(db_session, maker.id, designation="Emp")
+        none = await _create_filament(db_session, maker.id, designation="None")
+        foreign = await _create_filament(db_session, other.id, designation="Foreign")
+        await _create_spool(db_session, positive.id, new.id, remaining_weight_g=10.0)
+        await _create_spool(db_session, unknown.id, new.id, remaining_weight_g=None)
+        await _create_spool(db_session, zero.id, new.id, remaining_weight_g=0.0)
+        await _create_spool(db_session, arch.id, archived.id, remaining_weight_g=500.0)
+        await _create_spool(db_session, emp.id, empty.id, remaining_weight_g=500.0)
+        await _create_spool(db_session, foreign.id, new.id, remaining_weight_g=30.0)
+        mine = {positive.id, unknown.id, zero.id, arch.id, emp.id, none.id, foreign.id}
+
+        async def get(qs):
+            r = await client.get(f"/api/v1/filaments?page_size=50&{qs}")
+            assert r.status_code == 200
+            body = r.json()
+            return {i["id"] for i in body["items"]} & mine, body["total"], body["items"]
+
+        base_ids, base_total, _ = await get("")
+        assert base_ids == mine
+        ids, total, _ = await get("in_stock=true")
+        assert ids == {positive.id, unknown.id, foreign.id}
+        assert total == base_total - 4
+        ids, total, _ = await get(f"in_stock=true&manufacturer_id={maker.id}")
+        assert ids == {positive.id, unknown.id}
+        assert total == 2
+        ids, total, items = await get("in_stock=true&sort_by=total_remaining_weight_g&sort_order=desc")
+        order = [i["id"] for i in items if i["id"] in mine]
+        assert order == [foreign.id, positive.id, unknown.id]
+
+    @pytest.mark.asyncio
     async def test_create_filament_basic(self, auth_client, db_session):
         client, csrf_token = auth_client
 

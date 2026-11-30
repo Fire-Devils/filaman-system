@@ -187,7 +187,7 @@ import InventoryFilterReset from '../../components/InventoryFilterReset.astro'
   </div>
 
   <script>
-    import { formatSpoolMetrics, spoolRemainingWeight } from '../../lib/spool-reel'
+    import { formatGrams, formatSpoolMetrics, spoolRemainingWeight, sumRemainingWeight } from '../../lib/spool-reel'
     import { t, getLang, initI18n, translatePage } from '../../lib/i18n'
     import { cachedFetch, CACHE_KEYS, invalidateCache } from '../../lib/cache'
     import { assignableLocations, type LocationLike } from '../../lib/driver-managed-locations'
@@ -918,11 +918,13 @@ import InventoryFilterReset from '../../components/InventoryFilterReset.astro'
       let groupIdx = 0
       groups.forEach(group => {
         const gid = `group-${groupIdx}`
+        const groupWeight = sumRemainingWeight(group.spools)
+        const groupWeightHtml = groupWeight === null ? '' : ` &middot; <span title="${escapeHtml(t('spools.groupRemaining'))}">${formatGrams(groupWeight, getLang())}</span>`
         html += `
           <tr data-group="${gid}" style="background: var(--group-header-bg); font-weight: 600; cursor: pointer; user-select: none; border-left: 3px solid var(--group-header-border);" onmouseenter="this.style.background='var(--group-header-bg-hover)'" onmouseleave="this.style.background='var(--group-header-bg)'">
             <td colspan="20" style="padding: 10px 12px; color: var(--text);">
               <span data-toggle="${gid}" style="display: inline-block;">&#9660; ${group.colorDots} ${group.label}</span>
-              <span style="margin-left: 12px; font-weight: 400; color: var(--text-muted); font-size: 0.85rem;">${group.manufacturer} &middot; ${group.material} &middot; ${t('spools.spoolsInGroup', { count: group.spools.length })}</span>
+              <span style="margin-left: 12px; font-weight: 400; color: var(--text-muted); font-size: 0.85rem;">${group.manufacturer} &middot; ${group.material} &middot; ${t('spools.spoolsInGroup', { count: group.spools.length })}${groupWeightHtml}</span>
             </td>
           </tr>
         `

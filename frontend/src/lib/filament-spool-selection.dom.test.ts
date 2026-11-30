@@ -19,6 +19,7 @@ it.each(['', '?select_for_spool=1', '?select_for_spool=0'])('keeps list navigati
   const bulk = listSource.slice(listSource.indexOf('    const selectionLimit'), listSource.indexOf('  </script>'))
   const runtime = new Function('window', 'document', 't', 'escapeHtml', 'formatNumericRange', 'toColorSwatchBackground', 'formatPrice', `
     const selectedFilamentIds = new Set(), filamentContribEntries = new Map(), filamentLinkIssues = new Map(), protectionOf = () => null, fdbLinkCell = () => '', fdbContribCell = () => '', mountConnectBanner = async () => {}, panelSignal = undefined, getCurrency = () => 'EUR', compactPicker = false;
+    const readInStock = () => false, writeInStock = () => {}, getLang = () => 'en', formatGrams = (value) => value == null ? '-' : value + ' g', applyFiltersAndRender = () => {};
     const loadContribContext = async () => ({ canContribute: false }), openBulkSendDialog = async () => {};
     const selectedPickerFilaments = new Map(), filamentPlugins = undefined;
     const filamentList = new Map([17, 18].map(id => [id, {
@@ -35,6 +36,7 @@ it.each(['', '?select_for_spool=1', '?select_for_spool=0'])('keeps list navigati
 
   const selecting = search === '?select_for_spool=1'
   expect(document.querySelector('h1')?.textContent).toBe(selecting ? 'spools.selectFilament' : 'Filaments')
+  expect(document.querySelector<HTMLElement>('#filter-in-stock-control')?.hidden).toBe(selecting)
   expect(document.querySelector('#add-filament')?.getAttribute('href')).toBe(selecting ? '/filaments/new?create_spool=1' : '/filaments/new')
   expect(document.querySelector<HTMLAnchorElement>('#spool-selection-back')?.hidden).toBe(!selecting)
   expect(document.querySelector('#spool-selection-back')?.getAttribute('href')).toBe('/spools')
