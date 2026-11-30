@@ -387,7 +387,7 @@ try {
   await auto.check()
   await page.setViewportSize({ width: 1440, height: 480 })
   await nav.and(page.locator('.sidebar-nav-compact')).waitFor()
-  await page.setViewportSize({ width: 1440, height: 1400 })
+  await page.setViewportSize({ width: 1440, height: 1480 })
   await nav.and(page.locator(':not(.sidebar-nav-compact)')).waitFor()
   await page.setViewportSize({ width: 1440, height: 1000 })
   await saveSettings(page)
