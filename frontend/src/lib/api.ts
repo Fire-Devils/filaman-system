@@ -1,4 +1,5 @@
 import { getAbortSignal } from './abort'
+import { recordApiFailure } from './client-errors'
 import type { ColumnFilterValue } from './table-column-filters'
 
 const API_BASE = '/api/v1'
@@ -52,14 +53,26 @@ export async function request<T>(path: string, options: ApiRequestOptions = {}):
     headers['X-CSRF-Token'] = csrfToken
   }
 
-  const response = await fetch(url, {
-    ...fetchOptions,
-    headers,
-    credentials: 'include',
-    signal: fetchOptions.signal ?? getAbortSignal(),
-  })
+  let response: Response
+  try {
+    response = await fetch(url, {
+      ...fetchOptions,
+      headers,
+      credentials: 'include',
+      signal: fetchOptions.signal ?? getAbortSignal(),
+    })
+  } catch (error) {
+    recordApiFailure({ method: fetchOptions.method, url, status: 0, error })
+    throw error
+  }
 
   if (!response.ok) {
+    recordApiFailure({
+      method: fetchOptions.method,
+      url,
+      status: response.status,
+      requestId: response.headers?.get?.('X-Request-Id'),
+    })
     const errorBody: ApiErrorResponse = await response.json().catch(() => ({}))
     const detail = errorBody?.detail
     const code =
@@ -127,11 +140,25 @@ export function colorFilterParams(filter: ColumnFilterValue | undefined, basePar
     && filter.values.every(name => name.length <= 100) ? params : null
 }
 
+async function fetchPage(url: string, signal: AbortSignal): Promise<Response> {
+  let response: Response
+  try {
+    response = await fetch(url, { credentials: 'include', signal })
+  } catch (error) {
+    recordApiFailure({ url, status: 0, error })
+    throw error
+  }
+  if (!response.ok) {
+    recordApiFailure({ url, status: response.status, requestId: response.headers?.get?.('X-Request-Id') })
+  }
+  return response
+}
+
 /** Fetch all pages with bounded concurrency and navigation cleanup. */
 export async function fetchAllPages<T = unknown>(baseUrl: string, signal = getAbortSignal()): Promise<{ items: T[], total: number }> {
   const separator = baseUrl.includes('?') ? '&' : '?'
   const firstUrl = `${baseUrl}${separator}page=1&page_size=200`
-  const response = await fetch(firstUrl, { credentials: 'include', signal })
+  const response = await fetchPage(firstUrl, signal)
   if (!response.ok) throw new Error(`Failed to fetch ${baseUrl}`)
   const data = await response.json()
   const items: T[] = data.items
@@ -143,7 +170,7 @@ export async function fetchAllPages<T = unknown>(baseUrl: string, signal = getAb
       signal.throwIfAborted()
       const additionalPages = await Promise.all(Array.from({ length: Math.min(2, totalPages - p + 1) }, async (_, index) => {
         const pageUrl = `${baseUrl}${separator}page=${p + index}&page_size=200`
-        const res = await fetch(pageUrl, { credentials: 'include', signal })
+        const res = await fetchPage(pageUrl, signal)
         if (!res.ok) throw new Error(`Failed to fetch ${baseUrl}`)
         const { items }: { items: T[] } = await res.json()
         return items

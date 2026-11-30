@@ -1,3 +1,8 @@
+import os
+
+# Tests must never write log files into the real DATA_DIR.
+os.environ["LOG_TO_FILE"] = "false"
+
 import asyncio
 
 import pytest

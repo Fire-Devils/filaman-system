@@ -1,0 +1,144 @@
+# Support-Nachrichten: Vertrag FilaMan ↔ FilaMan-DB
+
+Stand: 2026-11-30, abgestimmt, Etappe 1 (FilaMan-DB) im Bau.
+
+## Entschieden
+
+- Zentrale ist die FilaMan-DB. Ein DB-Konto ist nicht nötig.
+- Jeder angemeldete FilaMan-User darf senden.
+- Tickets sind privat: sichtbar für den Absender und die Admins der FilaMan-DB.
+- Fehlermeldungen ohne Log werden abgelehnt.
+- Fragen führen zuerst ins Handbuch.
+- Abgleich stündlich und nur bei offenen Tickets, dazu ein Knopf.
+- Auch Nicht-Admins senden bei Fehlern das Log mit. Jeder Absender bestätigt das vorher.
+- Die Admin-PWA der FilaMan-DB zeigt Tickets und kann antworten.
+
+## Absicherung
+
+Die Instanz-ID benennt die Installation. Sie wird bisher bei FilaMan-DB-Anfragen als
+Zähler-Header mitgeschickt und ist nicht als Geheimnis angelegt. Deshalb erzeugt FilaMan
+dazu einmalig einen zufälligen Schlüssel (32 Byte), ohne Zutun des Users.
+
+- Header: `X-FilaMan-Instance: <32 hex>` und `X-FilaMan-Support-Key: <base64url>`.
+- Die erste gültige Anfrage bindet den Schlüssel an die ID (DB speichert nur den SHA-256).
+- Danach gilt: falscher Schlüssel → `403 support_key_invalid`.
+- FilaMan speichert den Schlüssel verschlüsselt. Er bleibt beim Restore wie die Instanz-ID
+  erhalten und gehört nicht in den Backup-Export.
+- Ist der Schlüssel verloren, erzeugt FilaMan eine neue Instanz-ID samt Schlüssel.
+  Alte Tickets sind dann nur noch in der FilaMan-DB sichtbar.
+- Der Absender wird als zufällige `sender_ref` je User gesendet, dazu ein frei wählbarer
+  Anzeigename. FilaMan prüft, dass ein User nur Tickets mit seiner `sender_ref` abruft.
+- Limits: 5 neue Tickets je Instanz und Tag, 30 Antworten je Instanz und Tag, dazu
+  ein Limit je IP. DB-Admins können eine Instanz sperren.
+
+## Ticket
+
+| Feld | Werte |
+|---|---|
+| `type` | `bug`, `feature`, `question` |
+| `status` | `new`, `waiting_for_user`, `todo`, `in_progress`, `done`, `rejected` |
+| `title` | 5–120 Zeichen |
+| `body` | 20–10.000 Zeichen |
+| `language` | Sprache der Oberfläche |
+| `client_ref` | UUID von FilaMan, macht wiederholtes Senden gefahrlos |
+| `context` | FilaMan-Version, Datenbanktyp, Installationsart, Browser, Seite, Plugin-Versionen |
+| `log` | Pflicht bei `bug`, sonst nicht erlaubt; FilaMan sendet höchstens 200 KB, die DB lehnt über 256 KB ab |
+
+Bei `bug` sind zusätzlich Schritte zum Nachstellen Pflicht. Bei `question` wird das
+gewählte Handbuchkapitel mitgesendet (`handbook_key`).
+
+Antwortet der User auf `waiting_for_user` oder `done`, wird der Status wieder `new`.
+`rejected` ist endgültig. Interne Notizen der Admins werden nie ausgeliefert.
+
+## Endpunkte der FilaMan-DB
+
+Instanz-Seite (Header siehe oben):
+
+| Methode | Pfad | Zweck |
+|---|---|---|
+| POST | `/api/v1/support/tickets` | Ticket anlegen, gleiche `client_ref` → vorhandenes Ticket |
+| GET | `/api/v1/support/tickets?since=<ISO>` | Geänderte Tickets der Instanz mit öffentlichen Nachrichten |
+| POST | `/api/v1/support/tickets/{id}/messages` | Antwort, optional mit neuem Log |
+| POST | `/api/v1/support/tickets/{id}/close` | Absender schließt selbst |
+| DELETE | `/api/v1/support/tickets/{id}` | Absender löscht Ticket samt Log |
+
+Admin-Seite: `/api/v1/admin/support/tickets` mit Liste, Filter, Verlauf, Antwort, interner
+Notiz, Status, Log-Download, Löschen und Instanz-Sperre. Neue Tickets und Antworten
+lösen die vorhandene Admin-Benachrichtigung (Push, Mail) aus.
+
+PWA: `/mobile/support` mit Liste, Filter, Verlauf, Antwort, interner Notiz, Statuswechsel und
+Log-Ansicht. Push bei neuem Ticket und neuer Antwort führt direkt ins Ticket.
+
+Logs werden 90 Tage nach `done` oder `rejected` gelöscht.
+
+## FilaMan
+
+- Menüpunkt „Support“ am Ende des ersten Sidebar-Bereichs, Badge bei ungelesenen Antworten.
+- Abgleich jede Stunde, nur solange ein Ticket offen ist (alles außer `done` und `rejected`),
+  mit zufälligem Versatz je Instanz. Knopf „Jetzt abgleichen“
+  mit 60 Sekunden Sperre. Nach dem Senden einer Nachricht wird gleich mit abgeglichen.
+- Ist die FilaMan-DB nicht erreichbar, bleibt das Ticket als Entwurf gespeichert.
+
+### Fragen
+
+1. Thema wählen (aus den Handbuchkapiteln).
+2. FilaMan zeigt das Kapitel in der Sprache des Users.
+3. Erst nach „Das Handbuch beantwortet meine Frage nicht“ erscheint das Formular.
+
+### Log
+
+- Heute schreibt FilaMan nur nach stdout, produktiv ab WARNING, in mehreren Workern.
+- Neu: rotierende Datei je Worker, höchstens 2 MB, App-Logger ab INFO. stdout bleibt
+  unverändert. `httpx` und `httpcore` bleiben auf WARNING, weil ihre URLs Tokens
+  enthalten können.
+- Beim Senden führt FilaMan die Dateien nach Zeit zusammen und nimmt die letzten
+  500 Einträge ab INFO, dazu bis zu 300 ältere ab WARNING der letzten 24 Stunden, jeweils mit
+  Stacktrace. Auslassungen sind markiert, die Gesamtgröße bleibt unter 200 KB. Der Browser liefert kein Log, der Server hängt es selbst an.
+- Vor dem Anhängen maskiert: Authorization-Header, Tokens, Passwörter, Zugangsdaten in URLs,
+  E-Mail-Adressen, IP- und MAC-Adressen, Seriennummern und alle gespeicherten Plugin-Geheimnisse.
+- Das Formular nennt jede mitgesendete Log-Art. Eine nicht vorausgewählte Checkbox bestätigt die
+  Kenntnisnahme; ohne sie kein Senden. Der FilaMan-Server prüft das und sendet den Zeitpunkt mit.
+
+| Log-Art | Heute | Geplant |
+|---|---|---|
+| App-Log mit Stacktraces | nur stdout, produktiv ab WARNING | Datei ab INFO |
+| Drucker-Plugins | gleiches Logging, INFO geht produktiv verloren | in derselben Datei |
+| Treiber-Zustand je Drucker (`get_health`) | vorhanden | maskiert mitsenden |
+| Umgebung (Versionen, Datenbanktyp, Plugins) | vorhanden, nicht gebündelt | `context` |
+| Browserfehler | nicht erfasst | letzte 50 Fehler samt fehlgeschlagener API-Aufrufe |
+| Zugriffslog | stdout | nicht mitsenden (IP-Adressen, URLs) |
+
+Die `request_id` verbindet Browserfehler und App-Log.
+
+## Screenshots
+
+- Bis zu 3 Bilder je Ticket und je Antwort, je höchstens 2 MB, PNG, JPEG oder WebP.
+- Die DB prüft den Inhalt, kodiert neu (entfernt EXIF) und legt sie nicht öffentlich ab.
+- Abruf nur über die Admin-API oder mit den Headern der Instanz:
+  `GET /api/v1/support/tickets/{id}/attachments/{attachment_id}`.
+- Anlegen und Antworten sind `multipart/form-data`: Feld `payload` (JSON) und Dateien `screenshots`.
+- Screenshots werden mit dem Log nach 90 Tagen gelöscht.
+- Bei `bug` enthält `payload` zusätzlich `logs_confirmed_at`; ohne den Wert → `422 log_confirmation_required`.
+
+## Weitere Funktionen
+
+- Veraltet-Hinweis in FilaMan vor dem Senden (App und Plugins), ohne Sperre.
+- `fixed_in_version` am Ticket, vom Admin setzbar, wird an FilaMan ausgeliefert.
+- Die Datenschutzerklärung der FilaMan-DB nennt Tickets, Logs, Screenshots und Löschfrist.
+
+## Später
+
+- Logs der ESP32-Waage, Textbausteine, GitHub-Issue per Klick.
+
+## Festgelegte Details (aus der Umsetzung der DB)
+
+- Der Schlüssel ist genau 43 Zeichen base64url ohne Padding und wird als Header-Text gehasht.
+- Nur ein gültiges neues Ticket bindet den Schlüssel, ein GET nie.
+- Die Schritte zum Nachstellen heißen `steps`. Auch Antworten brauchen eine `client_ref`.
+- `close` und `DELETE` erwarten `sender_ref` als Query-Parameter.
+- Anhänge sind nur an die Instanz gebunden: FilaMan prüft vor dem Abruf den Absender.
+- `since` überlappt 5 Sekunden, FilaMan gleicht deshalb nach Ticket-ID ab. `deleted_ids` nennt
+  gelöschte Tickets der ganzen Instanz (180 Tage).
+- Ein Log in einer Antwort ist nur bei `bug` erlaubt und braucht erneut `logs_confirmed_at`.
+- Fehlerformat: `{"detail": {"code", "message"}}`; 429 mit `Retry-After`.
+- Bilder bis 12 Megapixel und 12.000 px je Seite; Senden höchstens 10 Anfragen je Minute, IP und Worker.

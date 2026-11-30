@@ -20,6 +20,10 @@ class Settings(BaseSettings):
 
     log_level: str = "INFO"
     log_format: str = "json"
+    # Rotating per-worker log files under DATA_DIR/logs (support tickets read them).
+    log_to_file: bool = True
+    # Override for the log directory; empty = DATA_DIR/logs.
+    log_dir: str = ""
 
     # Default to a file in the project root if not specified in env
     database_url: str = f"sqlite+aiosqlite:///{PROJECT_ROOT}/filaman.db"

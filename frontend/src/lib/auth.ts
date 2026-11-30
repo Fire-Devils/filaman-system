@@ -1,4 +1,5 @@
 import { api } from './api'
+import { clearClientErrors } from './client-errors'
 import { clearLabelPresetBrowserStorage } from './label-preset-storage'
 import { loginUrlWithNext } from './login-redirect'
 
@@ -38,6 +39,7 @@ export async function logout(): Promise<void> {
     await api.post('/auth/logout')
   } finally {
     currentUser = null
+    clearClientErrors()
     if (typeof window !== 'undefined') {
       clearLabelPresetBrowserStorage()
       window.location.href = '/login'

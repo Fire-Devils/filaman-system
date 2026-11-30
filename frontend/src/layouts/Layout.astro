@@ -309,6 +309,8 @@ const panel = pagePanel ?? (Astro.url.pathname.replace(/\/$/, '') === '/settings
 
 
     <script>
+      // First import: errors raised while the rest of the page boots are captured too.
+      import { installClientErrorCapture, clearClientErrors } from '../lib/client-errors'
       import { t, initI18n, syncLangFromUser, translatePage } from '../lib/i18n'
       import { abortAllRequests, getAbortSignal, isAbortError } from '../lib/abort'
       import { invalidateAllCaches } from '../lib/cache'
@@ -328,6 +330,8 @@ const panel = pagePanel ?? (Astro.url.pathname.replace(/\/$/, '') === '/settings
         rememberJump,
         takeRememberedJump,
       } from '../lib/tag-scanner'
+
+      installClientErrorCapture()
 
       /* ── i18n init ───────────────────────────────────────────── */
       await initI18n()
@@ -707,6 +711,7 @@ const panel = pagePanel ?? (Astro.url.pathname.replace(/\/$/, '') === '/settings
             credentials: 'include',
           })
         } finally {
+          clearClientErrors()
           clearLabelPresetBrowserStorage()
           localStorage.removeItem('lang')
           window.location.href = '/login'
