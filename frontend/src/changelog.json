@@ -7,13 +7,13 @@
         "de": [
           { "type": "feature", "text": "Filamente: Die Liste hat eine neue, optionale Spalte „Restgewicht gesamt“ mit der Summe aller Spulen (ohne archivierte und leere). In der nach Filament gruppierten Spulenliste steht die Summe auch in der Gruppenzeile." },
           { "type": "feature", "text": "Filamente: Mit dem neuen Schalter „Nur vorrätige“ zeigt die Liste nur Filamente, von denen noch etwas da ist. Archivierte und leere Spulen zählen nicht, Spulen ohne bekanntes Gewicht schon." },
-          { "type": "improved", "text": "Spulen: „Nach Filament gruppieren“ steht jetzt direkt neben der Suche statt im Filterfenster der Spalte „Filament“." },
+          { "type": "improved", "text": "Spulen und Filamente: „Nach Filament gruppieren“ und „Nach Hersteller gruppieren“ stehen jetzt direkt neben der Suche statt im Filterfenster der Spalte." },
           { "type": "fix", "text": "Hinter Cloudflare mit aktivem Rocket Loader blieben Seiten beim Wechsel leer, bis man sie neu lud. FilaMan schließt seine Skripte jetzt von Rocket Loader aus." }
         ],
         "en": [
           { "type": "feature", "text": "Filaments: the list has a new optional column \"Total remaining\" with the sum of all spools (excluding archived and empty ones). In the spool list grouped by filament, the sum also appears in the group row." },
           { "type": "feature", "text": "Filaments: the new \"Only in stock\" switch makes the list show only filaments of which something is left. Archived and empty spools do not count, spools with unknown weight do." },
-          { "type": "improved", "text": "Spools: \"Group by Filament\" now sits right next to the search instead of in the filter panel of the Filament column." },
+          { "type": "improved", "text": "Spools and filaments: \"Group by Filament\" and \"Group by Manufacturer\" now sit right next to the search instead of in the column's filter panel." },
           { "type": "fix", "text": "Behind Cloudflare with Rocket Loader enabled, pages stayed empty after switching until reloaded. FilaMan now excludes its scripts from Rocket Loader." }
         ]
       }
