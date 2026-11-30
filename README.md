@@ -241,7 +241,7 @@ MCP_PLUGIN_READ_TOOLS=
 │   │   ├── core/          # Config, database, security
 │   │   ├── models/        # Database models
 │   │   ├── services/      # Shared domain logic
-│   │   ├── plugins/       # Plugin system and bundled plugins (e.g. FilamentDB Import)
+│   │   ├── plugins/       # Plugin system and bundled plugins (e.g. FilaMan-DB)
 │   │   ├── slicer_link/   # Slicer-Link script
 │   │   └── utils/         # Helpers
 │   ├── alembic/           # Database migrations

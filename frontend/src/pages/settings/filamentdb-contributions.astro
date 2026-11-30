@@ -1,16 +1,11 @@
 ---
 import Layout from '../../layouts/Layout.astro'
+import FilamentDbTabs from '../../components/FilamentDbTabs.astro'
 ---
 
-<Layout title="FilaMan - My submissions">
+<Layout navPath="/filamentdb" title="FilaMan - FilaMan-DB: My submissions">
   <div class="fm-admin-page">
-  <header class="fm-admin-toolbar">
-    <div>
-      <a href="/settings" class="fm-admin-back">&larr; <span data-i18n="apiKeys.backToSettings">Back to Settings</span></a>
-      <h1 data-i18n="fdbContrib.list.title">My submissions</h1>
-    </div>
-    <div class="fm-list-controls" data-help-slot><button type="button" id="fdb-refresh" class="fm-btn fm-btn-fdb" data-i18n="fdbContrib.list.refresh">Refresh</button></div>
-  </header>
+  <FilamentDbTabs active="submissions"><button type="button" id="fdb-refresh" class="fm-btn fm-btn-fdb" data-i18n="fdbContrib.list.refresh">Refresh</button></FilamentDbTabs>
   <p style="color: var(--text-muted); margin-bottom: 24px;" data-i18n="fdbContrib.list.subtitle">Everything you have sent to the FilaMan-DB.</p>
   <div id="fdb-message" role="status"></div>
   <div class="fm-card fm-section">
@@ -18,7 +13,7 @@ import Layout from '../../layouts/Layout.astro'
       <table class="fm-table" id="fdb-contrib-table">
         <thead><tr>
           <th data-i18n="fdbContrib.list.type">Type</th>
-          <th data-i18n="fdbContrib.list.object">Object</th>
+          <th data-i18n="fdbContrib.list.object">Item</th>
           <th data-i18n="fdbContrib.list.sender" id="fdb-sender-head" hidden>Sent by</th>
           <th data-i18n="fdbContrib.list.status">Status</th>
           <th data-i18n="fdbContrib.list.checked">Last checked</th>
@@ -35,8 +30,10 @@ import Layout from '../../layouts/Layout.astro'
     import { escapeHtml } from '../../lib/extra-fields'
     import { contribErrorMessage, loadContribContext, refreshContributionsIfStale, statusBadge, type ContribRef } from '../../lib/filamentdb-contrib'
     import { initI18n, t } from '../../lib/i18n'
+    import { countOpenOwn, initFdbTabs, setOpenCount } from '../../lib/filamentdb-tabs'
 
     await initI18n()
+    void initFdbTabs()
     const body = document.getElementById('fdb-contrib-body')!
     const message = document.getElementById('fdb-message')!
     const refreshButton = document.getElementById('fdb-refresh') as HTMLButtonElement
@@ -57,8 +54,25 @@ import Layout from '../../layouts/Layout.astro'
       return `<button type="button" class="fm-btn fm-btn-sm fm-btn-danger" data-withdraw="${item.id}" aria-label="${escapeHtml(t('fdbContrib.list.withdrawLabel', { label }))}">${escapeHtml(t('fdbContrib.list.withdraw'))}</button>`
     }
 
+    function targetHref(item: ContribRef): string | null {
+      const target = item.target
+      if (!target) return null
+      if (target.type === 'manufacturer') return `/manufacturers?view=${target.id}`
+      if (target.type === 'printer') return `/printers/${target.id}`
+      return item.entity_type === 'print_profile' || (item.entity_type === 'printer_model' && item.local_id < 0)
+        ? `/filaments/${target.id}#print-profiles`
+        : `/filaments/${target.id}`
+    }
+
+    function itemCell(item: ContribRef): string {
+      const label = escapeHtml(item.label ?? `#${item.local_id}`)
+      const href = targetHref(item)
+      return href ? `<a href="${href}" data-fdb-target>${label}</a>` : label
+    }
+
     function render({ items, all_users: allUsers }: ContribList) {
       currentItems = items
+      setOpenCount(countOpenOwn(items, context.userId))
       senderHead.hidden = !allUsers
       const columns = allUsers ? 7 : 6
       if (!items.length) {
@@ -67,7 +81,7 @@ import Layout from '../../layouts/Layout.astro'
       }
       body.innerHTML = items.map(item => `<tr>
         <td>${escapeHtml(t(`fdbContrib.types.${item.entity_type}`))}</td>
-        <td>${escapeHtml(item.label ?? `#${item.local_id}`)}</td>
+        <td>${itemCell(item)}</td>
         ${allUsers ? `<td>${escapeHtml(item.created_by_name ?? '—')}</td>` : ''}
         <td>${statusBadge(item)}</td>
         <td>${item.last_checked_at ? escapeHtml(new Date(item.last_checked_at).toLocaleString()) : '—'}</td>

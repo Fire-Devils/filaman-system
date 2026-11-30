@@ -3740,3 +3740,20 @@ html.sidebar-collapsed #sidebar-color-mode { display: none; }
 .fm-cleanup-chips:empty { display: none; }
 .fm-cleanup-chip { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .fm-cleanup-chip small { color: var(--text-muted); }
+
+/* FilaMan-DB area: shared header and tab bar */
+.fdb-area-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--control-gap); }
+.fdb-area-header h1 { margin: 0; font-size: var(--page-title-size); font-family: var(--font-serif); line-height: 1.2; }
+.fdb-area-sub { margin: 4px 0 var(--section-gap); color: var(--text-muted); }
+.fdb-tabs { display: flex; gap: 4px; margin-bottom: 20px; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
+.fdb-tabs:not([data-ready]) { visibility: hidden; }
+.fdb-tab { display: inline-flex; align-items: center; gap: 6px; padding: 10px 14px; border-bottom: 2px solid transparent; color: var(--text-muted); font-weight: 500; white-space: nowrap; text-decoration: none; }
+.fdb-tab:hover { color: var(--text); }
+.fdb-tab.active { color: var(--text); border-bottom-color: var(--fdb, #a78bfa); }
+.fdb-tab[hidden] { display: none; }
+.fdb-tab-token { margin-left: auto; }
+.fdb-count { padding: 1px 8px; border-radius: 999px; font-size: .72rem; background: color-mix(in srgb, var(--fdb, #a78bfa) 25%, transparent); color: var(--fdb, #a78bfa); }
+.fdb-count[hidden] { display: none; }
+@media (max-width: 600px) { .fdb-area-header h1 { font-size: var(--page-title-mobile-size); } .fdb-tab-token { margin-left: 0; } }
+.fm-table a[data-fdb-target] { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.fm-table a[data-fdb-target]:hover { text-decoration-thickness: 2px; }

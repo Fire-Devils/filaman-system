@@ -2139,33 +2139,48 @@ async def run_refresh_once() -> None:
 # ── Liste ────────────────────────────────────────────────────────────────
 
 
-async def _label(db: AsyncSession, entity_type: str, local_id: int) -> str | None:
+async def _label_and_target(
+    db: AsyncSession, entity_type: str, local_id: int
+) -> tuple[str | None, dict[str, Any] | None]:
+    """Anzeigename und Link-Ziel (lokales Objekt) in einem Durchgang; (None, None) wenn gelöscht."""
     if entity_type == "manufacturer":
         obj = await db.get(Manufacturer, local_id)
-        return obj.name if obj else None
+        if obj is None:
+            return None, None
+        return obj.name, {"type": "manufacturer", "id": obj.id}
     if entity_type == "filament":
         fil = await db.get(Filament, local_id)
         if fil is None:
-            return None
+            return None, None
         mfr = await db.get(Manufacturer, fil.manufacturer_id)
-        return f"{mfr.name} {fil.designation}" if mfr else fil.designation
+        label = f"{mfr.name} {fil.designation}" if mfr else fil.designation
+        return label, {"type": "filament", "id": fil.id}
     if entity_type == "printer_model":
+        target: dict[str, Any] | None
         if local_id < 0:
             source = await db.get(FilamentPrinterProfile, -local_id)
+            target = {"type": "filament", "id": source.filament_id} if source else None
         else:
             source = await db.get(Printer, local_id)
+            target = {"type": "printer", "id": source.id} if source else None
         if source is None:
-            return None
-        return (
+            return None, None
+        label = (
             " ".join(filter(None, [source.printer_manufacturer, source.printer_model]))
             or getattr(source, "name", None)
             or source.profile_name
         )
+        return label, target
     profile = await db.get(FilamentPrinterProfile, local_id)
     if profile is None:
-        return None
+        return None, None
     fil = await db.get(Filament, profile.filament_id)
-    return f"{profile.profile_name} ({fil.designation})" if fil else profile.profile_name
+    label = f"{profile.profile_name} ({fil.designation})" if fil else profile.profile_name
+    return label, ({"type": "filament", "id": fil.id} if fil else None)
+
+
+async def _label(db: AsyncSession, entity_type: str, local_id: int) -> str | None:
+    return (await _label_and_target(db, entity_type, local_id))[0]
 
 
 async def _user_label(db: AsyncSession, user_id: int | None) -> str | None:
@@ -2207,11 +2222,13 @@ async def serialize(
                     changed = False
     except FilamentDBError:
         changed = False  # lokales Objekt gelöscht
+    label, target = await _label_and_target(db, row.entity_type, row.local_id)
     return {
         "id": row.id,
         "entity_type": row.entity_type,
         "local_id": row.local_id,
-        "label": await _label(db, row.entity_type, row.local_id),
+        "label": label,
+        "target": target,
         "status": row.status,
         "changed": changed,
         "no_changes": bool(getattr(row, "_no_changes", False)),

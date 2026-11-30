@@ -198,6 +198,8 @@ export function getStaticPaths() {
           profilesMount.classList.remove('hidden')
           const filamentId = parseInt(id)
           const profiles = initPrintProfiles({ mount: profilesMount, dialog: profilesDialog, filamentId })
+          // The section is revealed after the browser's own hash scroll has already run.
+          if (location.hash === '#print-profiles') void profiles.then(() => profilesMount.scrollIntoView({ block: 'start' }))
           const communityMount = document.getElementById('community-profiles')
           const filamentdbId = Number((filament as { custom_fields?: Record<string, unknown> | null }).custom_fields?.filamentdb_id)
           if (communityMount && filamentdbId > 0) {

@@ -251,18 +251,18 @@ try {
   assert.equal((await adminPreview.locator('a[href="/admin"]').textContent()).trim(), 'Admin Panel')
   const pluginsPreview = previewFor('plugin-nav')
   assert.equal(await pluginsPreview.locator('.sidebar-plugin-label').textContent(), 'Plugins')
-  const filamentDb = { ...installed[0], plugin_key: 'filamentdb_import', name: 'FilamentDB Import',
-    page_url: '/admin/system/filamentdb-import' }
+  const filamentDb = { ...installed[0], plugin_key: 'filamentdb_import', name: 'FilaMan-DB',
+    page_url: '/filamentdb' }
   plugins.push(filamentDb)
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-  const filamentPin = page.getByRole('checkbox', { name: 'Pin FilamentDB Import' })
+  const filamentPin = page.getByRole('checkbox', { name: 'Pin FilaMan-DB' })
   await filamentPin.waitFor()
   await filamentPin.uncheck()
   assert.equal(await pluginsPreview.locator('.sidebar-plugin-heading').count(), 1)
   assert.equal(await pluginsPreview.locator('.sidebar-plugin-count').textContent(), '1')
   await nav.locator('#sidebar-plugin-heading').click()
   const filamentDbMenu = nav.locator('#sidebar-plugin-preview')
-  await filamentDbMenu.getByRole('link', { name: 'FilamentDB Import' }).waitFor()
+  await filamentDbMenu.getByRole('link', { name: 'FilaMan-DB' }).waitFor()
   await filamentDbMenu.getByRole('link', { name: 'Sidebar settings' }).click()
   await waitForSettings(page)
   assert.equal(await filamentPin.isChecked(), false, 'Opening Sidebar settings keeps the draft pin choice')
@@ -306,8 +306,8 @@ try {
       return Math.abs(gap - parseFloat(getComputedStyle(node).rowGap)) < 1
     }), `A headerless Admin Panel uses ${spacing} row spacing`)
   }
-  await nav.locator('#sidebar-pinned-plugins').getByRole('link', { name: 'FilamentDB Import' }).waitFor()
-  const promoteFilamentDb = page.getByRole('checkbox', { name: 'Place FilamentDB Import in main navigation' })
+  await nav.locator('#sidebar-pinned-plugins').getByRole('link', { name: 'FilaMan-DB' }).waitFor()
+  const promoteFilamentDb = page.getByRole('checkbox', { name: 'Place FilaMan-DB in main navigation' })
   async function assertPlacementRow(plugin) {
     const row = page.locator('#sidebar-plugins-order li').filter({ hasText: plugin })
     const centers = await row.locator('label:has(input[data-promote]), .sidebar-pin, .sidebar-show').evaluateAll(labels =>
@@ -315,16 +315,16 @@ try {
     assert.equal(centers.length, 3)
     assert.ok(Math.max(...centers) - Math.min(...centers) < 2, 'Main navigation, Pin, and Show share a row')
   }
-  await assertPlacementRow('FilamentDB Import')
+  await assertPlacementRow('FilaMan-DB')
   await promoteFilamentDb.check()
-  const promotedLink = nav.locator(':scope > a').filter({ hasText: 'FilamentDB Import' })
+  const promotedLink = nav.locator(':scope > a').filter({ hasText: 'FilaMan-DB' })
   await promotedLink.waitFor()
   assert.equal(await filamentPin.isDisabled(), true)
   const promotedRow = page.locator('#sidebar-navigation-order [data-id="plugin/filamentdb_import"]')
   const previousId = await promotedRow.evaluate(row => row.previousElementSibling.dataset.id)
   await promotedRow.getByRole('button', { name: 'Move up' }).click()
   assert.equal(await promotedRow.evaluate(row => row.nextElementSibling.dataset.id), previousId)
-  const showFilamentDb = page.locator('#sidebar-plugins-order').getByRole('checkbox', { name: 'Show FilamentDB Import' })
+  const showFilamentDb = page.locator('#sidebar-plugins-order').getByRole('checkbox', { name: 'Show FilaMan-DB' })
   await showFilamentDb.uncheck()
   for (const row of [promotedRow, page.locator('#sidebar-plugins-order [data-id="filamentdb_import"]')]) {
     assert.equal(await row.locator('.sidebar-item-label').evaluate(label => getComputedStyle(label).filter), 'grayscale(1)')

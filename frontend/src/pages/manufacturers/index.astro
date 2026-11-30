@@ -508,6 +508,19 @@ import InventoryFilterReset from '../../components/InventoryFilterReset.astro'
 
     document.getElementById('btn-new')?.addEventListener('click', () => manufacturerDialog.open())
 
+    // /manufacturers?view=<id> opens one manufacturer (e.g. from "My submissions").
+    const viewId = Number(new URLSearchParams(location.search).get('view'))
+    if (Number.isInteger(viewId) && viewId > 0) {
+      history.replaceState(history.state, '', location.pathname + location.hash)
+      void (async () => {
+        try {
+          const data = await cachedFetchAllPages<ManufacturerRow>(`${CACHE_KEYS.MANUFACTURERS}:valuation`, '/api/v1/manufacturers?include_valuation=true')
+          const manufacturer = data.items.find(item => item.id === viewId)
+          if (manufacturer && !panelSignal.aborted) manufacturerDialog.open(manufacturer, { mode: 'view' })
+        } catch { /* the list stays usable without the dialog */ }
+      })()
+    }
+
 
     function setupHeaderFilters() {
       const table = document.querySelector('.fm-table') as HTMLTableElement | null

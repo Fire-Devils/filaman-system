@@ -17,6 +17,8 @@ export interface ContribRef {
   entity_type: ContribType
   local_id: number
   label: string | null
+  /** Local object to link to; null when it no longer exists. */
+  target?: { type: 'manufacturer' | 'filament' | 'printer'; id: number } | null
   status: string
   changed?: boolean
   no_changes?: boolean

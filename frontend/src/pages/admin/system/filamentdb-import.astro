@@ -1,13 +1,12 @@
 ---
 import Layout from '../../../layouts/Layout.astro'
-import AdminHeader from '../../../components/AdminHeader.astro'
+import FilamentDbTabs from '../../../components/FilamentDbTabs.astro'
 import FormSection from '../../../components/FormSection.astro'
 ---
 
-<Layout panel="filamentdb-import" title="FilaMan - FilamentDB Import">
+<Layout panel="filamentdb-import" navPath="/filamentdb" title="FilaMan - FilaMan-DB: Match & import">
   <div class="fm-admin-page">
-  <a href="/admin/system" class="fm-admin-back">&larr; <span data-i18n="admin.backToSystem">Back to System</span></a>
-  <AdminHeader titleKey="filamentdb.title" title="FilamentDB Import" back={false} />
+  <FilamentDbTabs active="import" />
   <p class="fm-admin-message" style="color: var(--text-muted);" data-i18n="filamentdb.subtitle">Import manufacturers, filaments and spool details from the FilamentDB community database.</p>
   <p class="fm-field-hint fm-db-hint" style="margin-bottom: var(--section-gap, 24px);"><span data-i18n="filamentdb.contributeHint">The data comes from the community database. Anyone can submit and correct filaments there:</span> <a href="https://db.filaman.app" target="_blank" rel="noopener noreferrer">db.filaman.app</a></p>
 
@@ -122,10 +121,12 @@ import FormSection from '../../../components/FormSection.astro'
     import { checkFilamentDbActive, createFilamentDbLookup, fuzzyTokenScore, FILAMENTDB_SITE_URL, type LookupInstance } from '../../../lib/filamentdb-lookup'
     import { toColorSwatchBackground } from '../../../lib/colors'
     import { mountPanel } from '../../../lib/panel-navigation'
+    import { initFdbTabs } from '../../../lib/filamentdb-tabs'
     import { progressBarHtml, updateProgressBar } from '../../../lib/progress-bar'
 
     mountPanel('filamentdb-import', async (panelSignal) => {
     await initI18n()
+    void initFdbTabs()
     ensureFdbTooltip()
 
     // Check if plugin is active — redirect to system page if disabled

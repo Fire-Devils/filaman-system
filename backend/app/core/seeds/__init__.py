@@ -443,12 +443,12 @@ BUILTIN_PLUGINS = [
     {
         "plugin_key": "filamentdb_import",
         "icon": "icon.svg",
-        "name": "FilamentDB Import",
+        "name": "FilaMan-DB",
         "version": "1.0.0",
-        "description": "Import manufacturers, filaments and spool details from FilamentDB",
+        "description": "Import, match and submit data with the FilaMan-DB",
         "author": "FilaMan",
         "plugin_type": "import",
-        "page_url": "/admin/system/filamentdb-import",
+        "page_url": "/filamentdb",
         "show_in_nav": True,
     },
 ]

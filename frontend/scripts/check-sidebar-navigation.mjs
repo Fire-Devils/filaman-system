@@ -128,7 +128,7 @@ try {
         { plugin_key: 'example', name: 'Example', page_url: '/plugin-page/example' },
         ...(showOtherPlugin ? [{ plugin_key: 'other', name: 'Other', page_url: '/plugin-page/other' }] : []),
         { plugin_key: 'native', name: 'Native', page_url: '/plugin-view/native-example' },
-        { plugin_key: 'filamentdb', name: 'FilamentDB', page_url: '/admin/system/filamentdb-import' },
+        { plugin_key: 'filamentdb', name: 'FilaMan-DB', page_url: '/filamentdb' },
       ],
       '/api/v1/display': { printers: [] },
       '/api/v1/spools/statuses': [],
@@ -272,7 +272,7 @@ try {
   await page.locator('main[data-panel="printers"]').waitFor()
   await page.goForward()
   await page.waitForFunction(() => document.querySelector('#filter-search')?.value === 'blue')
-  for (const path of ['/manufacturers', '/locations', '/printers', '/settings', '/admin', '/admin/system/filamentdb-import']) {
+  for (const path of ['/manufacturers', '/locations', '/printers', '/settings', '/admin', '/filamentdb']) {
     await clickNav(path)
     if (path === '/settings' && await page.locator('#show-color-library').count()) {
       const toggle = page.locator('#show-color-library')

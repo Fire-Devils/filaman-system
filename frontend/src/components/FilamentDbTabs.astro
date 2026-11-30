@@ -1,0 +1,29 @@
+---
+interface Props { active: 'overview' | 'import' | 'submissions' }
+const { active } = Astro.props
+const tabs = [
+  { id: 'overview', href: '/filamentdb', key: 'fdbArea.tabOverview', text: 'Overview' },
+  { id: 'import', href: '/admin/system/filamentdb-import', key: 'fdbArea.tabImport', text: 'Match & import', permission: 'admin:plugins_manage' },
+  { id: 'submissions', href: '/settings/filamentdb-contributions', key: 'fdbArea.tabSubmissions', text: 'My submissions', badge: true },
+]
+---
+<header class="fdb-area-header">
+  <div class="fdb-area-heading">
+    <h1 data-i18n="fdbArea.title">FilaMan-DB</h1>
+    <p class="fdb-area-sub" data-i18n="fdbArea.subtitle">Match, adopt and submit data.</p>
+  </div>
+  <div class="fm-list-controls" data-help-slot><slot /></div>
+</header>
+<nav class="fdb-tabs" aria-label="FilaMan-DB" data-i18n-aria-label="fdbArea.navLabel" data-fdb-tabs>
+  {tabs.map(tab => (
+    <a href={tab.href} class:list={['fdb-tab', { active: tab.id === active }]} aria-current={tab.id === active ? 'page' : undefined}
+      data-fdb-tab={tab.id} data-permission={tab.permission}>
+      <span data-i18n={tab.key}>{tab.text}</span>
+      {tab.badge && <span class="fdb-count" data-fdb-open-count hidden></span>}
+    </a>
+  ))}
+  <a href="/settings#fdb-token-wrap" class="fdb-tab fdb-tab-token" data-fdb-tab="token" data-permission="filamentdb:contribute">
+    <span data-i18n="fdbArea.tabToken">API token</span>
+    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5"/></svg>
+  </a>
+</nav>

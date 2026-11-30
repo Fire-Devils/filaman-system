@@ -1,6 +1,20 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "change", "text": "FilaMan-DB: Der Menüpunkt „FilamentDB Import“ heißt jetzt „FilaMan-DB“ und führt zu einem Bereich mit Übersicht, „Abgleich & Import“ und „Meine Einreichungen“. Die Übersicht bündelt alle Aktionen (importieren, Updates prüfen, Hersteller und Filamente abgleichen, API-Token) und zeigt, was noch zur Einrichtung fehlt." },
+          { "type": "improved", "text": "Meine Einreichungen: Der Name in der Spalte „Element“ verlinkt jetzt auf den Hersteller, das Filament oder den Drucker in FilaMan, Druckprofile auf das zugehörige Filament. Gelöschte Elemente bleiben einfacher Text." }
+        ],
+        "en": [
+          { "type": "change", "text": "FilaMan-DB: the menu entry \"FilamentDB Import\" is now called \"FilaMan-DB\" and leads to an area with Overview, \"Match & import\" and \"My submissions\". The overview bundles all actions (import, check for updates, match manufacturers and filaments, API token) and shows what is still missing for the setup." },
+          { "type": "improved", "text": "My submissions: the name in the \"Item\" column now links to the manufacturer, filament or printer in FilaMan, print profiles to their filament. Deleted items stay plain text." }
+        ]
+      }
+    },
+    {
       "version": "2.19.1",
       "date": "",
       "changes": {

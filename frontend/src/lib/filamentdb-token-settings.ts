@@ -38,6 +38,11 @@ export function tokenErrorMessage(error: unknown): string {
   return contribErrorMessage(error)
 }
 
+/** The section is revealed asynchronously, so the browser's own #fdb-token-wrap scroll finds it hidden. */
+function scrollToWrap(wrap: HTMLElement) {
+  if (wrap.id && location.hash === `#${wrap.id}`) wrap.scrollIntoView({ block: 'start' })
+}
+
 /** Blendet den Abschnitt nur ein, wenn der User die Berechtigung hat (sonst 403). */
 export async function initFdbTokenSettings(wrap: HTMLElement): Promise<void> {
   const root = (wrap.querySelector('#fdb-token-section') as HTMLElement | null) ?? wrap
@@ -71,9 +76,11 @@ export async function initFdbTokenSettings(wrap: HTMLElement): Promise<void> {
   try {
     show(await api.get<TokenStatus>('/filamentdb/token'))
     wrap.hidden = false
+    scrollToWrap(wrap)
   } catch (error) {
     if (error instanceof ApiError && (error.status === 403 || error.code === 'filamentdb_token_user_required')) return
     wrap.hidden = false
+    scrollToWrap(wrap)
     message(contribErrorMessage(error), true)
   }
 

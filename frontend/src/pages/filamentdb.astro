@@ -1,5 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro'
+import FilamentDbTabs from '../components/FilamentDbTabs.astro'
 import { FILAMENTDB_SITE_URL } from '../lib/filamentdb-lookup'
 
 const featureIcons = {
@@ -12,15 +13,75 @@ const featureIcons = {
 const features = ['match', 'import', 'submit', 'profiles', 'rate', 'sync'] as const
 ---
 
-<Layout panel="filamentdb" title="FilaMan - FilaMan-DB">
+<Layout panel="filamentdb" navPath="/filamentdb" title="FilaMan - FilaMan-DB">
   <div class="fdbp">
+    <FilamentDbTabs active="overview" />
+
+    <div class="fdbp-chips" id="fdbp-state" aria-live="polite">
+      <span class="fm-pill fdbp-chip" data-state-item="plugin"><span class="fdbp-chip-i" aria-hidden="true">…</span><span class="fdbp-chip-text" data-i18n="fdbConnect.state.loading">Checking …</span></span>
+      <span class="fm-pill fdbp-chip" data-state-item="token"><span class="fdbp-chip-i" aria-hidden="true">…</span><span class="fdbp-chip-text"></span></span>
+      <span class="fm-pill fdbp-chip" data-state-item="perm"><span class="fdbp-chip-i" aria-hidden="true">…</span><span class="fdbp-chip-text"></span></span>
+    </div>
+
+    <section class="fdbp-actions-area" aria-label="Actions" data-i18n-aria-label="fdbArea.actionsLabel">
+      <div class="fdbp-group" data-group="fetch" hidden>
+        <h2 data-i18n="fdbArea.group_fetch"></h2>
+        <div class="fdbp-cards">
+          <article class="fdbp-card" data-action="import" hidden>
+            <div class="fdbp-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M4 20h16"/></svg></div>
+            <div class="fdbp-card-body"><h3><span data-i18n="fdbArea.importTitle"></span></h3><p data-i18n="fdbArea.importText"></p></div>
+            <a class="fm-btn fm-btn-fdb fdbp-card-btn" href="/admin/system/filamentdb-import#step-manufacturers" data-i18n="fdbArea.importBtn"></a>
+          </article>
+          <article class="fdbp-card" data-action="sync" hidden>
+            <div class="fdbp-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5"/></svg></div>
+            <div class="fdbp-card-body"><h3><span data-i18n="fdbArea.syncTitle"></span></h3><p data-i18n="fdbArea.syncText"></p></div>
+            <a class="fm-btn fm-btn-fdb fdbp-card-btn" href="/admin/system/filamentdb-import#step-sync-linked" data-i18n="fdbArea.syncBtn"></a>
+          </article>
+        </div>
+      </div>
+      <div class="fdbp-group" data-group="match" hidden>
+        <h2 data-i18n="fdbArea.group_match"></h2>
+        <div class="fdbp-cards">
+          <article class="fdbp-card" data-action="match-manufacturer" hidden>
+            <div class="fdbp-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h14l-4-4M20 15H6l4 4"/></svg></div>
+            <div class="fdbp-card-body"><h3><span data-i18n="fdbArea.matchManufacturerTitle"></span></h3><p data-i18n="fdbArea.matchManufacturerText"></p></div>
+            <button type="button" class="fm-btn fm-btn-fdb fdbp-card-btn" data-i18n="fdbArea.matchBtn"></button>
+          </article>
+          <article class="fdbp-card" data-action="match-filament" hidden>
+            <div class="fdbp-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h14l-4-4M20 15H6l4 4"/></svg></div>
+            <div class="fdbp-card-body"><h3><span data-i18n="fdbArea.matchFilamentTitle"></span></h3><p data-i18n="fdbArea.matchFilamentText"></p></div>
+            <button type="button" class="fm-btn fm-btn-fdb fdbp-card-btn" data-i18n="fdbArea.matchBtn"></button>
+          </article>
+        </div>
+      </div>
+      <div class="fdbp-group" data-group="contribute" hidden>
+        <h2 data-i18n="fdbArea.group_contribute"></h2>
+        <div class="fdbp-cards">
+          <article class="fdbp-card" data-action="submissions" hidden>
+            <div class="fdbp-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V9M7 13l5-5 5 5M4 4h16"/></svg></div>
+            <div class="fdbp-card-body"><h3><span data-i18n="fdbArea.submissionsTitle"></span><span class="fdb-count" data-fdb-open-count data-fdb-open-text hidden></span></h3><p data-i18n="fdbArea.submissionsText"></p></div>
+            <a class="fm-btn fm-btn-fdb fdbp-card-btn" href="/settings/filamentdb-contributions" data-i18n="fdbArea.openBtn"></a>
+          </article>
+          <article class="fdbp-card" data-action="token" hidden>
+            <div class="fdbp-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15a4 4 0 1 1-8 0 4 4 0 0 1 8 0M11 12l9-9M16 7l3 3"/></svg></div>
+            <div class="fdbp-card-body"><h3><span data-i18n="fdbArea.tokenTitle"></span></h3><p data-i18n="fdbArea.tokenText"></p></div>
+            <a class="fm-btn fm-btn-fdb fdbp-card-btn" href="/settings#fdb-token-wrap" data-i18n="fdbArea.tokenBtn"></a>
+          </article>
+          <article class="fdbp-card" data-action="site" hidden>
+            <div class="fdbp-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 5H5v14h14v-5M14 5h5v5M19 5l-8 8"/></svg></div>
+            <div class="fdbp-card-body"><h3><span data-i18n="fdbArea.siteTitle"></span></h3><p data-i18n="fdbArea.siteText"></p></div>
+            <a class="fm-btn fm-btn-outline fdbp-card-btn" href={FILAMENTDB_SITE_URL} target="_blank" rel="noopener noreferrer" data-i18n="fdbArea.openBtn"></a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <details class="fdbp-info" id="fdbp-info">
+      <summary data-i18n="fdbArea.infoSummary">How the FilaMan-DB works</summary>
     <section class="fdbp-hero">
       <div>
         <span class="fdbp-tag" data-i18n="fdbConnect.page.heroTag">FilaMan-DB · db.filaman.app</span>
-        <header class="fdbp-hero-heading">
-          <h1 data-i18n="fdbConnect.page.heroTitle">Building the best filament database together</h1>
-          <div class="fm-list-controls" data-help-slot></div>
-        </header>
+        <h2 class="fdbp-hero-title" data-i18n="fdbConnect.page.heroTitle">Building the best filament database together</h2>
         <p data-i18n="fdbConnect.page.heroText"></p>
         <div class="fdbp-cta">
           <a class="fm-btn fm-btn-fdb" href="#setup" data-i18n="fdbConnect.page.ctaConnect">Connect now</a>
@@ -62,16 +123,6 @@ const features = ['match', 'import', 'submit', 'profiles', 'rate', 'sync'] as co
         <path d="M310 226 L310 196" class="fdbp-svg-line" stroke-width="1.5" stroke-dasharray="3 4"></path>
         <text x="330" y="270" text-anchor="middle" class="fdbp-svg-muted" font-size="10" data-i18n="fdbConnect.page.heroCommunity">Community reviews &amp; shares</text>
       </svg>
-    </section>
-
-    <section class="fdbp-sec">
-      <h2 data-i18n="fdbConnect.state.title">Your status</h2>
-      <p class="fdbp-sub" id="fdbp-state-sub" data-i18n="fdbConnect.state.sub"></p>
-      <div class="fdbp-state" id="fdbp-state" aria-live="polite">
-        <div class="fdbp-st" data-state-item="plugin"><span class="fdbp-st-i" aria-hidden="true">…</span><div><b data-i18n="fdbConnect.state.loading">Checking …</b><small></small></div></div>
-        <div class="fdbp-st" data-state-item="token"><span class="fdbp-st-i" aria-hidden="true">…</span><div><b></b><small></small></div></div>
-        <div class="fdbp-st" data-state-item="perm"><span class="fdbp-st-i" aria-hidden="true">…</span><div><b></b><small></small></div></div>
-      </div>
     </section>
 
     <section class="fdbp-sec">
@@ -143,15 +194,17 @@ const features = ['match', 'import', 'submit', 'profiles', 'rate', 'sync'] as co
         <details class="fdbp-faq"><summary data-i18n={`fdbConnect.faq.${key}Q`}></summary><p data-i18n={`fdbConnect.faq.${key}A`}></p></details>
       ))}
     </section>
+    </details>
   </div>
 
   <style is:global>
     .fdbp { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--section-gap, 24px); max-width: var(--content-max-width, 1110px); overflow-wrap: anywhere; }
-    .fdbp > section { border-radius: var(--radius-lg); border: 1px solid var(--border); background: var(--bg-elevated); }
+    .fdbp > .fdb-area-header { margin-bottom: calc(-1 * var(--section-gap, 24px)); }
+    .fdbp > .fdb-tabs { margin-bottom: 4px; }
+    .fdbp-info > section { border-radius: var(--radius-lg); border: 1px solid var(--border); background: var(--bg-elevated); }
     .fdbp-hero { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 32px; align-items: center; padding: 40px;
       background: linear-gradient(120deg, color-mix(in srgb, var(--accent) 14%, var(--bg-elevated)), color-mix(in srgb, var(--accent-2) 8%, var(--bg-elevated))) !important; }
-    .fdbp-hero-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--control-gap); margin-bottom: 12px; }
-    .fdbp-hero h1 { margin: 0; font-size: 2rem; line-height: 1.15; font-family: var(--font-serif); }
+    .fdbp-hero-title { margin: 0 0 12px; font-size: 2rem; line-height: 1.15; font-family: var(--font-serif); }
     .fdbp-hero p { margin: 0 0 20px; color: var(--text-muted); }
     .fdbp-hero-art { width: 100%; height: auto; }
     .fdbp-tag { display: block; margin-bottom: 8px; font-size: .7rem; letter-spacing: .1em; text-transform: uppercase; color: var(--accent-3); }
@@ -169,13 +222,29 @@ const features = ['match', 'import', 'submit', 'profiles', 'rate', 'sync'] as co
     .fdbp-svg-avatar circle { fill: var(--bg-elevated); stroke: var(--text-muted); stroke-width: 1.5; }
     .fdbp-svg-avatar-dot circle { fill: var(--text-muted); }
     .fdbp-svg-line { stroke: var(--text-muted); fill: none; }
-    .fdbp-state, .fdbp-grid, .fdbp-trust { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-    .fdbp-st { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-soft); }
-    .fdbp-st-i { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; font-size: .85rem; font-weight: 700; background: var(--bg-elevated); color: var(--text-muted); }
-    .fdbp-st[data-ok="true"] .fdbp-st-i { background: var(--success-bg); color: var(--success-text); }
-    .fdbp-st[data-ok="false"] .fdbp-st-i { background: var(--warning-bg); color: var(--warning-text); }
-    .fdbp-st b { display: block; font-size: .88rem; }
-    .fdbp-st small { color: var(--text-muted); font-size: .78rem; }
+    .fdbp-grid, .fdbp-trust { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .fdbp-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .fdbp-chip { color: var(--text); }
+    .fdbp-chip-i { font-weight: 700; color: var(--text-muted); }
+    .fdbp-chip[data-ok="true"] { background: var(--success-bg); border-color: var(--success-border); }
+    .fdbp-chip[data-ok="true"] .fdbp-chip-i { color: var(--success-text); }
+    .fdbp-chip[data-ok="false"] { background: var(--warning-bg); border-color: var(--warning-border); }
+    .fdbp-chip[data-ok="false"] .fdbp-chip-i { color: var(--warning-text); }
+    .fdbp-chip small { color: var(--text-muted); }
+    .fdbp-actions-area { display: grid; gap: 4px; }
+    .fdbp-group[hidden], .fdbp-card[hidden] { display: none; }
+    .fdbp-group h2 { margin: 12px 0 10px; font-size: 1rem; }
+    .fdbp-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .fdbp-card { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-elevated); }
+    .fdbp-card-icon { color: var(--fdb, #a78bfa); }
+    .fdbp-card-icon svg { display: block; width: 28px; height: 28px; }
+    .fdbp-card h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: .95rem; }
+    .fdbp-card p { margin: 2px 0 0; color: var(--text-muted); font-size: .82rem; }
+    .fdbp-card-btn { white-space: nowrap; text-decoration: none; }
+    .fdbp-info { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-elevated); padding: 14px 18px; display: grid; gap: var(--section-gap, 24px); }
+    .fdbp-info > summary { cursor: pointer; font-weight: 600; }
+    .fdbp-info:not([open]) { gap: 0; }
+    .fdbp-info > section { margin-top: var(--section-gap, 24px); }
     .fdbp-feat { padding: 18px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-soft); }
     .fdbp-feat svg { width: 32px; height: 32px; }
     .fdbp-feat h3 { margin: 10px 0 4px; font-size: .95rem; }
@@ -199,16 +268,18 @@ const features = ['match', 'import', 'submit', 'profiles', 'rate', 'sync'] as co
     .fdbp-faq summary { cursor: pointer; font-size: .9rem; font-weight: 600; }
     .fdbp-faq p { margin: 8px 0 0; color: var(--text-muted); font-size: .86rem; }
     @container detail-page (max-width: 48rem) {
-      .fdbp-hero, .fdbp-steps { grid-template-columns: 1fr; }
-      .fdbp-state, .fdbp-grid, .fdbp-trust { grid-template-columns: 1fr 1fr; }
+      .fdbp-hero, .fdbp-steps, .fdbp-cards { grid-template-columns: 1fr; }
+      .fdbp-grid, .fdbp-trust { grid-template-columns: 1fr 1fr; }
       .fdbp-flow { grid-template-columns: 1fr 1fr; row-gap: 20px; }
       .fdbp-flow li:nth-child(odd)::before { display: none; }
     }
     @container detail-page (max-width: 34rem) {
       .fdbp-hero, .fdbp-sec { padding: 20px 16px; }
+      .fdbp-card { grid-template-columns: 32px minmax(0, 1fr); }
+      .fdbp-card-btn { grid-column: 1 / -1; justify-content: center; text-align: center; }
       .fdbp-hero { gap: 16px; }
-      .fdbp-hero h1 { font-size: 1.5rem; }
-      .fdbp-state, .fdbp-grid, .fdbp-trust, .fdbp-flow { grid-template-columns: 1fr; }
+      .fdbp-hero-title { font-size: 1.5rem; }
+      .fdbp-grid, .fdbp-trust, .fdbp-flow { grid-template-columns: 1fr; }
       .fdbp-flow li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 2px 12px; padding: 0; text-align: start; }
       .fdbp-flow-n { grid-row: span 2; width: 32px; height: 32px; margin: 0; }
       .fdbp-flow li::before { display: none; }
@@ -217,9 +288,11 @@ const features = ['match', 'import', 'submit', 'profiles', 'rate', 'sync'] as co
 
   <script>
     import { api } from '../lib/api'
-    import { getMe } from '../lib/auth'
+    import { getMe, hasPermission } from '../lib/auth'
     import { initI18n, t } from '../lib/i18n'
     import { loadContribContext } from '../lib/filamentdb-contrib'
+    import { openBulkMatchDialog } from '../lib/filamentdb-bulk-match'
+    import { initFdbTabs } from '../lib/filamentdb-tabs'
     import { mountPanel } from '../lib/panel-navigation'
 
     mountPanel('filamentdb', async (panelSignal) => {
@@ -227,6 +300,7 @@ const features = ['match', 'import', 'submit', 'profiles', 'rate', 'sync'] as co
       document.querySelectorAll<HTMLElement>('[data-i18n-html]').forEach(el => {
         el.innerHTML = t(el.dataset.i18nHtml ?? '')
       })
+      void initFdbTabs()
 
       const [user, context, pluginStatus] = await Promise.all([
         getMe(),
@@ -248,9 +322,55 @@ const features = ['match', 'import', 'submit', 'profiles', 'rate', 'sync'] as co
         const el = document.querySelector<HTMLElement>(`[data-state-item="${name}"]`)
         if (!el) continue
         el.dataset.ok = String(ok)
-        el.querySelector('.fdbp-st-i')!.textContent = ok ? '✓' : '!'
-        el.querySelector('b')!.textContent = t(`fdbConnect.state.${key}`)
-        el.querySelector('small')!.textContent = t(`fdbConnect.state.${key}Hint`)
+        el.querySelector('.fdbp-chip-i')!.textContent = ok ? '✓' : '!'
+        const text = el.querySelector<HTMLElement>('.fdbp-chip-text')!
+        text.textContent = t(`fdbConnect.state.${key}`)
+        if (!ok) {
+          const hint = document.createElement('small')
+          hint.textContent = t(`fdbConnect.state.${key}Hint`)
+          text.append(' · ', hint)
+        }
+      }
+
+      // Actions: visible exactly where the matching buttons on the inventory pages are.
+      const canManagePlugins = !!user && hasPermission(user, 'admin:plugins_manage')
+      const visible: Record<string, boolean> = {
+        import: pluginActive && canManagePlugins,
+        sync: pluginActive && canManagePlugins,
+        'match-manufacturer': context.canContribute,
+        'match-filament': context.canContribute,
+        submissions: context.hasPermission,
+        token: context.hasPermission,
+        site: true,
+      }
+      for (const [action, show] of Object.entries(visible)) {
+        const card = document.querySelector<HTMLElement>(`[data-action="${action}"]`)
+        if (card) card.hidden = !show
+      }
+      if (context.hasPermission) {
+        const tokenCard = document.querySelector('[data-action="token"] .fdbp-card-body p')
+        if (tokenCard) tokenCard.textContent = t(context.tokenSaved ? 'fdbArea.tokenTextSaved' : 'fdbArea.tokenTextMissing')
+      }
+      document.querySelectorAll<HTMLElement>('.fdbp-group').forEach(group => {
+        group.hidden = !group.querySelector('.fdbp-card:not([hidden])')
+      })
+      for (const [action, type] of [['match-manufacturer', 'manufacturer'], ['match-filament', 'filament']] as const) {
+        document.querySelector(`[data-action="${action}"] button`)?.addEventListener('click', () => {
+          void openBulkMatchDialog({ type })
+        }, { signal: panelSignal })
+      }
+
+      // Info sections: collapsed once everything is set up; #setup always opens them.
+      const info = document.getElementById('fdbp-info') as HTMLDetailsElement | null
+      if (info) {
+        info.open = !(pluginActive && context.tokenSaved)
+        const openSetup = () => {
+          if (location.hash !== '#setup') return
+          info.open = true
+          document.getElementById('setup')?.scrollIntoView({ block: 'start' })
+        }
+        window.addEventListener('hashchange', openSetup, { signal: panelSignal })
+        openSetup()
       }
     })
   </script>

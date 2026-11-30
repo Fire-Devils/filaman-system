@@ -7,13 +7,15 @@ import { VERSION } from '../version.js'
 interface Props {
   title: string
   panel?: string
+  /** Sidebar path this page belongs to when its own URL differs (e.g. sub pages of an area). */
+  navPath?: string
   /** When true, removes main padding so the content can fill edge-to-edge.
    *  Used by plugin-view pages that embed a full-height iframe. */
   noPadding?: boolean
   embedded?: boolean
 }
 
-const { title, panel: pagePanel, noPadding = false, embedded = false } = Astro.props
+const { title, panel: pagePanel, navPath, noPadding = false, embedded = false } = Astro.props
 const panel = pagePanel ?? (Astro.url.pathname.replace(/\/$/, '') === '/settings/sidebar' ? 'sidebar-settings' : undefined)
 ---
 
@@ -252,7 +254,7 @@ const panel = pagePanel ?? (Astro.url.pathname.replace(/\/$/, '') === '/settings
           <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
         </a>
       )}
-      <main class:list={['fm-main', { 'fm-main--flush': noPadding }]} data-panel={panel} tabindex={panel ? -1 : undefined}>
+      <main class:list={['fm-main', { 'fm-main--flush': noPadding }]} data-panel={panel} data-nav-path={navPath} tabindex={panel ? -1 : undefined}>
         <slot />
       </main>
       <div id="session-check-retry" class="fm-main" style="visibility: visible;" hidden>
@@ -713,10 +715,11 @@ const panel = pagePanel ?? (Astro.url.pathname.replace(/\/$/, '') === '/settings
 
       /* ── Active nav highlighting ─────────────────────────────── */
       function highlightActiveNav() {
-        const currentPath = window.location.pathname.replace(/\/$/, '') || '/'
+        const navPath = document.querySelector<HTMLElement>('main[data-nav-path]')?.dataset.navPath
+        const currentPath = navPath ?? (window.location.pathname.replace(/\/$/, '') || '/')
         // Plugin pages are told apart by their query, so the entry for the one
         // currently open is only found with it.
-        const currentTarget = currentPath + window.location.search
+        const currentTarget = currentPath + (navPath ? '' : window.location.search)
         let bestNavMatch: HTMLAnchorElement | undefined
         let bestNavLen = 0
         for (const item of document.querySelectorAll<HTMLAnchorElement>('aside a.fm-nav-item, aside a[data-sidebar-link]')) {
@@ -814,7 +817,7 @@ const panel = pagePanel ?? (Astro.url.pathname.replace(/\/$/, '') === '/settings
             (currentPanel === 'sidebar-settings' && to === '/settings') ||
             (currentPanel === 'admin' && to === '/admin/system') ||
             (currentPanel === 'plugin-management' && (
-              to === '/admin' || to === '/plugin-view' || to.startsWith('/plugin-view/') ||
+              to === '/admin' || to === '/filamentdb' || to === '/plugin-view' || to.startsWith('/plugin-view/') ||
               to === '/admin/system/filamentdb-import' || to === '/admin/system/spoolman-import'
             ))
           )
