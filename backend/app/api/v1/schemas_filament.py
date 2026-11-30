@@ -387,6 +387,7 @@ class FilamentDetailResponse(FilamentResponse):
 
 
 class FilamentListItem(FilamentDetailResponse):
+    unknown_remaining_weight_spool_count: int | None = Field(None, exclude_if=lambda value: value is None)
     record_token: str | None = Field(None, exclude_if=lambda value: value is None)
 
 

@@ -5,19 +5,20 @@ import { afterEach, expect, it } from 'vitest'
 import { escapeHtml, formatNumericRange, getExtraFieldColumnValue, renderExtraFieldColumn } from './extra-fields'
 import { toColorSwatchBackground } from './colors'
 import { formatPrice } from './format'
+import { formatRemainingWeight } from './remaining-weight'
 import { columnClassName } from './column-key'
 import { fdbContribCell, fdbLinkCell, protectionOf } from './filamentdb-contrib'
 
 const source = readFileSync('src/pages/filaments/index.astro', 'utf8')
 const script = source.slice(source.indexOf('    function renderColorDots'), source.indexOf('    function setupHeaderFilters'))
-const render = new Function('escapeHtml', 'formatNumericRange', 'toColorSwatchBackground', 'formatPrice', 'getExtraFieldColumnValue', 'renderExtraFieldColumn', 'columnClassName', 'fdbLinkCell', 'fdbContribCell', 'protectionOf', `
-  const selectedFilamentIds = new Set(), filamentContribEntries = new Map(), filamentLinkIssues = new Map(), getCurrency = () => 'EUR', t = () => '', getLang = () => 'en', formatGrams = (value) => value == null ? '-' : value + ' g', inStockActive = () => false;
+const render = new Function('escapeHtml', 'formatNumericRange', 'toColorSwatchBackground', 'formatPrice', 'formatRemainingWeight', 'getExtraFieldColumnValue', 'renderExtraFieldColumn', 'columnClassName', 'fdbLinkCell', 'fdbContribCell', 'protectionOf', `
+  const selectedFilamentIds = new Set(), filamentContribEntries = new Map(), filamentLinkIssues = new Map(), getCurrency = () => 'EUR', t = () => '', inStockActive = () => false;
   const compactPicker = false, selectForSpool = false, createFilamentHref = '/filaments/new', updateBulkBar = () => {};
   const filamentExtraFields = [{ key: 'notes', label: 'Notes', field_type: 'text' }];
   const filReorder = { applyOrder() {} }, filResize = { refreshColumns() {} };
   ${transpileModule(script, {}).outputText}
   return { renderFilaments, renderGroupedFilaments, filamentContribEntries };
-`)(escapeHtml, formatNumericRange, toColorSwatchBackground, formatPrice, getExtraFieldColumnValue, renderExtraFieldColumn, columnClassName, fdbLinkCell, fdbContribCell, protectionOf)
+`)(escapeHtml, formatNumericRange, toColorSwatchBackground, formatPrice, formatRemainingWeight, getExtraFieldColumnValue, renderExtraFieldColumn, columnClassName, fdbLinkCell, fdbContribCell, protectionOf)
 
 afterEach(() => { document.body.innerHTML = '' })
 
@@ -68,4 +69,16 @@ it('shows the contribution status in its own column, not next to the designation
   expect(rows[0].querySelector('.col-designation .fdb-status')).toBeNull()
   expect(rows[0].querySelector('.col-fdb_contrib [data-fdb-status]')?.getAttribute('data-fdb-status')).toBe('pending')
   expect(rows[1].querySelector('.col-fdb_contrib [data-fdb-submitted="false"]')).not.toBeNull()
+})
+
+it('labels partial and unknown remaining weight in the table', () => {
+  document.body.innerHTML = '<table><tbody id="filaments-table"></tbody></table>'
+  const filament = { designation: 'PLA', material_type: 'PLA', colors: [] }
+  render.renderFilaments([
+    { ...filament, id: 1, total_remaining_weight_g: 750, unknown_remaining_weight_spool_count: 1 },
+    { ...filament, id: 2, total_remaining_weight_g: null, unknown_remaining_weight_spool_count: 2 },
+    { ...filament, id: 3, total_remaining_weight_g: 0, unknown_remaining_weight_spool_count: 0 },
+  ])
+  expect([...document.querySelectorAll('.col-total_remaining')].map(cell => cell.textContent))
+    .toEqual(['750 g known · 1 unknown', 'Unknown', '0 g'])
 })

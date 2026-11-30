@@ -462,6 +462,7 @@
     "designationCompact": "Désignation",
     "searchPicker": "Rechercher des filaments",
     "type": "Matériau de base",
+    "typeCompact": "Type",
     "diameter": "Diamètre",
     "manufacturer": "Fabricant",
     "spools": "Bobines",
@@ -645,6 +646,8 @@
   "spools": {
     "title": "Bobines",
     "hideSealed": "Masquer les bobines scellées",
+    "remainingWeightUnknown": "Poids restant inconnu",
+    "remainingWeightPartial": "{weight} connus · {count} sans poids connu",
     "groupRemaining": "Poids restant des bobines affichées",
     "addSpool": "Ajouter une bobine",
     "addSpoolFromEmpty": "À partir d'une bobine vide",

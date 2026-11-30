@@ -85,6 +85,29 @@ it('shows each reset from applied filters even when the header has no active mar
   expect(clearAll.hidden).toBe(true)
 })
 
+it('shows an applied checkbox filter in its column and clears it from the panel', () => {
+  document.body.innerHTML = `
+    <label hidden><input type="checkbox" checked> In stock</label>
+    <table><thead><tr><th>Spools</th></tr></thead></table>
+  `
+  const table = document.querySelector('table')!
+  const filterCheckbox = document.querySelector('input')!
+  const onChange = vi.fn()
+  filterCheckbox.addEventListener('change', onChange)
+  initHeaderColumnFilters(table, [{
+    key: 'spools', label: 'Spools', columnSelector: 'th', type: 'number', filterCheckbox, onApply: vi.fn(),
+  }])
+  const trigger = table.querySelector<HTMLButtonElement>('.fm-header-filter-trigger')!
+  trigger.click()
+  const panel = document.getElementById(trigger.getAttribute('aria-controls')!)!
+  expect(panel.contains(filterCheckbox)).toBe(true)
+  expect(trigger.classList.contains('active')).toBe(true)
+  panel.querySelector<HTMLButtonElement>('[data-filter-clear]')!.click()
+  expect(filterCheckbox.checked).toBe(false)
+  expect(onChange).toHaveBeenCalledOnce()
+  expect(trigger.classList.contains('active')).toBe(false)
+})
+
 describe('linked harmony results', () => {
   function mount(options: HeaderFilterOption[]) {
     document.body.innerHTML = '<table><thead><tr><th>Colors</th></tr></thead></table>'

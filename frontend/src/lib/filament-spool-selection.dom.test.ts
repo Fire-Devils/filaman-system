@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { escapeHtml, formatNumericRange } from './extra-fields'
 import { toColorSwatchBackground } from './colors'
 import { formatPrice } from './format'
+import { formatRemainingWeight } from './remaining-weight'
 
 const listSource = readFileSync('src/pages/filaments/index.astro', 'utf8')
 const createSource = readFileSync('src/pages/filaments/new.astro', 'utf8')
@@ -17,9 +18,9 @@ it.each(['', '?select_for_spool=1', '?select_for_spool=0'])('keeps list navigati
   const setup = listSource.slice(listSource.indexOf('    const urlParams'), listSource.indexOf('    const normalizeSavedValues'))
   const render = listSource.slice(listSource.indexOf('    function renderColorDots'), listSource.indexOf('    function setupHeaderFilters'))
   const bulk = listSource.slice(listSource.indexOf('    const selectionLimit'), listSource.indexOf('  </script>'))
-  const runtime = new Function('window', 'document', 't', 'escapeHtml', 'formatNumericRange', 'toColorSwatchBackground', 'formatPrice', `
+  const runtime = new Function('window', 'document', 't', 'escapeHtml', 'formatNumericRange', 'toColorSwatchBackground', 'formatPrice', 'formatRemainingWeight', `
     const selectedFilamentIds = new Set(), filamentContribEntries = new Map(), filamentLinkIssues = new Map(), protectionOf = () => null, fdbLinkCell = () => '', fdbContribCell = () => '', mountConnectBanner = async () => {}, panelSignal = undefined, getCurrency = () => 'EUR', compactPicker = false;
-    const readInStock = () => false, writeInStock = () => {}, getLang = () => 'en', formatGrams = (value) => value == null ? '-' : value + ' g', applyFiltersAndRender = () => {};
+    const readInStock = () => false, writeInStock = () => {}, applyFiltersAndRender = () => {};
     const loadContribContext = async () => ({ canContribute: false }), openBulkSendDialog = async () => {};
     const selectedPickerFilaments = new Map(), filamentPlugins = undefined;
     const filamentList = new Map([17, 18].map(id => [id, {
@@ -32,11 +33,11 @@ it.each(['', '?select_for_spool=1', '?select_for_spool=0'])('keeps list navigati
     ${compile(render)}
     ${compile(bulk)}
     return { renderFilaments, renderGroupedFilaments, updateBulkBar, toggleFilamentSelection, selectedFilamentIds };
-  `)({ location: { search } }, document, (key: string) => key, escapeHtml, formatNumericRange, toColorSwatchBackground, formatPrice)
+  `)({ location: { search } }, document, (key: string) => key, escapeHtml, formatNumericRange, toColorSwatchBackground, formatPrice, formatRemainingWeight)
 
   const selecting = search === '?select_for_spool=1'
   expect(document.querySelector('h1')?.textContent).toBe(selecting ? 'spools.selectFilament' : 'Filaments')
-  expect(document.querySelector<HTMLElement>('#filter-in-stock-control')?.hidden).toBe(selecting)
+  expect(document.querySelector<HTMLElement>('#filter-in-stock-control')?.hidden).toBe(true)
   expect(document.querySelector('#add-filament')?.getAttribute('href')).toBe(selecting ? '/filaments/new?create_spool=1' : '/filaments/new')
   expect(document.querySelector<HTMLAnchorElement>('#spool-selection-back')?.hidden).toBe(!selecting)
   expect(document.querySelector('#spool-selection-back')?.getAttribute('href')).toBe('/spools')

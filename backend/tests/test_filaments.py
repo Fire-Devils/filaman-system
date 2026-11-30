@@ -876,6 +876,37 @@ class TestFilamentCRUD:
         assert (await client.get(f"/api/v1/filaments/{unknown.id}")).json()["total_remaining_weight_g"] is None
 
     @pytest.mark.asyncio
+    async def test_remaining_weight_details_distinguish_partial_and_unknown_totals(self, auth_client, db_session):
+        client, _ = auth_client
+        maker = await _create_manufacturer(db_session)
+        partial = await _create_filament(db_session, maker.id, "Partial", raw_material_weight_g=1000)
+        unknown = await _create_filament(db_session, maker.id, "Unknown")
+        none = await _create_filament(db_session, maker.id, "No stock")
+        statuses = {
+            key: (await _get_status(db_session, key)).id
+            for key in ("new", "opened", "empty", "archived")
+        }
+        for filament, key, weight in (
+            (partial, "new", None),
+            (partial, "opened", None),
+            (partial, "empty", 50),
+            (partial, "archived", None),
+            (unknown, "opened", None),
+        ):
+            await _create_spool(db_session, filament.id, statuses[key], remaining_weight_g=weight)
+
+        path = "/api/v1/filaments"
+        field = "unknown_remaining_weight_spool_count"
+        legacy = (await client.get(path)).json()["items"]
+        assert all(field not in row for row in legacy)
+        response = await client.get(path, params={"include_remaining_weight_details": True})
+        assert response.status_code == 200, response.text
+        assert {
+            row["id"]: (row["total_remaining_weight_g"], row[field])
+            for row in response.json()["items"]
+        } == {partial.id: (1000, 1), unknown.id: (None, 1), none.id: (0, 0)}
+
+    @pytest.mark.asyncio
     async def test_list_filaments_in_stock_filter(self, auth_client, db_session):
         client, _ = auth_client
         maker = await _create_manufacturer(db_session, name="StockMaker")

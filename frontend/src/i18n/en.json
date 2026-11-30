@@ -462,6 +462,7 @@
     "designationCompact": "Designation",
     "searchPicker": "Search filaments",
     "type": "Base Material",
+    "typeCompact": "Type",
     "diameter": "Diameter",
     "manufacturer": "Manufacturer",
     "spools": "Spools",
@@ -645,6 +646,8 @@
   "spools": {
     "title": "Spools",
     "hideSealed": "Hide sealed spools",
+    "remainingWeightUnknown": "Remaining weight unknown",
+    "remainingWeightPartial": "{weight} known · {count} unknown",
     "groupRemaining": "Remaining weight of the spools shown",
     "addSpool": "Add Spool",
     "addSpoolFromEmpty": "From Empty Spool",

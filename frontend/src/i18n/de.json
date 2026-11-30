@@ -463,6 +463,7 @@
     "designationCompact": "Bezeichnung",
     "searchPicker": "Filamente suchen",
     "type": "Basismaterial",
+    "typeCompact": "Typ",
     "diameter": "Durchmesser",
     "manufacturer": "Hersteller",
     "spools": "Spulen",
@@ -646,6 +647,8 @@
   "spools": {
     "title": "Spulen",
     "hideSealed": "Versiegelte ausblenden",
+    "remainingWeightUnknown": "Restgewicht unbekannt",
+    "remainingWeightPartial": "{weight} bekannt · {count} unbekannt",
     "groupRemaining": "Restgewicht der angezeigten Spulen",
     "addSpool": "Spule hinzufügen",
     "addSpoolFromEmpty": "Aus leerer Spule",

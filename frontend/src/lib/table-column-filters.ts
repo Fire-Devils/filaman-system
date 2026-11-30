@@ -52,6 +52,7 @@ export type HeaderFilterDefinition = {
   disclosureOf?: string
   disclosureStorageKey?: string
   groupControlId?: string
+  filterCheckbox?: HTMLInputElement | null
   options?: HeaderFilterOption[]
   initialValue?: ColumnFilterValue
   presets?: { label: string; value: ColumnFilterValue }[]
@@ -656,6 +657,11 @@ function createFilterActions(
     state.colorPreset = 'color'
     state.appliedColorPreset = 'color'
     state.optionSearch = ''
+    const checkbox = state.def.filterCheckbox
+    if (checkbox?.checked) {
+      checkbox.checked = false
+      checkbox.dispatchEvent(new Event('change'))
+    }
     state.def.onApply(cloneFilter(state.applied))
     syncControls(state)
     updateTrigger(state)
@@ -1040,10 +1046,11 @@ export function initHeaderColumnFilters(
     if (def.multiDisplay === 'colors') appendColorGridToggle(actions, state)
     panel.appendChild(actions)
 
-    const groupControl = def.groupControlId ? document.getElementById(def.groupControlId) : null
+    const groupControl = def.groupControlId ? document.getElementById(def.groupControlId)
+      : def.filterCheckbox?.closest('label')
     const groupFallback = groupControl?.parentElement
     if (groupControl && groupFallback) {
-      trigger.dataset.groupControl = ''
+      if (def.groupControlId) trigger.dataset.groupControl = ''
       groupControl.hidden = false
       const placeGroupControl = () => {
         const focused = document.activeElement
@@ -1057,7 +1064,8 @@ export function initHeaderColumnFilters(
           (columnHidden ? focused : trigger).focus({ preventScroll: true })
         }
       }
-      table.addEventListener('filaman:columns-changed', placeGroupControl)
+      table.addEventListener('filaman:columns-changed', placeGroupControl, { signal })
+      def.filterCheckbox?.addEventListener('change', () => updateTrigger(state), { signal })
       placeGroupControl()
     }
 
@@ -2336,7 +2344,7 @@ function triggerActivity(state: FilterState): { active: boolean; pending: boolea
   const pending = state.def.type === 'color' || isColorGridState(state)
     ? active
     : !sameFilter(state.applied, state.working)
-  return { active, pending }
+  return { active: active || state.def.filterCheckbox?.checked === true, pending }
 }
 
 function updateTrigger(state: FilterState) {

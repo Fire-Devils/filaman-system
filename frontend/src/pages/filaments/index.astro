@@ -19,6 +19,11 @@ const { compactPicker = false } = Astro.props
     :global(.fm-picker-manufacturer) { color: var(--text-muted); font-size: 0.85rem; }
     #picker-selection-count { color: var(--text-muted); font-size: 0.85rem; margin-block: 0 8px; }
     .spool-selection-only[hidden] { display: none; }
+    :global(.fm-filaments-table.fm-inventory-table :is(th, td).col-total_remaining) {
+      min-inline-size: 7rem;
+      overflow-wrap: normal;
+      font-variant-numeric: tabular-nums;
+    }
     :global(.filament-spool-select) {
       display: inline-flex;
       align-items: center;
@@ -69,7 +74,7 @@ const { compactPicker = false } = Astro.props
       <span data-i18n="filaments.groupByManufacturer">Group by Manufacturer</span>
     </label>
     {!compactPicker && (
-      <label id="filter-in-stock-control" class="fm-column-group-control">
+      <label id="filter-in-stock-control" class="fm-column-group-control" hidden>
         <input type="checkbox" id="filter-in-stock" class="fm-checkbox" />
         <span data-i18n="filaments.onlyInStock">Only in stock</span>
       </label>
@@ -96,7 +101,7 @@ const { compactPicker = false } = Astro.props
           <th data-column-selection style="width: 40px; text-align: center;"><input type="checkbox" id="bulk-select-all" class="fm-checkbox bulk-checkbox" aria-label="Select loaded filaments" data-i18n-aria-label="filaments.selectLoaded" disabled /></th>
           <th data-i18n="filaments.manufacturer" data-sort="manufacturer" class="sortable col-manufacturer">Manufacturer</th>
           <th data-i18n="manufacturers.logo" class="col-logo" style="min-width: 114px;">Logo</th>
-          <th data-i18n="filaments.type" data-sort="type" class="sortable col-type">Type</th>
+          <th data-i18n="filaments.type" data-i18n-compact="filaments.typeCompact" data-sort="type" class="sortable col-type">Type</th>
           <th data-i18n="filaments.designation" data-i18n-compact="filaments.designationCompact" data-sort="designation" class="sortable col-designation">Designation</th>
           <th data-i18n="filaments.colors" data-sort="colors" class="sortable col-colors">Colors</th>
           <th data-i18n="filaments.diameter" data-sort="diameter_mm" class="sortable col-diameter">Diameter</th>
@@ -174,9 +179,9 @@ const { compactPicker = false } = Astro.props
   </div>
   
   <script>
-    import { t, getLang, initI18n, translatePage } from '../../lib/i18n'
+    import { t, initI18n, translatePage } from '../../lib/i18n'
     import { readInStock, writeInStock } from '../../lib/filament-in-stock'
-    import { formatGrams } from '../../lib/spool-reel'
+    import { formatRemainingWeight } from '../../lib/remaining-weight'
     import { getAbortSignal, isAbortError } from '../../lib/abort'
     import { initInventoryScroll, inventoryApiPages, inventoryLocalPages, inventoryUnfilteredTotal } from '../../lib/inventory-scroll'
     import { colorFilterParams, fetchAllPages } from '../../lib/api'
@@ -243,6 +248,7 @@ const { compactPicker = false } = Astro.props
       price_currency?: string | null
       spool_count: number
       total_remaining_weight_g?: number | null
+      unknown_remaining_weight_spool_count?: number
       spool_status_ids: number[]
       colors: FilamentColor[]
       manufacturer_sku?: string | null
@@ -316,17 +322,15 @@ const { compactPicker = false } = Astro.props
     const filterManufacturerId = urlParams.get('manufacturer_id')
     const selectForSpool = !compactPicker && urlParams.get('select_for_spool') === '1'
     // The in-stock toggle never applies to the pickers: every filament must stay selectable there.
-    const inStockControl = document.getElementById('filter-in-stock-control')
     const inStockInput = document.getElementById('filter-in-stock') as HTMLInputElement | null
     const inStockAvailable = !compactPicker && !selectForSpool && inStockInput !== null
-    if (inStockControl && !inStockAvailable) inStockControl.hidden = true
     const inStockActive = () => inStockAvailable && inStockInput!.checked
     if (inStockAvailable) {
       // A link with clear_filters shows every filament it promises, without changing the remembered choice.
       inStockInput!.checked = !clearFilters && readInStock()
       inStockInput!.addEventListener('change', () => {
         writeInStock(inStockInput!.checked)
-        applyFiltersAndRender()
+        queueFilterRender()
       }, { signal: panelSignal })
     }
     if (!selectForSpool) void mountConnectBanner(document.getElementById('fdb-connect-banner'), panelSignal)
@@ -584,6 +588,7 @@ const { compactPicker = false } = Astro.props
       types.forEach((item) => params.append('type', item))
       if (search) params.set('search', search)
       if (inStockActive()) params.set('in_stock', 'true')
+      params.set('include_remaining_weight_details', 'true')
       // sortKeyMap lives at module scope; '' means client-side only
       if (sortKey && sortDirection && !sortKey.startsWith('cf_') && !isClientOnlySort(sortKey)) {
         const backendSortKey = sortKeyMap[sortKey] ?? sortKey
@@ -672,7 +677,7 @@ const { compactPicker = false } = Astro.props
           <td class="col-colors" style="padding: 12px;">${renderColorDots(f.colors)}</td>
           <td class="col-diameter" style="padding: 12px; color: var(--text-muted);">${f.diameter_mm}mm</td>
           <td class="col-spools" style="padding: 12px; text-align: right; color: var(--text-muted);">${f.spool_count ?? 0}</td>
-          <td class="col-total_remaining" style="padding: 12px; text-align: right; color: var(--text-muted); white-space: nowrap;">${formatGrams(f.total_remaining_weight_g, getLang())}</td>
+          <td class="col-total_remaining" style="padding: 12px; text-align: right;">${escapeHtml(formatRemainingWeight(f.total_remaining_weight_g, f.unknown_remaining_weight_spool_count))}</td>
           <td class="col-price" style="padding: 12px; font-family: monospace;">${f.price != null ? formatPrice(f.price, currency) : '-'}</td>
           <td class="col-mfr_color" style="padding: 12px; color: var(--text-muted);">${escapeHtml(f.manufacturer_color_name || '-')}</td>
           <td class="col-finish" style="padding: 12px; color: var(--text-muted);">${escapeHtml(f.finish_type || '-')}</td>
@@ -841,6 +846,7 @@ const { compactPicker = false } = Astro.props
           type: 'number',
           autocomplete: true,
           initialValue: columnFilters.spools,
+          filterCheckbox: inStockAvailable ? inStockInput : null,
           onApply: (value) => applyColumnFilter('spools', value),
         },
         {
@@ -959,6 +965,10 @@ const { compactPicker = false } = Astro.props
       if (isColumnFilterActive(value)) columnFilters[key] = value
       else delete columnFilters[key]
       if (urlParam) removeFilterUrlParams(urlParam)
+      queueFilterRender()
+    }
+
+    function queueFilterRender() {
       if (filterRenderQueued) return
       filterRenderQueued = true
       queueMicrotask(() => {
@@ -1049,7 +1059,8 @@ const { compactPicker = false } = Astro.props
       storageKey: `filaman-columns-${storageScope}`,
       defaultVisible: compactPicker ? ['manufacturer', 'type', 'colors', 'spools']
         : ['manufacturer', 'logo', 'type', 'colors', 'diameter', 'spools'],
-      compactVisible: compactPicker ? ['type', 'colors'] : ['manufacturer', 'type', 'colors'],
+      compactVisible: compactPicker ? ['type', 'colors']
+        : selectForSpool ? ['manufacturer', 'type', 'colors'] : ['manufacturer', 'type', 'colors', 'spools'],
       groups: filColumnGroups,
       btnId: 'btn-columns',
       dropdownId: 'columns-dropdown',
