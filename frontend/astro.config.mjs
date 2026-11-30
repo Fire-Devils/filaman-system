@@ -2,13 +2,17 @@ import { defineConfig } from 'astro/config';
 import node from '@astrojs/node';
 import tailwindcss from '@tailwindcss/vite';
 import { buildLabelSvg } from './scripts/build-label-svg.mjs';
+import { protectBuiltHtml } from './scripts/protect-scripts.mjs';
 
 const isStatic = process.env.BUILD_MODE === 'static';
 const backendUrl = process.env.BACKEND_URL || 'http://localhost:8000';
 
 export default defineConfig({
   prefetch: { prefetchAll: false },
-  integrations: [{ name: 'label-svg-bundle', hooks: { 'astro:build:done': () => buildLabelSvg() } }],
+  integrations: [
+    { name: 'label-svg-bundle', hooks: { 'astro:build:done': () => buildLabelSvg() } },
+    { name: 'protect-scripts', hooks: { 'astro:build:done': ({ dir }) => protectBuiltHtml(dir) } },
+  ],
   output: isStatic ? 'static' : 'server',
   adapter: isStatic ? undefined : node({
     mode: 'standalone',

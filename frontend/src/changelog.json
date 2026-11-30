@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "fix", "text": "Hinter Cloudflare mit aktivem Rocket Loader blieben Seiten beim Wechsel leer, bis man sie neu lud. FilaMan schließt seine Skripte jetzt von Rocket Loader aus." }
+        ],
+        "en": [
+          { "type": "fix", "text": "Behind Cloudflare with Rocket Loader enabled, pages stayed empty after switching until reloaded. FilaMan now excludes its scripts from Rocket Loader." }
+        ]
+      }
+    },
+    {
       "version": "2.20.0",
       "date": "",
       "changes": {
