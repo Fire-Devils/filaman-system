@@ -1,0 +1,158 @@
+---
+import Layout from '../layouts/Layout.astro'
+---
+
+<Layout panel="support" title="FilaMan - Support">
+  <style is:global>
+    .support-page { max-width: 48rem; display: grid; gap: 14px; }
+    .support-page .fm-list-toolbar { margin-bottom: 0; }
+    .support-page [hidden] { display: none !important; }
+    .support-sync-line { margin: 0; color: var(--text-muted); font-size: .85rem; overflow-wrap: anywhere; }
+    .support-intro { margin: 0; color: var(--text-muted); font-size: .9rem; }
+    .support-page .fm-alert-error p, .support-page .fm-alert-warning p, .support-page .fm-alert-success p, .support-page .fm-alert-info p { margin: 0 0 6px; }
+    .support-page .fm-alert-error p:last-child, .support-page .fm-alert-warning p:last-child, .support-page .fm-alert-success p:last-child, .support-page .fm-alert-info p:last-child { margin-bottom: 0; }
+    .support-page .fm-alert-info.support-info { font-size: .875rem; font-weight: 400; border-width: 1px; padding: 12px; }
+    .support-page ul { margin: 4px 0; padding-left: 20px; overflow-wrap: anywhere; }
+    .support-list { list-style: none; margin: 0; padding: 0 !important; display: grid; gap: 8px; }
+    .support-list-state { margin: 0; color: var(--text-muted); }
+    .support-row { display: grid; gap: 6px; width: 100%; text-align: start; padding: 12px 14px; background: var(--bg-elevated); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-md); font: inherit; cursor: pointer; }
+    .support-row:hover { background: var(--bg-soft); }
+    .support-row:focus-visible, .support-page a:focus-visible, .support-page select:focus-visible, .support-page textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .support-row-title { font-weight: 600; overflow-wrap: anywhere; }
+    .support-row-meta { color: var(--text-muted); font-size: .8rem; }
+    .support-row-error { color: var(--error-text); font-size: .85rem; overflow-wrap: anywhere; }
+    .support-row-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .support-pill { padding: 2px 10px; font-size: .75rem; }
+    .support-pill--unread, .support-pill--waiting_for_user { color: var(--info-text); background: var(--info-bg); border-color: var(--info-border); }
+    .support-pill--done { color: var(--success-text); background: var(--success-bg); border-color: var(--success-border); }
+    .support-pill--rejected, .support-pill--disconnected { color: var(--error-text); background: var(--error-bg); border-color: var(--error-border); }
+    .support-pill--draft { color: var(--warning-text); background: var(--warning-bg); border-color: var(--warning-border); }
+    .support-detail-head { display: grid; gap: 10px; justify-items: start; }
+    .support-detail-head h2, .support-page h2 { font: 700 1.25rem var(--font-serif); margin: 0; overflow-wrap: anywhere; }
+    .support-detail-head h2:focus, .support-page h2:focus { outline: none; }
+    .support-page h2:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .support-page h3 { font-size: .95rem; margin: 0 0 4px; }
+    .support-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .support-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .support-thread { display: grid; gap: 14px; }
+    .support-block, .support-message { padding: 12px 14px; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-md); }
+    .support-message { display: grid; gap: 8px; margin-bottom: 8px; }
+    .support-message--support { border-color: var(--accent); }
+    .support-message--draft { border-style: dashed; }
+    .support-message header { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; color: var(--text-muted); font-size: .85rem; }
+    .support-send-error { color: var(--error-text); font-size: .85rem; overflow-wrap: anywhere; }
+    .support-attachments { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 0 !important; }
+    .support-attachments img { display: block; max-width: min(100%, 220px); max-height: 160px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+    .support-form, .support-types, .support-logs { display: grid; gap: 14px; min-width: 0; }
+    .support-types, .support-logs { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px 14px; margin: 0; }
+    .support-type-option { display: flex; gap: 10px; align-items: flex-start; padding: 8px; border-radius: var(--radius-sm); cursor: pointer; }
+    .support-type-option:hover { background: var(--bg-soft); }
+    .support-type-option small { display: block; color: var(--text-muted); }
+    .support-type-option input { margin-top: 4px; }
+    .support-step, .support-field { display: grid; gap: 6px; min-width: 0; }
+    .support-field .fm-label { margin-bottom: 0; }
+    .support-field-foot { display: flex; justify-content: space-between; gap: 8px; }
+    .support-counter { color: var(--text-muted); margin-inline-start: auto; white-space: nowrap; }
+    .support-field-error { margin: 0; color: var(--error-text); font-size: .85rem; overflow-wrap: anywhere; }
+    .support-field-error:empty { display: none; }
+    .support-summary:empty { display: none; }
+    .support-textarea { height: auto; min-height: 6rem; resize: vertical; font-family: var(--font-sans); line-height: 1.5; }
+    .support-page [aria-invalid="true"] { border-color: var(--error-border); }
+    .support-check { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+    .support-check input { margin-top: 3px; flex: none; }
+    .support-shot-list { list-style: none; padding: 0 !important; display: grid; gap: 8px; }
+    .support-shot { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+    .support-shot img { width: 72px; height: 72px; object-fit: cover; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+    .support-shot-name { min-width: 0; overflow-wrap: anywhere; flex: 1 1 8rem; }
+    .support-field { position: relative; }
+    .support-file-input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip: rect(0 0 0 0); pointer-events: none; }
+    .support-file-button { justify-self: start; cursor: pointer; text-align: center; }
+    .support-file-input:focus-visible + .support-file-button { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .support-form .fm-btn, .support-field > .fm-btn { justify-self: start; }
+    #support-detail-view { display: grid; gap: 14px; }
+    .support-back { background: none; border: 0; padding: 0; font: inherit; font-size: .9rem; color: var(--accent); cursor: pointer; }
+    .support-back::before { content: "\2190\00a0"; }
+    .support-back:hover { text-decoration: underline; }
+    .support-back:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+    .support-facts { margin: 0; line-height: 1.6; overflow-wrap: anywhere; }
+    .support-reply { padding: 14px 16px; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-md); }
+    .support-reply h3, .support-thread-title { margin: 0 0 4px; }
+    .support-thread-title { margin-top: 6px; }
+    .support-message--support { background: var(--bg-soft); border-inline-start: 4px solid var(--accent); }
+    .support-message--support header strong { color: var(--accent); }
+    .support-types legend, .support-logs legend { padding: 0 8px; }
+    .support-types, .support-logs { padding: 8px 16px 16px; }
+    .support-log-preview { max-height: 16rem; overflow: auto; margin: 0; padding: 10px; background: var(--bg-soft); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: .75rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .support-preview { display: grid; gap: 6px; }
+    .support-privacy { margin: 0; }
+    .support-privacy a, .support-chapter-link { color: var(--accent); }
+    @media (max-width: 640px) {
+      .support-actions .fm-btn { flex: 1 1 auto; }
+      .support-form .fm-btn, .support-field > .fm-btn { justify-self: stretch; }
+      .support-list-toolbar-actions .fm-btn { flex: 1 1 auto; }
+    }
+  </style>
+  <div class="support-page">
+    <div class="fm-list-toolbar">
+      <h1 data-i18n="support.title">Support</h1>
+      <div class="fm-list-controls support-list-toolbar-actions" data-help-slot>
+        <button id="support-sync" type="button" class="fm-btn fm-btn-outline" data-i18n="support.sync.button">Sync now</button>
+        <button id="support-new" type="button" class="fm-btn fm-btn-primary" data-i18n="support.newTicket">New ticket</button>
+      </div>
+    </div>
+    <p id="support-sync-status" class="support-sync-line" role="status" aria-live="polite"></p>
+    <div id="support-notice" aria-live="polite"></div>
+    <div id="support-error" role="alert"></div>
+    <div id="support-admin" hidden>
+      <button id="support-reset" type="button" class="fm-btn fm-btn-outline" data-i18n="support.admin.reset">Reset support connection</button>
+    </div>
+
+    <section id="support-list-view" aria-labelledby="support-list-heading">
+      <h2 id="support-list-heading" class="fm-sr-only" data-i18n="support.list.heading">Your tickets</h2>
+      <p id="support-list-state" class="support-list-state" role="status"></p>
+      <ul id="support-list" class="support-list"></ul>
+    </section>
+    <section id="support-detail-view" hidden></section>
+    <section id="support-create-view" hidden></section>
+  </div>
+
+  <script>
+    import { t, initI18n, getLang } from '../lib/i18n'
+    import { mountPanel } from '../lib/panel-navigation'
+    import { getClientErrors } from '../lib/client-errors'
+    import { supportApi } from '../lib/support-api'
+    import { applySupportBadge } from '../lib/support-badge'
+    import { initSupportPage } from '../lib/support-page'
+    import type { AppDialogs } from '../lib/form-dialog'
+    import type { VersionInfo } from '../lib/support'
+
+    mountPanel('support', async (signal) => {
+      await initI18n()
+      const dialogs = window as typeof window & Partial<AppDialogs>
+
+      function cachedVersion(): VersionInfo | null {
+        try {
+          const cached = JSON.parse(sessionStorage.getItem('fm_version_check') || 'null') as { ts?: number; data?: VersionInfo } | null
+          return cached?.ts && Date.now() - cached.ts < 30 * 60 * 1000 && cached.data ? cached.data : null
+        } catch {
+          return null
+        }
+      }
+
+      await initSupportPage({
+        api: supportApi,
+        t,
+        lang: getLang,
+        confirm: (message, options) => dialogs.__fmConfirm!(message, options),
+        clientErrors: getClientErrors,
+        search: () => location.search,
+        clearReportParams: () => { try { history.replaceState(history.state, '', '/support') } catch { /* ignore */ } },
+        setBadge: applySupportBadge,
+        now: () => Date.now(),
+        createObjectUrl: file => URL.createObjectURL(file),
+        revokeObjectUrl: url => URL.revokeObjectURL(url),
+        cachedVersion,
+      }, signal)
+    })
+  </script>
+</Layout>

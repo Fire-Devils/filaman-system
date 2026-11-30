@@ -26,6 +26,10 @@
     "toggleSidebar": "Toggle Sidebar",
     "plugins": "Plugins",
     "updateAvailable": "Update available",
+    "support": "Support",
+    "help": "Help",
+    "handbookThisPage": "Manual for this page",
+    "reportProblem": "Report a problem",
     "printJobs": "Print Jobs",
     "analytics": "Analytics",
     "archive": "Archive"
@@ -3521,6 +3525,222 @@
       "new_material": "Material (new)",
       "filament_id": "Filament",
       "printer_model_id": "Printer model"
+    }
+  },
+  "support": {
+    "title": "Support",
+    "newTicket": "New ticket",
+    "nav": {
+      "unread": "Unread replies: {n}"
+    },
+    "sync": {
+      "button": "Sync now",
+      "last": "Last synced: {date}",
+      "never": "Not synced yet",
+      "wait": "Sync possible again in {wait}",
+      "done": "Synced."
+    },
+    "wait": {
+      "seconds": "{n} s",
+      "minutes": "{n} min"
+    },
+    "list": {
+      "heading": "Your tickets",
+      "empty": "You have no tickets yet. Use \"New ticket\" to report a bug, request a feature or ask a question.",
+      "updated": "Updated: {date}"
+    },
+    "type": {
+      "bug": "Bug",
+      "feature": "Feature request",
+      "question": "Question",
+      "bugHint": "Something does not work as expected. The log is sent along.",
+      "featureHint": "You would like a new feature or an improvement.",
+      "questionHint": "You need help. We look at the manual together first."
+    },
+    "status": {
+      "draft": "Draft",
+      "new": "New",
+      "waiting_for_user": "Waiting for you",
+      "todo": "Planned",
+      "in_progress": "In progress",
+      "done": "Done",
+      "rejected": "Rejected"
+    },
+    "badge": {
+      "disconnected": "Earlier connection",
+      "unread": "New reply",
+      "draftMessages": "Unsent replies: {n}",
+      "draftMessage": "Draft, not sent"
+    },
+    "create": {
+      "heading": "New ticket",
+      "typeLegend": "What would you like to send?",
+      "handbookFirst": "The manual already answers many questions. Pick a topic and look there first.",
+      "topicLabel": "Topic of your question",
+      "topicPlaceholder": "Choose a topic …",
+      "openChapter": "Open the \"{topic}\" chapter of the manual (new tab)",
+      "notAnswered": "The manual does not answer my question",
+      "titleLabel": "Title",
+      "bodyLabel": "Description",
+      "bodyHint": "Describe as precisely as you can what you expect and what happens instead.",
+      "stepsLabel": "Steps to reproduce",
+      "stepsHint": "What did you do, step by step, until the bug appeared?",
+      "nameLabel": "Display name",
+      "nameHint": "This is the name shown on the ticket. You can change it.",
+      "submit": "Send ticket",
+      "sending": "Sending …",
+      "discardTitle": "Discard your input?",
+      "discardMessage": "Your ticket has not been sent yet. Your input will be lost.",
+      "discardOk": "Discard"
+    },
+    "counter": "{n}/{max}",
+    "screenshots": {
+      "label": "Screenshots (optional)",
+      "hint": "Up to {count} images, {mb} MB each. PNG, JPEG and WebP are allowed.",
+      "remove": "Remove screenshot {name}",
+      "removeShort": "Remove",
+      "choose": "Choose images",
+      "rejected": {
+        "type": "\"{name}\" is not a PNG, JPEG or WebP image.",
+        "size": "\"{name}\" is larger than {mb} MB.",
+        "count": "\"{name}\" was not added: at most {count} images are allowed."
+      }
+    },
+    "logs": {
+      "heading": "Log sent along",
+      "intro": "For a bug, FilaMan sends this data along:",
+      "kind": {
+        "app": "App log with stack traces, including the plugins",
+        "drivers": "State of the drivers of your printers",
+        "environment": "Environment: versions, database type and installed plugins",
+        "browser": "Browser errors: the last 50 from this browser"
+      },
+      "note": "The log is at most 200 KB and masked before sending: tokens, passwords, email addresses, IP and MAC addresses, serial numbers and plugin secrets. The log may contain omissions or gaps.",
+      "confirm": "I have read this and agree.",
+      "preview": "Show log preview",
+      "previewLabel": "Log preview",
+      "previewSize": "Size: {size} bytes"
+    },
+    "privacy": {
+      "sentTo": "The ticket is sent to FilaMan-DB ({host}) and stored there.",
+      "link": "Privacy policy"
+    },
+    "outdated": {
+      "title": "Your installation is not up to date.",
+      "core": "A newer FilaMan version is available: {version}.",
+      "plugins": "These plugins have updates:",
+      "note": "The problem may already be fixed there. You can still send the ticket."
+    },
+    "validation": {
+      "required": "Please fill in this field.",
+      "length": "Please enter {min} to {max} characters.",
+      "chooseType": "Please choose a type.",
+      "chooseTopic": "Please choose a topic.",
+      "confirmLogs": "Please confirm that you have read the notes about the log.",
+      "summary": "Please correct the marked fields."
+    },
+    "draftSaved": "Saved as a draft. The draft is not sent automatically; you can send it again.",
+    "sent": {
+      "created": "Ticket sent.",
+      "replied": "Reply sent.",
+      "resent": "Sent."
+    },
+    "sendFailed": "Sending failed: {message}",
+    "sendFailedPlain": "Sending failed.",
+    "retryIn": "Please try again in {wait}.",
+    "detail": {
+      "back": "Back to the list",
+      "description": "Description",
+      "steps": "Steps to reproduce",
+      "topic": "Manual topic",
+      "logSent": "The log was sent along.",
+      "attachmentAlt": "Attachment {n}",
+      "messages": "History",
+      "noMessages": "No messages yet.",
+      "created": "Created: {date}",
+      "sender": "Sender: {name}",
+      "closedAt": "Closed: {date}",
+      "fixedIn": "Fixed in version {version}",
+      "disconnected": "This ticket belongs to an earlier support connection. It is only shown locally and can only be deleted.",
+      "draftNote": "This ticket has not been sent yet.",
+      "resend": "Send again",
+      "discard": "Discard",
+      "close": "Close ticket",
+      "noReply": "You can no longer reply to this ticket."
+    },
+    "author": {
+      "sender": "You",
+      "support": "Support"
+    },
+    "reply": {
+      "heading": "Reply",
+      "label": "Your reply",
+      "submit": "Send reply",
+      "attachLog": "Send the current log along"
+    },
+    "closed": "Ticket closed.",
+    "deleted": "Ticket deleted.",
+    "delete": {
+      "title": "Delete ticket?",
+      "message": "The ticket is deleted here and in FilaMan-DB, including its log and screenshots. This cannot be undone."
+    },
+    "discard": {
+      "title": "Discard draft?",
+      "ticketMessage": "The unsent draft will be deleted.",
+      "messageMessage": "The unsent reply will be deleted.",
+      "messageDone": "Draft discarded."
+    },
+    "admin": {
+      "reset": "Set up support connection again",
+      "resetTitle": "Set up the support connection again?",
+      "resetMessage": "FilaMan creates a new instance ID with a new key. Existing tickets stay readable here as a copy, but can no longer be answered or deleted in FilaMan-DB. New tickets use the new connection.",
+      "resetOk": "Set up again",
+      "resetDone": "The support connection has been set up again."
+    },
+    "error": {
+      "support_key_invalid": "FilaMan-DB rejects the support connection (invalid key).",
+      "support_key_undecryptable": "The stored support key cannot be read.",
+      "keyInvalidAdmin": "As an admin you can set the connection up again. Existing tickets are then only shown locally.",
+      "keyInvalidUser": "Please ask an admin to set up the support connection again.",
+      "support_ticket_disconnected": "This ticket belongs to an earlier support connection and can only be deleted.",
+      "support_rate_limited": "You have sent too many requests. Please try again in {n}.",
+      "support_sync_cooldown": "Syncing is locked right now. Please try again in {n}.",
+      "support_too_many_drafts": "There are already too many unsent drafts. Send or discard some first.",
+      "support_log_failed": "The log could not be created. Nothing was sent.",
+      "log_confirmation_required": "Please confirm the notes about the log first.",
+      "validation_error": "The input is not valid.",
+      "server": "An error occurred on the server.",
+      "unknown": "That did not work.",
+      "network": "Network error. Please try again."
+    },
+    "topic": {
+      "dashboard": "Dashboard",
+      "manufacturers": "Manufacturers",
+      "filaments": "Filaments",
+      "colors": "Color library",
+      "spools": "Spools",
+      "archive": "Archive",
+      "spoolLog": "Spool log",
+      "locations": "Locations",
+      "printers": "Printers",
+      "printJobs": "Print jobs",
+      "analytics": "Analytics",
+      "amsView": "Slot view",
+      "labels": "Printing labels",
+      "filamentDb": "FilaMan-DB",
+      "fdbSend": "Sending to FilaMan-DB",
+      "settings": "Settings",
+      "settingsApiKeys": "API keys",
+      "admin": "Admin area",
+      "adminUsers": "User management",
+      "adminRoles": "Roles and permissions",
+      "adminDevices": "Devices",
+      "adminSystem": "System and plugins",
+      "adminBackup": "Database backup",
+      "adminOidc": "OIDC / SSO",
+      "adminAppSettings": "App settings",
+      "adminSpoolmanImport": "Spoolman import",
+      "contents": "Other / table of contents"
     }
   }
 }

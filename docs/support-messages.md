@@ -1,6 +1,6 @@
 # Support-Nachrichten: Vertrag FilaMan ↔ FilaMan-DB
 
-Stand: 2026-11-30, abgestimmt, Etappe 1 (FilaMan-DB) im Bau.
+Stand: 2026-11-30, umgesetzt (FilaMan-DB ab 1.3.1).
 
 ## Entschieden
 

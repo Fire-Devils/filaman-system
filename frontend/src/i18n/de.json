@@ -28,7 +28,11 @@
     "supportProject": "Unterstütze das Projekt",
     "toggleSidebar": "Seitenleiste ein-/ausblenden",
     "plugins": "Plugins",
-    "updateAvailable": "Update verfügbar"
+    "updateAvailable": "Update verfügbar",
+    "support": "Support",
+    "help": "Hilfe",
+    "handbookThisPage": "Handbuch zu dieser Seite",
+    "reportProblem": "Problem melden"
   },
   "theme": {
     "colorMode": "Farbschema",
@@ -3522,6 +3526,222 @@
       "new_material": "Material (neu)",
       "filament_id": "Filament",
       "printer_model_id": "Druckermodell"
+    }
+  },
+  "support": {
+    "title": "Support",
+    "newTicket": "Neues Ticket",
+    "nav": {
+      "unread": "Ungelesene Antworten: {n}"
+    },
+    "sync": {
+      "button": "Jetzt abgleichen",
+      "last": "Zuletzt abgeglichen: {date}",
+      "never": "Noch nicht abgeglichen",
+      "wait": "Abgleich wieder möglich in {wait}",
+      "done": "Abgeglichen."
+    },
+    "wait": {
+      "seconds": "{n} s",
+      "minutes": "{n} min"
+    },
+    "list": {
+      "heading": "Deine Tickets",
+      "empty": "Du hast noch keine Tickets. Mit „Neues Ticket“ kannst du einen Fehler melden, einen Wunsch äußern oder eine Frage stellen.",
+      "updated": "Aktualisiert: {date}"
+    },
+    "type": {
+      "bug": "Fehler",
+      "feature": "Wunsch",
+      "question": "Frage",
+      "bugHint": "Etwas funktioniert nicht wie erwartet. Das Log wird mitgesendet.",
+      "featureHint": "Du wünschst dir eine neue Funktion oder Verbesserung.",
+      "questionHint": "Du brauchst Hilfe. Wir schauen zuerst gemeinsam ins Handbuch."
+    },
+    "status": {
+      "draft": "Entwurf",
+      "new": "Neu",
+      "waiting_for_user": "Wartet auf dich",
+      "todo": "Geplant",
+      "in_progress": "In Arbeit",
+      "done": "Erledigt",
+      "rejected": "Abgelehnt"
+    },
+    "badge": {
+      "disconnected": "Frühere Verbindung",
+      "unread": "Neue Antwort",
+      "draftMessages": "Nicht gesendete Antworten: {n}",
+      "draftMessage": "Entwurf, nicht gesendet"
+    },
+    "create": {
+      "heading": "Neues Ticket",
+      "typeLegend": "Was möchtest du senden?",
+      "handbookFirst": "Viele Fragen beantwortet das Handbuch schon. Wähle ein Thema und schau zuerst dort nach.",
+      "topicLabel": "Thema deiner Frage",
+      "topicPlaceholder": "Thema wählen …",
+      "openChapter": "Kapitel „{topic}“ im Handbuch öffnen (neuer Tab)",
+      "notAnswered": "Das Handbuch beantwortet meine Frage nicht",
+      "titleLabel": "Titel",
+      "bodyLabel": "Beschreibung",
+      "bodyHint": "Beschreibe möglichst genau, was du erwartest und was stattdessen passiert.",
+      "stepsLabel": "Schritte zum Nachstellen",
+      "stepsHint": "Was hast du nacheinander getan, bis der Fehler aufgetreten ist?",
+      "nameLabel": "Anzeigename",
+      "nameHint": "Mit diesem Namen siehst du im Ticket aus. Du kannst ihn ändern.",
+      "submit": "Ticket senden",
+      "sending": "Wird gesendet …",
+      "discardTitle": "Eingaben verwerfen?",
+      "discardMessage": "Dein Ticket wurde noch nicht gesendet. Deine Eingaben gehen verloren.",
+      "discardOk": "Verwerfen"
+    },
+    "counter": "{n}/{max}",
+    "screenshots": {
+      "label": "Screenshots (optional)",
+      "hint": "Bis zu {count} Bilder, je höchstens {mb} MB. Erlaubt sind PNG, JPEG und WebP.",
+      "remove": "Screenshot {name} entfernen",
+      "removeShort": "Entfernen",
+      "choose": "Bilder auswählen",
+      "rejected": {
+        "type": "„{name}“ ist kein PNG, JPEG oder WebP.",
+        "size": "„{name}“ ist größer als {mb} MB.",
+        "count": "„{name}“ wurde nicht hinzugefügt: Es sind höchstens {count} Bilder erlaubt."
+      }
+    },
+    "logs": {
+      "heading": "Mitgesendetes Log",
+      "intro": "Bei einem Fehler sendet FilaMan diese Daten mit:",
+      "kind": {
+        "app": "App-Log mit Stacktraces, einschließlich der Plugins",
+        "drivers": "Zustand der Treiber deiner Drucker",
+        "environment": "Umgebung: Versionen, Datenbanktyp und installierte Plugins",
+        "browser": "Browserfehler: die letzten 50 aus diesem Browser"
+      },
+      "note": "Das Log ist höchstens 200 KB groß und wird vor dem Senden maskiert: Tokens, Passwörter, E-Mail-Adressen, IP- und MAC-Adressen, Seriennummern und Plugin-Geheimnisse. Das Log kann Auslassungen oder Lücken enthalten.",
+      "confirm": "Ich habe das gelesen und bin einverstanden.",
+      "preview": "Log-Vorschau anzeigen",
+      "previewLabel": "Vorschau des Logs",
+      "previewSize": "Größe: {size} Bytes"
+    },
+    "privacy": {
+      "sentTo": "Das Ticket wird an die FilaMan-DB ({host}) gesendet und dort gespeichert.",
+      "link": "Datenschutzerklärung"
+    },
+    "outdated": {
+      "title": "Deine Installation ist nicht auf dem neuesten Stand.",
+      "core": "Eine neuere FilaMan-Version ist verfügbar: {version}.",
+      "plugins": "Für diese Plugins gibt es Updates:",
+      "note": "Vielleicht ist das Problem dort schon behoben. Du kannst das Ticket trotzdem senden."
+    },
+    "validation": {
+      "required": "Bitte fülle dieses Feld aus.",
+      "length": "Bitte gib {min} bis {max} Zeichen ein.",
+      "chooseType": "Bitte wähle eine Art.",
+      "chooseTopic": "Bitte wähle ein Thema.",
+      "confirmLogs": "Bitte bestätige, dass du die Hinweise zum Log gelesen hast.",
+      "summary": "Bitte korrigiere die markierten Felder."
+    },
+    "draftSaved": "Als Entwurf gespeichert. Der Entwurf wird nicht automatisch gesendet; du kannst ihn erneut senden.",
+    "sent": {
+      "created": "Ticket gesendet.",
+      "replied": "Antwort gesendet.",
+      "resent": "Gesendet."
+    },
+    "sendFailed": "Senden fehlgeschlagen: {message}",
+    "sendFailedPlain": "Senden fehlgeschlagen.",
+    "retryIn": "Bitte versuche es in {wait} erneut.",
+    "detail": {
+      "back": "Zur Liste",
+      "description": "Beschreibung",
+      "steps": "Schritte zum Nachstellen",
+      "topic": "Handbuchthema",
+      "logSent": "Das Log wurde mitgesendet.",
+      "attachmentAlt": "Anhang {n}",
+      "messages": "Verlauf",
+      "noMessages": "Noch keine Nachrichten.",
+      "created": "Erstellt: {date}",
+      "sender": "Absender: {name}",
+      "closedAt": "Geschlossen: {date}",
+      "fixedIn": "Behoben in Version {version}",
+      "disconnected": "Dieses Ticket gehört zu einer früheren Support-Verbindung. Es wird nur noch lokal angezeigt und kann nur gelöscht werden.",
+      "draftNote": "Dieses Ticket wurde noch nicht gesendet.",
+      "resend": "Erneut senden",
+      "discard": "Verwerfen",
+      "close": "Ticket schließen",
+      "noReply": "Auf dieses Ticket kannst du nicht mehr antworten."
+    },
+    "author": {
+      "sender": "Du",
+      "support": "Support"
+    },
+    "reply": {
+      "heading": "Antworten",
+      "label": "Deine Antwort",
+      "submit": "Antwort senden",
+      "attachLog": "Aktuelles Log mitsenden"
+    },
+    "closed": "Ticket geschlossen.",
+    "deleted": "Ticket gelöscht.",
+    "delete": {
+      "title": "Ticket löschen?",
+      "message": "Das Ticket wird hier und in der FilaMan-DB samt Log und Screenshots gelöscht. Das lässt sich nicht rückgängig machen."
+    },
+    "discard": {
+      "title": "Entwurf verwerfen?",
+      "ticketMessage": "Der nicht gesendete Entwurf wird gelöscht.",
+      "messageMessage": "Die nicht gesendete Antwort wird gelöscht.",
+      "messageDone": "Entwurf verworfen."
+    },
+    "admin": {
+      "reset": "Support-Verbindung neu einrichten",
+      "resetTitle": "Support-Verbindung neu einrichten?",
+      "resetMessage": "FilaMan erzeugt eine neue Instanz-ID mit neuem Schlüssel. Bisherige Tickets bleiben hier als Kopie lesbar, können aber nicht mehr beantwortet und nicht mehr in der FilaMan-DB gelöscht werden. Neue Tickets laufen über die neue Verbindung.",
+      "resetOk": "Neu einrichten",
+      "resetDone": "Die Support-Verbindung wurde neu eingerichtet."
+    },
+    "error": {
+      "support_key_invalid": "Die Support-Verbindung wird von der FilaMan-DB abgelehnt (Schlüssel ungültig).",
+      "support_key_undecryptable": "Der gespeicherte Support-Schlüssel kann nicht gelesen werden.",
+      "keyInvalidAdmin": "Als Admin kannst du die Verbindung neu einrichten. Bisherige Tickets werden danach nur noch lokal angezeigt.",
+      "keyInvalidUser": "Wende dich an einen Admin, damit er die Support-Verbindung neu einrichtet.",
+      "support_ticket_disconnected": "Dieses Ticket gehört zu einer früheren Support-Verbindung und kann nur gelöscht werden.",
+      "support_rate_limited": "Du hast zu viele Anfragen gesendet. Bitte versuche es in {n} erneut.",
+      "support_sync_cooldown": "Der Abgleich ist gerade gesperrt. Bitte versuche es in {n} erneut.",
+      "support_too_many_drafts": "Es gibt schon zu viele nicht gesendete Entwürfe. Sende oder verwirf zuerst einige.",
+      "support_log_failed": "Das Log konnte nicht erstellt werden. Es wurde nichts gesendet.",
+      "log_confirmation_required": "Bitte bestätige zuerst die Hinweise zum Log.",
+      "validation_error": "Die Eingaben sind nicht gültig.",
+      "server": "Auf dem Server ist ein Fehler aufgetreten.",
+      "unknown": "Das hat nicht geklappt.",
+      "network": "Netzwerkfehler. Bitte versuche es erneut."
+    },
+    "topic": {
+      "dashboard": "Dashboard",
+      "manufacturers": "Hersteller",
+      "filaments": "Filamente",
+      "colors": "Farbverwaltung",
+      "spools": "Spulen",
+      "archive": "Archiv",
+      "spoolLog": "Spulenprotokoll",
+      "locations": "Lagerorte",
+      "printers": "Drucker",
+      "printJobs": "Druckjobs",
+      "analytics": "Analyse",
+      "amsView": "Slot-Ansicht",
+      "labels": "Etiketten drucken",
+      "filamentDb": "FilaMan-DB",
+      "fdbSend": "An FilaMan-DB senden",
+      "settings": "Einstellungen",
+      "settingsApiKeys": "API-Keys",
+      "admin": "Admin-Bereich",
+      "adminUsers": "Benutzerverwaltung",
+      "adminRoles": "Rollen und Berechtigungen",
+      "adminDevices": "Geräte",
+      "adminSystem": "System und Plugins",
+      "adminBackup": "Datenbank-Backup",
+      "adminOidc": "OIDC / SSO",
+      "adminAppSettings": "App-Einstellungen",
+      "adminSpoolmanImport": "Spoolman-Import",
+      "contents": "Anderes / Inhaltsverzeichnis"
     }
   }
 }

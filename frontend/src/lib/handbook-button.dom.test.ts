@@ -21,7 +21,9 @@ describe('placeHandbookButton', () => {
     expect(slot.lastElementChild).toBe(link)
     expect(link.hidden).toBe(false)
     expect(link.id).toBe('')
-    expect(link.getAttribute('href')).toContain('/Docs/')
+    expect(link.classList.contains('fm-help-menu')).toBe(true)
+    link.querySelector<HTMLButtonElement>('button')!.click()
+    expect(link.querySelector('[data-help-item="manual"]')!.getAttribute('href')).toContain('/Docs/')
   })
 
   it('uses the title slot on mobile and the action slot on desktop', () => {
@@ -55,8 +57,9 @@ describe('placeHandbookButton', () => {
     const link = placeHandbookButton()!
     expect(placeHandbookButton()).toBe(link)
     expect(document.querySelectorAll('.fm-help-btn').length).toBe(1)
-    link.dispatchEvent(new Event('pointerdown'))
-    expect(link.href).toBe('https://docu.filaman.app/Docs/De/07-Spulen#rfid-tags-einer-spule')
+    const manual = link.querySelector<HTMLAnchorElement>('[data-help-item="manual"]')!
+    manual.dispatchEvent(new Event('pointerdown'))
+    expect(manual.href).toBe('https://docu.filaman.app/Docs/De/07-Spulen#rfid-tags-einer-spule')
   })
 
   it('finds the innermost open data-handbook element', () => {
@@ -134,5 +137,101 @@ describe('dialog help buttons', () => {
     const dialog = document.querySelector('dialog')!
     expect(addDialogHelpButton(dialog, proto)).not.toBeNull()
     expect(addDialogHelpButton(dialog, proto)).toBeNull()
+  })
+})
+
+describe('help menu', () => {
+  beforeEach(() => { document.body.innerHTML = ''; localStorage.clear(); sessionStorage.clear(); setLang('de') })
+
+  const menu = (path = '/spools') => {
+    page('<div class="fm-list-toolbar"><h1>X</h1><div class="fm-list-controls" data-help-slot></div></div><input id="draft" value="unsaved"><dialog open data-handbook="spoolRfid"><div class="fm-section-header"><h2>d</h2></div></dialog>', path)
+    const wrap = placeHandbookButton()!
+    const button = wrap.querySelector<HTMLButtonElement>('button')!
+    const list = wrap.querySelector<HTMLElement>('[role="menu"]')!
+    const items = () => Array.from(list.querySelectorAll<HTMLAnchorElement>('[role="menuitem"]')).filter(a => !a.hidden)
+    return { wrap, button, list, items }
+  }
+  const key = (target: Element, name: string) => target.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }))
+
+  it('is a menu button with two items that open in a new tab without opener', () => {
+    const { button, list, items } = menu()
+    expect(button.getAttribute('aria-haspopup')).toBe('menu')
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+    expect(list.hidden).toBe(true)
+    expect(items().map(a => a.textContent)).toEqual(['Handbuch zu dieser Seite', 'Problem melden'])
+    for (const a of items()) {
+      expect(a.target).toBe('_blank')
+      expect(a.rel).toContain('noopener')
+    }
+  })
+
+  it('opens with click, focuses the first item and closes with Escape returning focus', () => {
+    const { button, list, items } = menu()
+    button.focus()
+    button.click()
+    expect(list.hidden).toBe(false)
+    expect(button.getAttribute('aria-expanded')).toBe('true')
+    expect(document.activeElement).toBe(items()[0])
+    key(items()[0], 'Escape')
+    expect(list.hidden).toBe(true)
+    expect(document.activeElement).toBe(button)
+  })
+
+  it('opens with the arrow keys and cycles, Home and End included', () => {
+    const { button, list, items } = menu()
+    button.focus()
+    key(button, 'ArrowUp')
+    expect(list.hidden).toBe(false)
+    expect(document.activeElement).toBe(items()[1])
+    key(items()[1], 'ArrowDown')
+    expect(document.activeElement).toBe(items()[0])
+    key(items()[0], 'ArrowUp')
+    expect(document.activeElement).toBe(items()[1])
+    key(items()[1], 'Home')
+    expect(document.activeElement).toBe(items()[0])
+    key(items()[0], 'End')
+    expect(document.activeElement).toBe(items()[1])
+    key(items()[1], 'Tab')
+    expect(list.hidden).toBe(true)
+  })
+
+  it('closes on a click outside and keeps unsaved input untouched', () => {
+    const { button, list } = menu()
+    button.click()
+    document.querySelector('#draft')!.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    expect(list.hidden).toBe(true)
+    expect((document.querySelector('#draft') as HTMLInputElement).value).toBe('unsaved')
+  })
+
+  it('points the manual item to the innermost open dialog', () => {
+    const { button, items } = menu('/spools')
+    button.click()
+    expect(items()[0].href).toBe('https://docu.filaman.app/Docs/De/07-Spulen#rfid-tags-einer-spule')
+  })
+
+  it('hands the browser errors over without putting them in the URL', () => {
+    sessionStorage.setItem('filaman-client-errors', JSON.stringify([{ kind: 'error', time: new Date().toISOString(), message: 'boom' }]))
+    const { button, items } = menu('/spools/42')
+    button.click()
+    const url = new URL(items()[1].href, 'http://localhost')
+    expect(url.pathname).toBe('/support')
+    expect(url.searchParams.get('report')).toBe('1')
+    expect(url.searchParams.get('handoff')).toMatch(/^[a-f0-9]{32}$/)
+    expect(url.search).not.toContain('boom')
+    expect(url.search).not.toContain('42')
+    const stored = JSON.parse(localStorage.getItem(`filaman-support-handoff:${url.searchParams.get('handoff')}`)!)
+    expect(stored.page).toBe('/spools/:id')
+    expect(stored.errors[0].message).toBe('boom')
+  })
+
+  it('on the support page the question mark opens the manual directly, without a menu', () => {
+    page('<div class="fm-list-toolbar"><h1>X</h1><div class="fm-list-controls" data-help-slot></div></div>', '/support')
+    const link = placeHandbookButton()!
+    expect(link.tagName).toBe('A')
+    expect(link.querySelector('[role="menu"]')).toBeNull()
+    expect(link.classList.contains('fm-help-btn')).toBe(true)
+    expect((link as HTMLAnchorElement).href).toContain('https://docu.filaman.app/Docs/De/')
+    expect(link.getAttribute('aria-label')).toBeNull()
+    expect(placeHandbookButton()).toBe(link)
   })
 })

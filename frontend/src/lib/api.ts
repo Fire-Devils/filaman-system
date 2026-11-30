@@ -1,5 +1,6 @@
 import { getAbortSignal } from './abort'
 import { recordApiFailure } from './client-errors'
+import { rememberServerError } from './support-report'
 import type { ColumnFilterValue } from './table-column-filters'
 
 const API_BASE = '/api/v1'
@@ -18,7 +19,7 @@ export class ApiError extends Error {
   /** The `detail` object of the response, for codes that send extra fields (e.g. `preset_names`). */
   detail?: Record<string, unknown>
 
-  constructor(status: number, code: string, message: string, detail?: Record<string, unknown>, readonly retryAfter: string | null = null) {
+  constructor(status: number, code: string, message: string, detail?: Record<string, unknown>, readonly retryAfter: string | null = null, readonly requestId: string | null = null) {
     super(message)
     this.name = 'ApiError'
     this.status = status
@@ -84,8 +85,10 @@ export async function request<T>(path: string, options: ApiRequestOptions = {}):
       (typeof detail === 'string' ? detail : '') ||
       errorBody?.message ||
       `HTTP ${response.status}`
-    throw new ApiError(response.status, code, message, typeof detail === 'object' && detail ? detail : undefined,
-      response.headers.get('Retry-After'))
+    const error = new ApiError(response.status, code, message, typeof detail === 'object' && detail ? detail : undefined,
+      response.headers.get('Retry-After'), response.headers?.get?.('X-Request-Id') ?? null)
+    rememberServerError(error, url)
+    throw error
   }
 
   if (response.status === 204) {

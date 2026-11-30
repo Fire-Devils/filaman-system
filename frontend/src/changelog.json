@@ -5,12 +5,18 @@
       "date": "",
       "changes": {
         "de": [
+          { "type": "feature", "text": "Neu: Support direkt in FilaMan! Melde Fehler, schick Wünsche oder stell Fragen, ganz ohne Konto: einfach im Menü auf „Support“ klicken. Deine Nachricht geht direkt an das FilaMan-Team. Antworten, Status und „Behoben in Version“ siehst du in FilaMan, ein Badge im Menü zeigt neue Antworten. Screenshots kannst du gleich mitschicken, und deine Tickets sehen nur du und das Team." },
+          { "type": "feature", "text": "Support: Fehlermeldungen senden nach Bestätigung ein Log mit (höchstens 200 KB, vor dem Senden maskiert). Dafür schreibt FilaMan jetzt kleine Log-Dateien in sein Datenverzeichnis, höchstens 2 MB je Prozess." },
+          { "type": "feature", "text": "Hilfe: Das Fragezeichen im Seitenkopf bietet neben dem Handbuch jetzt „Problem melden“ an. Derselbe Link steht auch in Fehlerdialogen bei unerwarteten Serverfehlern." },
           { "type": "feature", "text": "Filamente: Die Liste hat eine neue, optionale Spalte „Restgewicht gesamt“ mit der Summe aller Spulen (ohne archivierte und leere). In der nach Filament gruppierten Spulenliste steht die Summe auch in der Gruppenzeile." },
           { "type": "feature", "text": "Filamente: Mit dem neuen Schalter „Nur vorrätige“ zeigt die Liste nur Filamente, von denen noch etwas da ist. Archivierte und leere Spulen zählen nicht, Spulen ohne bekanntes Gewicht schon." },
           { "type": "improved", "text": "Spulen und Filamente: „Nach Filament gruppieren“ und „Nach Hersteller gruppieren“ stehen jetzt direkt neben der Suche statt im Filterfenster der Spalte." },
           { "type": "fix", "text": "Hinter Cloudflare mit aktivem Rocket Loader blieben Seiten beim Wechsel leer, bis man sie neu lud. FilaMan schließt seine Skripte jetzt von Rocket Loader aus." }
         ],
         "en": [
+          { "type": "feature", "text": "New: support right inside FilaMan! Report bugs, send feature requests or ask questions, no account needed: just click \"Support\" in the menu. Your message goes straight to the FilaMan team. Replies, status and \"Fixed in version\" show up in FilaMan, and a badge in the menu points out new replies. You can attach screenshots, and only you and the team can see your tickets." },
+          { "type": "feature", "text": "Support: after confirmation, bug reports include a log (at most 200 KB, masked before sending). For this, FilaMan now writes small log files to its data directory, at most 2 MB per process." },
+          { "type": "feature", "text": "Help: besides the manual, the question mark in the page header now offers \"Report a problem\". The same link also appears in error dialogs for unexpected server errors." },
           { "type": "feature", "text": "Filaments: the list has a new optional column \"Total remaining\" with the sum of all spools (excluding archived and empty ones). In the spool list grouped by filament, the sum also appears in the group row." },
           { "type": "feature", "text": "Filaments: the new \"Only in stock\" switch makes the list show only filaments of which something is left. Archived and empty spools do not count, spools with unknown weight do." },
           { "type": "improved", "text": "Spools and filaments: \"Group by Filament\" and \"Group by Manufacturer\" now sit right next to the search instead of in the column's filter panel." },

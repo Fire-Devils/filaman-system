@@ -90,7 +90,7 @@ try {
       assert.ok(nameWidth < 320, `Name column contracts before scrolling: ${nameWidth}px`)
     }
     const help = page.locator('.fm-list-toolbar .fm-help-btn:not(.fm-help-btn--dialog)')
-    assert.equal(await help.evaluate(link => link.parentElement.hasAttribute('data-mobile-help-slot')), width <= 640)
+    assert.equal(await help.evaluate(link => (link.closest('.fm-help-menu') ?? link).parentElement.hasAttribute('data-mobile-help-slot')), width <= 640)
     // The last header action ends at the table edge.
     const actionRight = await page.locator('.fm-list-controls').evaluate(controls => controls.lastElementChild.getBoundingClientRect().right)
     const tableRight = await page.locator('.fm-colors-table').evaluate(card => card.getBoundingClientRect().right)

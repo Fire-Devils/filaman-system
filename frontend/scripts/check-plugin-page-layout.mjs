@@ -139,7 +139,7 @@ try {
     await page.setViewportSize({ width, height: 1000 })
     await page.waitForFunction(mobile => {
       const help = document.querySelector('.fm-admin-toolbar .fm-help-btn')
-      return help?.parentElement?.hasAttribute('data-mobile-help-slot') === mobile
+      return (help?.closest('.fm-help-menu') ?? help)?.parentElement?.hasAttribute('data-mobile-help-slot') === mobile
     }, width <= 640)
     const layout = await page.locator('#plugins-table').evaluate(tbody => {
       const brokenWords = []

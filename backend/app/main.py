@@ -60,6 +60,7 @@ _TAKEOVER_INTERVAL = 1  # seconds
 _FIRMWARE_IMPORT_FIRST_DELAY = 5 * 60
 _FIRMWARE_IMPORT_INTERVAL = 6 * 60 * 60
 _FILAMENTDB_CONTRIB_INTERVAL = 30 * 60
+_SUPPORT_SYNC_INTERVAL = 60 * 60
 _INVENTORY_SNAPSHOT_INTERVAL = 60 * 60
 _LABEL_ASSET_CLEANUP_INTERVAL = 24 * 60 * 60
 _LABEL_ASSET_REQUEST_BYTES = 6 * 1024 * 1024
@@ -252,6 +253,40 @@ async def _filamentdb_contributions_loop() -> None:
             raise
         except Exception:
             logger.exception("FilaMan-DB contribution refresh failed (will retry later)")
+
+
+async def _support_sync_loop() -> None:
+    """Sync support tickets hourly (primary worker only), only while a ticket is open.
+
+    The first run is delayed by a stable offset per installation. Without an open
+    ticket no request is made at all.
+    """
+    from sqlalchemy import select
+
+    from app.core.database import async_session_maker
+    from app.models import AppSettings
+    from app.services import support_service
+
+    try:
+        async with async_session_maker() as db:
+            offset = support_service.instance_offset_seconds(
+                await db.scalar(select(AppSettings.instance_id).where(AppSettings.id == 1))
+            )
+    except Exception:
+        offset = 0
+    delay = _SUPPORT_SYNC_INTERVAL + offset
+    while True:
+        await asyncio.sleep(delay)
+        delay = _SUPPORT_SYNC_INTERVAL if _is_primary else _TAKEOVER_INTERVAL
+        if not _is_primary or worker_is_draining():
+            continue
+        try:
+            if await support_service.has_open_tickets():
+                await support_service.run_sync_once()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Support ticket sync failed (will retry later)")
 
 
 async def _cleanup_stale_label_assets() -> None:
@@ -512,6 +547,7 @@ async def lifespan(app: FastAPI):
         firmware_task = asyncio.create_task(_firmware_auto_import_loop())
         contrib_task = asyncio.create_task(_filamentdb_contributions_loop())
         snapshot_task = asyncio.create_task(_inventory_snapshot_loop())
+        support_task = asyncio.create_task(_support_sync_loop())
 
         try:
             logger.info("FilaMan backend started")
@@ -519,7 +555,7 @@ async def lifespan(app: FastAPI):
         finally:
             logger.info("Shutting down FilaMan backend...")
             await finish_on_cancel(_shutdown_workers(
-                    watchdog_task, display_task, firmware_task, contrib_task, snapshot_task
+                    watchdog_task, display_task, firmware_task, contrib_task, snapshot_task, support_task
                 ))
             logger.info("FilaMan backend stopped")
 

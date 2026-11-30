@@ -139,6 +139,11 @@ const panel = pagePanel ?? (Astro.url.pathname.replace(/\/$/, '') === '/settings
               <span class="fm-nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:20px;height:20px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg></span>
               <span data-i18n="nav.spoolLog">Spool Log</span>
             </a>
+            <a href="/support" id="support-nav-item" class="fm-nav-item">
+              <span class="fm-nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:20px;height:20px;"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><path d="m4.93 4.93 4.24 4.24"/><path d="m14.83 9.17 4.24-4.24"/><path d="m14.83 14.83 4.24 4.24"/><path d="m9.17 14.83-4.24 4.24"/></svg></span>
+              <span data-i18n="nav.support">Support</span>
+              <i class="fm-nav-badge" aria-hidden="true" hidden></i>
+            </a>
 
             <div id="plugin-nav" class="sidebar-plugin-group" hidden>
               <hr class="fm-divider" data-sidebar-header />
@@ -296,6 +301,7 @@ const panel = pagePanel ?? (Astro.url.pathname.replace(/\/$/, '') === '/settings
       <div class="fm-modal">
         <h3 id="fm-confirm-title" class="fm-modal-title"></h3>
         <p id="fm-confirm-message" class="fm-modal-message"></p>
+        <p class="fm-modal-report-row" hidden><a id="fm-confirm-report" class="fm-modal-report" target="_blank" rel="noopener noreferrer"></a></p>
         <label id="fm-confirm-checkbox-row" class="fm-modal-checkbox" style="display:none">
           <input type="checkbox" id="fm-confirm-checkbox" />
           <span id="fm-confirm-checkbox-label"></span>
@@ -320,6 +326,8 @@ const panel = pagePanel ?? (Astro.url.pathname.replace(/\/$/, '') === '/settings
       import { setupPcPrintPrompt } from '../lib/label-pc-print-prompt'
       import { setupSidebar } from '../lib/sidebar'
       import { setupHandbookButton } from '../lib/handbook-button'
+      import { refreshSupportBadge } from '../lib/support-badge'
+      import { buildReportUrl, mayOfferReportLink, takeServerErrorFor } from '../lib/support-report'
       import { pluginNavChangedEvent, type PluginNavChange } from '../lib/plugin-nav'
       import { loginUrlWithNext } from '../lib/login-redirect'
       import {
@@ -382,12 +390,24 @@ const panel = pagePanel ?? (Astro.url.pathname.replace(/\/$/, '') === '/settings
         let resolveFn: ((v: ModalResult) => void) | null = null
         let checkboxMode = false
         let returnFocus: HTMLElement | null = null
+        const reportRow = overlay.querySelector<HTMLElement>('.fm-modal-report-row')!
+        const reportLink = document.getElementById('fm-confirm-report') as HTMLAnchorElement
+        // Set by fmAlert for one unexpected server error (HTTP 500): offers "Report a problem" with its request id.
+        let pendingReportId: string | null = null
+        reportLink.addEventListener('click', () => { if (reportLink.dataset.requestId) reportLink.href = buildReportUrl({ requestId: reportLink.dataset.requestId }) })
 
         function openModal(title: string, message: string, okLabel: string, cancelLabel: string | null, isDanger: boolean): Promise<boolean>
         function openModal(title: string, message: string, okLabel: string, cancelLabel: string | null, isDanger: boolean, checkbox: ModalCheckbox | undefined): Promise<ModalResult>
         function openModal(title: string, message: string, okLabel: string, cancelLabel: string | null, isDanger: boolean, checkbox?: ModalCheckbox): Promise<ModalResult> {
           titleEl.textContent = title
           messageEl.textContent = message
+          reportRow.hidden = pendingReportId === null
+          if (pendingReportId !== null) {
+            reportLink.dataset.requestId = pendingReportId
+            reportLink.href = buildReportUrl({ requestId: pendingReportId })
+            reportLink.textContent = t('nav.reportProblem')
+          }
+          pendingReportId = null
           okBtn.textContent = okLabel
           okBtn.className = isDanger ? 'fm-btn fm-btn-danger' : 'fm-btn fm-btn-primary'
 
@@ -463,6 +483,8 @@ const panel = pagePanel ?? (Astro.url.pathname.replace(/\/$/, '') === '/settings
 
         // fmAlert(message) – replacement for window.alert()
         layoutWindow.__fmAlert = function(message: string): Promise<boolean> {
+          const requestId = takeServerErrorFor(message)
+          if (requestId && mayOfferReportLink(location.pathname)) pendingReportId = requestId
           return openModal(t('common.errorTitle') || 'Error', message, t('common.close'), null, false)
         }
 
@@ -550,6 +572,7 @@ const panel = pagePanel ?? (Astro.url.pathname.replace(/\/$/, '') === '/settings
           }
           sidebar.setAdmin(!adminNav.classList.contains('invisible'))
           void checkSystemVersion(user, signal)
+          if (!embedded) void refreshSupportBadge()
           void loadPluginNav()
 
           // Auth succeeded — reveal page content

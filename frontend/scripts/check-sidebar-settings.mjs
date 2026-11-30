@@ -169,7 +169,7 @@ try {
       const feedback = header.querySelector('.sidebar-settings-feedback').getBoundingClientRect()
       const buttons = header.querySelector('.fm-list-controls').getBoundingClientRect()
       const help = header.querySelector('.fm-help-btn')
-      if (help?.parentElement.hasAttribute('data-mobile-help-slot') !== (innerWidth <= 640)) return false
+      if ((help?.closest('.fm-help-menu') ?? help)?.parentElement.hasAttribute('data-mobile-help-slot') !== (innerWidth <= 640)) return false
       if (Math.abs(tables.right - buttons.right) >= 1) return false
       const centerY = rect => rect.top + rect.height / 2
       if (innerWidth <= 599) return feedback.bottom <= buttons.top

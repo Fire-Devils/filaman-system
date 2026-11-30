@@ -146,7 +146,7 @@ async def test_lifespan_survives_instance_id_failure(monkeypatch, tmp_path):
     monkeypatch.setattr(main, "MANUFACTURER_LOGO_DIR", tmp_path)
     monkeypatch.setattr(main, "_try_primary_lock", lambda: False)
     for name in ("_driver_watchdog", "_display_snapshot_loop", "_firmware_auto_import_loop",
-                 "_filamentdb_contributions_loop", "_inventory_snapshot_loop"):
+                 "_filamentdb_contributions_loop", "_inventory_snapshot_loop", "_support_sync_loop"):
         async def idle():
             await asyncio.sleep(3600)
         monkeypatch.setattr(main, name, idle)

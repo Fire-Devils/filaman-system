@@ -1,6 +1,6 @@
 """AppSettings model for global application configuration."""
 
-from sqlalchemy import Boolean, Float, String
+from sqlalchemy import Boolean, Float, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TimestampMixin
@@ -56,3 +56,6 @@ class AppSettings(Base, TimestampMixin):
     # Random installation ID sent to the FilaMan-DB (only to count installations).
     # Never exposed through the API. Created once, not derived from any user data.
     instance_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # Secret that binds this installation to its support tickets at the FilaMan-DB
+    # (Fernet-encrypted). Never exposed through the API, logs or backup exports.
+    support_key_enc: Mapped[str | None] = mapped_column(Text, nullable=True)

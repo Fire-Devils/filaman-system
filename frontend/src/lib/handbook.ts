@@ -212,3 +212,11 @@ export function getHandbookUrl(opts: { pathname: string; lang?: string | null; d
   const key = isHandbookKey(opts.dialogKey) ? opts.dialogKey : routeToKey(opts.pathname)
   return handbookUrlForKey(key, opts.lang)
 }
+
+/** Chapters offered as topics when a support question is started (label: `support.topic.<key>`). */
+export const supportHandbookTopics = [
+  'dashboard', 'manufacturers', 'filaments', 'colors', 'spools', 'archive', 'spoolLog', 'locations',
+  'printers', 'printJobs', 'analytics', 'amsView', 'labels', 'filamentDb', 'fdbSend', 'settings',
+  'settingsApiKeys', 'admin', 'adminUsers', 'adminRoles', 'adminDevices', 'adminSystem', 'adminBackup',
+  'adminOidc', 'adminAppSettings', 'adminSpoolmanImport', 'contents',
+] as const satisfies readonly HandbookKey[]

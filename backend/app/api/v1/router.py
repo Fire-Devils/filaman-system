@@ -39,6 +39,7 @@ from app.api.v1.spools import (
     router_spool_measurements,
     router_spools,
 )
+from app.api.v1.support import router as support_router
 from app.api.v1.system import public_router as plugin_public_router
 from app.api.v1.system import router as system_router
 from app.api.v1.system_extra_fields import router as system_extra_fields_router
@@ -69,6 +70,7 @@ api_router.include_router(router_spools)
 api_router.include_router(router_spool_measurements)
 api_router.include_router(spool_link_suggestions_router)
 api_router.include_router(me_router)
+api_router.include_router(support_router)
 api_router.include_router(me_api_keys_router)
 api_router.include_router(label_presets_router)
 api_router.include_router(label_assets_router)

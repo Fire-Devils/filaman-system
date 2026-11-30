@@ -1,8 +1,9 @@
 import { getHandbookUrl, findOpenHandbookKey, isHandbookKey } from './handbook'
-import { getLang } from './i18n'
+import { getLang, t } from './i18n'
+import { buildReportUrl, mayOfferReportLink } from './support-report'
 
 const TOOLBARS = '.fm-list-toolbar, .fm-admin-toolbar, .dashboard-header'
-const PAGE_HELP_LINK = '.fm-help-btn:not(.fm-help-btn--dialog)'
+const PAGE_HELP_LINK = '.fm-help-menu, .fm-help-btn:not(.fm-help-btn--dialog)'
 const MOBILE_HELP_SLOT = '[data-mobile-help-slot]'
 const MOBILE_HELP_QUERY = '(max-width: 640px)'
 
@@ -33,37 +34,155 @@ export function updateHandbookHref(link: HTMLAnchorElement): void {
   })
 }
 
+let menuSequence = 0
+
 /**
- * The layout renders one hidden prototype link. Pages are swapped without a reload
- * (ClientRouter), so a fresh clone is attached to the new page header every time.
+ * The page help button is a small menu (ARIA menu button pattern): "Manual for this page" and
+ * "Report a problem". Both items open in a new tab, so unsaved input on the page stays intact.
  */
-export function placeHandbookButton(root: ParentNode = document): HTMLAnchorElement | null {
+export function createHelpMenu(proto: HTMLAnchorElement): HTMLElement {
+  const id = `fm-help-menu-${++menuSequence}`
+  const wrap = document.createElement('div')
+  wrap.className = 'fm-help-menu'
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = 'fm-btn fm-btn-outline fm-help-btn fm-help-menu-btn'
+  button.setAttribute('aria-haspopup', 'menu')
+  button.setAttribute('aria-expanded', 'false')
+  button.setAttribute('aria-controls', id)
+  button.setAttribute('aria-label', t('nav.help'))
+  button.title = t('nav.help')
+  proto.querySelectorAll('svg').forEach(svg => button.append(svg.cloneNode(true)))
+
+  const list = document.createElement('div')
+  list.className = 'fm-help-menu-list'
+  list.id = id
+  list.hidden = true
+  list.setAttribute('role', 'menu')
+  list.setAttribute('aria-label', t('nav.help'))
+
+  const item = (name: string, label: string) => {
+    const a = document.createElement('a')
+    a.className = 'fm-help-menu-item'
+    a.dataset.helpItem = name
+    a.setAttribute('role', 'menuitem')
+    a.tabIndex = -1
+    a.target = '_blank'
+    a.rel = 'noopener noreferrer'
+    a.textContent = label
+    return a
+  }
+  const manual = item('manual', t('nav.handbookThisPage'))
+  const report = item('report', t('nav.reportProblem'))
+  list.append(manual, report)
+  wrap.append(button, list)
+
+  const items = () => [manual, report].filter(a => !a.hidden)
+  const refreshManual = () => updateHandbookHref(manual)
+  const refreshReport = () => { report.href = buildReportUrl() }
+  const refresh = () => {
+    report.hidden = !mayOfferReportLink(location.pathname)
+    refreshManual()
+    if (!report.hidden) refreshReport()
+  }
+  for (const type of ['pointerdown', 'focus', 'mouseenter', 'click', 'contextmenu', 'auxclick'] as const) manual.addEventListener(type, refreshManual)
+  for (const type of ['click', 'contextmenu', 'auxclick'] as const) report.addEventListener(type, refreshReport)
+
+  const isOpen = () => !list.hidden
+  function place() {
+    list.style.insetInlineStart = ''
+    list.style.insetInlineEnd = ''
+    const rect = list.getBoundingClientRect()
+    if (rect.width && (rect.left < 8 || rect.right > window.innerWidth - 8)) {
+      list.style.insetInlineStart = '0'
+      list.style.insetInlineEnd = 'auto'
+    }
+  }
+  function open(which: 'first' | 'last' = 'first') {
+    refresh()
+    list.hidden = false
+    button.setAttribute('aria-expanded', 'true')
+    place()
+    const all = items()
+    ;(which === 'last' ? all[all.length - 1] : all[0])?.focus()
+  }
+  function close(returnFocus: boolean) {
+    if (!isOpen()) return
+    list.hidden = true
+    button.setAttribute('aria-expanded', 'false')
+    if (returnFocus) button.focus()
+  }
+
+  button.addEventListener('click', () => (isOpen() ? close(true) : open('first')))
+  button.addEventListener('keydown', event => {
+    if (event.key === 'ArrowDown') { event.preventDefault(); open('first') }
+    else if (event.key === 'ArrowUp') { event.preventDefault(); open('last') }
+    else if (event.key === 'Escape' && isOpen()) { event.preventDefault(); close(true) }
+  })
+  list.addEventListener('keydown', event => {
+    const all = items()
+    const index = all.indexOf(document.activeElement as HTMLAnchorElement)
+    switch (event.key) {
+      case 'ArrowDown': event.preventDefault(); all[(index + 1) % all.length]?.focus(); break
+      case 'ArrowUp': event.preventDefault(); all[(index - 1 + all.length) % all.length]?.focus(); break
+      case 'Home': event.preventDefault(); all[0]?.focus(); break
+      case 'End': event.preventDefault(); all[all.length - 1]?.focus(); break
+      case 'Escape': event.preventDefault(); close(true); break
+      case 'Tab': close(false); break
+      case ' ': event.preventDefault(); (document.activeElement as HTMLElement | null)?.click(); break
+    }
+  })
+  list.addEventListener('click', () => { setTimeout(() => close(true), 0) })
+
+  const outside = (event: Event) => {
+    if (!wrap.isConnected) {
+      document.removeEventListener('pointerdown', outside, true)
+      document.removeEventListener('focusin', outside, true)
+      return
+    }
+    if (isOpen() && !wrap.contains(event.target as Node)) close(false)
+  }
+  document.addEventListener('pointerdown', outside, true)
+  document.addEventListener('focusin', outside, true)
+  return wrap
+}
+
+export function createHelpLink(proto: HTMLAnchorElement): HTMLAnchorElement {
+  const link = proto.cloneNode(true) as HTMLAnchorElement
+  link.removeAttribute('id')
+  link.hidden = false
+  link.classList.add('fm-help-btn')
+  link.rel = 'noopener noreferrer'
+  for (const type of ['pointerdown', 'focus', 'mouseenter', 'click', 'contextmenu'] as const) link.addEventListener(type, () => updateHandbookHref(link))
+  updateHandbookHref(link)
+  return link
+}
+
+/**
+ * The layout renders one hidden prototype link (its icon and href are the template). Pages are
+ * swapped without a reload (ClientRouter), so a fresh menu is attached to the new page header
+ * every time.
+ */
+export function placeHandbookButton(root: ParentNode = document): HTMLElement | null {
   const proto = root.querySelector<HTMLAnchorElement>('#fm-handbook-proto')
   const main = root.querySelector('main')
   if (!proto || !main) return null
   const slot = findHelpSlot(main, window.matchMedia(MOBILE_HELP_QUERY).matches)
   if (!slot) return null
-  const existing = main.querySelector<HTMLAnchorElement>(PAGE_HELP_LINK)
+  const existing = main.querySelector<HTMLElement>(PAGE_HELP_LINK)
   if (existing) {
     if (existing.parentElement !== slot.parent) {
-      const focused = existing === document.activeElement
+      const focused = existing.contains(document.activeElement) ? document.activeElement as HTMLElement : null
       slot.parent.append(existing)
-      if (focused) existing.focus({ preventScroll: true })
+      focused?.focus({ preventScroll: true })
     }
     return existing
   }
-  const link = proto.cloneNode(true) as HTMLAnchorElement
-  link.removeAttribute('id')
-  link.hidden = false
-  link.classList.add('fm-help-btn')
+  // With a single entry (the support page itself) the button just opens the manual.
+  const menu = mayOfferReportLink(location.pathname) ? createHelpMenu(proto) : createHelpLink(proto)
   if (slot.row) slot.parent.classList.add('fm-help-row')
-  slot.parent.append(link)
-  const refresh = () => updateHandbookHref(link)
-  for (const type of ['pointerdown', 'focus', 'mouseenter', 'click', 'contextmenu'] as const) {
-    link.addEventListener(type, refresh)
-  }
-  refresh()
-  return link
+  slot.parent.append(menu)
+  return menu
 }
 
 /**

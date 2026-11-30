@@ -93,6 +93,29 @@ Neighbouring rules:
   and the community profile search use `PrincipalDep`. The contribution list
   shows the caller's own submissions; holders of `admin:system` see all.
 
+## Support tickets (`/api/v1/support`)
+
+Support tickets go to the FilaMan-DB (contract: [support-messages.md](support-messages.md)).
+They have **no permission key** of their own, on purpose: every logged-in user may
+send, like a bug report from any user.
+
+- Every endpoint depends on `support_user` (`backend/app/api/v1/support.py`): a
+  logged-in **browser session** only. API keys and devices get `403
+  support_session_required` (never 401, which the frontend treats as logout).
+- Tickets are strictly **per user**. A foreign ticket, message or attachment id is
+  `404`, for admins too; ownership is checked before anything is read from disk or
+  fetched from the FilaMan-DB. Admins cannot read other users' tickets here.
+- `POST /support/log-preview` and `POST /support/reset-connection` additionally need
+  `admin:system` (`AdminSupportUser`, a dependency in the function head). The preview
+  is only for transparency; non-admins send the same masked log, collected on the server.
+- Errors of the FilaMan-DB are never passed on as 401: an invalid support key is `409
+  support_key_invalid` (no automatic new ID; an admin resets the connection), a limit
+  is `429` with `Retry-After`, an outage is `502`/`504` and the ticket stays a draft.
+- The support key (`app_settings.support_key_enc`, Fernet via `core/app_secret.py`) and
+  the local ticket tables are not part of the backup export; a restore keeps this
+  installation's key and instance ID and drops local tickets (they point at user ids
+  of the old installation).
+
 ## API keys are self-service
 
 `backend/app/api/v1/me_api_keys.py` (create, list, delete) preserves ownership-based

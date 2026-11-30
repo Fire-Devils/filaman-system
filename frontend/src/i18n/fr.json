@@ -27,6 +27,10 @@
     "toggleSidebar": "Afficher ou masquer le menu",
     "plugins": "Plugins",
     "updateAvailable": "Mise à jour disponible",
+    "support": "Support",
+    "help": "Aide",
+    "handbookThisPage": "Manuel de cette page",
+    "reportProblem": "Signaler un problème",
     "printJobs": "Travaux d'impression",
     "analytics": "Analyse"
   },
@@ -3521,6 +3525,222 @@
       "new_material": "Matériau (nouveau)",
       "filament_id": "Filament",
       "printer_model_id": "Modèle d'imprimante"
+    }
+  },
+  "support": {
+    "title": "Support",
+    "newTicket": "Nouveau ticket",
+    "nav": {
+      "unread": "Réponses non lues : {n}"
+    },
+    "sync": {
+      "button": "Synchroniser maintenant",
+      "last": "Dernière synchronisation : {date}",
+      "never": "Pas encore synchronisé",
+      "wait": "Nouvelle synchronisation possible dans {wait}",
+      "done": "Synchronisé."
+    },
+    "wait": {
+      "seconds": "{n} s",
+      "minutes": "{n} min"
+    },
+    "list": {
+      "heading": "Vos tickets",
+      "empty": "Vous n'avez pas encore de ticket. Avec « Nouveau ticket », vous pouvez signaler un bogue, proposer une fonction ou poser une question.",
+      "updated": "Mis à jour : {date}"
+    },
+    "type": {
+      "bug": "Bogue",
+      "feature": "Suggestion",
+      "question": "Question",
+      "bugHint": "Quelque chose ne fonctionne pas comme prévu. Le journal est envoyé avec le ticket.",
+      "featureHint": "Vous souhaitez une nouvelle fonction ou une amélioration.",
+      "questionHint": "Vous avez besoin d'aide. Nous consultons d'abord le manuel ensemble."
+    },
+    "status": {
+      "draft": "Brouillon",
+      "new": "Nouveau",
+      "waiting_for_user": "En attente de votre réponse",
+      "todo": "Planifié",
+      "in_progress": "En cours",
+      "done": "Terminé",
+      "rejected": "Refusé"
+    },
+    "badge": {
+      "disconnected": "Ancienne connexion",
+      "unread": "Nouvelle réponse",
+      "draftMessages": "Réponses non envoyées : {n}",
+      "draftMessage": "Brouillon, non envoyé"
+    },
+    "create": {
+      "heading": "Nouveau ticket",
+      "typeLegend": "Que souhaitez-vous envoyer ?",
+      "handbookFirst": "Le manuel répond déjà à beaucoup de questions. Choisissez un sujet et consultez-le d’abord.",
+      "topicLabel": "Sujet de votre question",
+      "topicPlaceholder": "Choisir un sujet …",
+      "openChapter": "Ouvrir le chapitre « {topic} » du manuel (nouvel onglet)",
+      "notAnswered": "Le manuel ne répond pas à ma question",
+      "titleLabel": "Titre",
+      "bodyLabel": "Description",
+      "bodyHint": "Décrivez le plus précisément possible ce que vous attendez et ce qui se passe à la place.",
+      "stepsLabel": "Étapes pour reproduire",
+      "stepsHint": "Qu'avez-vous fait, étape par étape, jusqu'à l'apparition du bogue ?",
+      "nameLabel": "Nom affiché",
+      "nameHint": "Ce nom apparaît sur le ticket. Vous pouvez le modifier.",
+      "submit": "Envoyer le ticket",
+      "sending": "Envoi …",
+      "discardTitle": "Abandonner la saisie ?",
+      "discardMessage": "Votre ticket n'a pas encore été envoyé. Votre saisie sera perdue.",
+      "discardOk": "Abandonner"
+    },
+    "counter": "{n}/{max}",
+    "screenshots": {
+      "label": "Captures d'écran (facultatif)",
+      "hint": "Jusqu'à {count} images de {mb} Mo maximum chacune. PNG, JPEG et WebP sont acceptés.",
+      "remove": "Supprimer la capture d'écran {name}",
+      "removeShort": "Supprimer",
+      "choose": "Choisir des images",
+      "rejected": {
+        "type": "« {name} » n'est pas une image PNG, JPEG ou WebP.",
+        "size": "« {name} » dépasse {mb} Mo.",
+        "count": "« {name} » n'a pas été ajouté : {count} images au maximum sont autorisées."
+      }
+    },
+    "logs": {
+      "heading": "Journal envoyé avec le ticket",
+      "intro": "Pour un bogue, FilaMan envoie ces données :",
+      "kind": {
+        "app": "Journal de l'application avec traces de pile, y compris les plugins",
+        "drivers": "État des pilotes de vos imprimantes",
+        "environment": "Environnement : versions, type de base de données et plugins installés",
+        "browser": "Erreurs du navigateur : les 50 dernières de ce navigateur"
+      },
+      "note": "Le journal fait 200 Ko au maximum et est masqué avant l'envoi : jetons, mots de passe, adresses e-mail, adresses IP et MAC, numéros de série et secrets des plugins. Le journal peut comporter des omissions ou des lacunes.",
+      "confirm": "J'ai lu ces informations et j'accepte.",
+      "preview": "Afficher l'aperçu du journal",
+      "previewLabel": "Aperçu du journal",
+      "previewSize": "Taille : {size} octets"
+    },
+    "privacy": {
+      "sentTo": "Le ticket est envoyé à FilaMan-DB ({host}) et y est enregistré.",
+      "link": "Politique de confidentialité"
+    },
+    "outdated": {
+      "title": "Votre installation n'est pas à jour.",
+      "core": "Une version plus récente de FilaMan est disponible : {version}.",
+      "plugins": "Ces plugins ont des mises à jour :",
+      "note": "Le problème y est peut-être déjà corrigé. Vous pouvez tout de même envoyer le ticket."
+    },
+    "validation": {
+      "required": "Veuillez remplir ce champ.",
+      "length": "Veuillez saisir de {min} à {max} caractères.",
+      "chooseType": "Veuillez choisir un type.",
+      "chooseTopic": "Veuillez choisir un sujet.",
+      "confirmLogs": "Veuillez confirmer que vous avez lu les informations sur le journal.",
+      "summary": "Veuillez corriger les champs signalés."
+    },
+    "draftSaved": "Enregistré comme brouillon. Le brouillon n'est pas envoyé automatiquement ; vous pouvez le renvoyer.",
+    "sent": {
+      "created": "Ticket envoyé.",
+      "replied": "Réponse envoyée.",
+      "resent": "Envoyé."
+    },
+    "sendFailed": "Échec de l'envoi : {message}",
+    "sendFailedPlain": "Échec de l'envoi.",
+    "retryIn": "Veuillez réessayer dans {wait}.",
+    "detail": {
+      "back": "Retour à la liste",
+      "description": "Description",
+      "steps": "Étapes pour reproduire",
+      "topic": "Sujet du manuel",
+      "logSent": "Le journal a été envoyé avec le ticket.",
+      "attachmentAlt": "Pièce jointe {n}",
+      "messages": "Historique",
+      "noMessages": "Aucun message pour le moment.",
+      "created": "Créé : {date}",
+      "sender": "Expéditeur : {name}",
+      "closedAt": "Fermé : {date}",
+      "fixedIn": "Corrigé dans la version {version}",
+      "disconnected": "Ce ticket appartient à une ancienne connexion au support. Il n'est affiché que localement et ne peut être que supprimé.",
+      "draftNote": "Ce ticket n'a pas encore été envoyé.",
+      "resend": "Renvoyer",
+      "discard": "Abandonner",
+      "close": "Fermer le ticket",
+      "noReply": "Vous ne pouvez plus répondre à ce ticket."
+    },
+    "author": {
+      "sender": "Vous",
+      "support": "Support"
+    },
+    "reply": {
+      "heading": "Répondre",
+      "label": "Votre réponse",
+      "submit": "Envoyer la réponse",
+      "attachLog": "Envoyer aussi le journal actuel"
+    },
+    "closed": "Ticket fermé.",
+    "deleted": "Ticket supprimé.",
+    "delete": {
+      "title": "Supprimer le ticket ?",
+      "message": "Le ticket est supprimé ici et dans FilaMan-DB, avec son journal et ses captures d’écran. Cette action est irréversible."
+    },
+    "discard": {
+      "title": "Abandonner le brouillon ?",
+      "ticketMessage": "Le brouillon non envoyé sera supprimé.",
+      "messageMessage": "La réponse non envoyée sera supprimée.",
+      "messageDone": "Brouillon abandonné."
+    },
+    "admin": {
+      "reset": "Reconfigurer la connexion au support",
+      "resetTitle": "Reconfigurer la connexion au support ?",
+      "resetMessage": "FilaMan crée un nouvel ID d'instance avec une nouvelle clé. Les tickets existants restent lisibles ici sous forme de copie, mais ne peuvent plus recevoir de réponse ni être supprimés dans FilaMan-DB. Les nouveaux tickets utilisent la nouvelle connexion.",
+      "resetOk": "Reconfigurer",
+      "resetDone": "La connexion au support a été reconfigurée."
+    },
+    "error": {
+      "support_key_invalid": "FilaMan-DB refuse la connexion au support (clé non valide).",
+      "support_key_undecryptable": "La clé de support enregistrée ne peut pas être lue.",
+      "keyInvalidAdmin": "En tant qu'admin, vous pouvez reconfigurer la connexion. Les tickets existants ne sont alors plus affichés que localement.",
+      "keyInvalidUser": "Veuillez demander à un admin de reconfigurer la connexion au support.",
+      "support_ticket_disconnected": "Ce ticket appartient à une ancienne connexion au support et ne peut être que supprimé.",
+      "support_rate_limited": "Vous avez envoyé trop de requêtes. Veuillez réessayer dans {n}.",
+      "support_sync_cooldown": "La synchronisation est verrouillée pour le moment. Veuillez réessayer dans {n}.",
+      "support_too_many_drafts": "Il y a déjà trop de brouillons non envoyés. Envoyez-en ou abandonnez-en d'abord quelques-uns.",
+      "support_log_failed": "Le journal n'a pas pu être créé. Rien n'a été envoyé.",
+      "log_confirmation_required": "Veuillez d'abord confirmer les informations sur le journal.",
+      "validation_error": "La saisie n'est pas valide.",
+      "server": "Une erreur s'est produite sur le serveur.",
+      "unknown": "Cela n'a pas fonctionné.",
+      "network": "Erreur réseau. Veuillez réessayer."
+    },
+    "topic": {
+      "dashboard": "Tableau de bord",
+      "manufacturers": "Fabricants",
+      "filaments": "Filaments",
+      "colors": "Bibliothèque de couleurs",
+      "spools": "Bobines",
+      "archive": "Archives",
+      "spoolLog": "Journal des bobines",
+      "locations": "Emplacements",
+      "printers": "Imprimantes",
+      "printJobs": "Travaux d'impression",
+      "analytics": "Analyse",
+      "amsView": "Vue des emplacements",
+      "labels": "Impression d'étiquettes",
+      "filamentDb": "FilaMan-DB",
+      "fdbSend": "Envoi vers FilaMan-DB",
+      "settings": "Paramètres",
+      "settingsApiKeys": "Clés API",
+      "admin": "Espace admin",
+      "adminUsers": "Gestion des utilisateurs",
+      "adminRoles": "Rôles et autorisations",
+      "adminDevices": "Appareils",
+      "adminSystem": "Système et plugins",
+      "adminBackup": "Sauvegarde de la base",
+      "adminOidc": "OIDC / SSO",
+      "adminAppSettings": "Paramètres de l'application",
+      "adminSpoolmanImport": "Import Spoolman",
+      "contents": "Autre / sommaire"
     }
   }
 }

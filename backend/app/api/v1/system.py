@@ -22,7 +22,7 @@ import httpx
 from fastapi import APIRouter, File, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, ValidationError
-from sqlalchemy import Date, DateTime, LargeBinary, delete, func, select, text
+from sqlalchemy import Date, DateTime, LargeBinary, delete, func, select, text, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
@@ -46,6 +46,7 @@ from app.core.cache import response_cache
 from app.core.config import settings
 from app.core.event_bus import event_bus
 from app.core.fdb_http import load_instance_id
+from app.services import support_service
 from app.core.file_lock import FileLockBusy
 from app.core.security import Principal
 from app.core.seeds import BUILTIN_PLUGINS, DEPRECATED_PLUGINS
@@ -1536,6 +1537,8 @@ def _serialize_row(row: Any) -> dict[str, Any]:
     for attr in mapper.column_attrs:
         if isinstance(row, (Filament, Color)) and attr.key == "record_token":
             continue  # Restored records get fresh identity tokens, including on older hosts.
+        if isinstance(row, AppSettings) and attr.key == "support_key_enc":
+            continue  # The support key never leaves this installation.
         col = attr.columns[0]
         value = getattr(row, attr.key)
 
@@ -1872,6 +1875,8 @@ async def _import_backup_row(
 ) -> None:
     attr_data = _deserialize_row(model, table_name, dict(row_data))
 
+    if model is AppSettings:
+        attr_data.pop("support_key_enc", None)  # a foreign key must never replace ours
     if model is LabelPreset and isinstance(attr_data.get("name"), str):
         attr_data["name"] = normalize_label_preset_name(attr_data["name"])
         attr_data["name_key"] = label_preset_name_key(attr_data["name"])
@@ -2262,6 +2267,9 @@ async def import_backup(
             previous_instance_id = await db.scalar(
                 select(AppSettings.instance_id).where(AppSettings.id == 1)
             )
+            previous_support_key = await db.scalar(
+                select(AppSettings.support_key_enc).where(AppSettings.id == 1)
+            )
 
             # Drop ORM objects whose IDs the restore can replace.
             db.expunge_all()
@@ -2272,7 +2280,9 @@ async def import_backup(
             if settings.database_url.startswith("sqlite"):
                 await db.execute(text("PRAGMA defer_foreign_keys = ON"))
 
-            # Step 2: Delete all existing data
+            # Step 2: Delete all existing data. Local support tickets belong to the old
+            # user ids and are not part of a backup, so they are dropped with the users.
+            support_files = await support_service.purge_all_local(db)
             deleted = await _delete_all_data(db)
             logger.info(f"Deleted data: {deleted}")
 
@@ -2297,9 +2307,16 @@ async def import_backup(
 
             try:
                 await load_instance_id(db, preferred=previous_instance_id)
+                if previous_support_key:
+                    # The key belongs to this installation's ID; the backup must not change it.
+                    await db.execute(
+                        update(AppSettings).where(AppSettings.id == 1).values(support_key_enc=previous_support_key)
+                    )
+                    await db.commit()
             except Exception as exc:  # noqa: BLE001 — the backup is already committed.
                 await db.rollback()
                 logger.warning("Could not reload the instance ID (%s)", type(exc).__name__)
+            await support_service.remove_files(support_files)
 
             response_cache.clear()
             _invalidate_version_cache()
