@@ -591,7 +591,10 @@ async def test_export_has_no_key_and_restore_keeps_key_and_drops_local_tickets(
     assert "support_tickets" not in text and "Drucker bricht ab" not in text
     # a foreign key inside a backup must not replace ours
     foreign = app_secret.encrypt_app_secret(svc.new_support_key())
+    assert creds.instance_id in text
     tampered = text.replace('"instance_id"', f'"support_key_enc": "{foreign}", "instance_id"', 1)
+    # ... nor may a backup of another installation bring its ID along
+    tampered = tampered.replace(creds.instance_id, "ab" * 16)
     resp = await client.post(
         "/api/v1/admin/system/backup/import",
         files={"file": ("backup.jsonl", tampered.encode(), exported.headers["content-type"])},
@@ -701,3 +704,20 @@ async def test_drafts_can_be_discarded_with_a_broken_key(auth_client, fake, db_s
     monkeypatch.setattr(svc, "get_credentials", no_key)
     resp = await client.delete(f"/api/v1/support/tickets/{ticket_id}", headers=_h(csrf))
     assert resp.status_code == 204
+
+
+@pytest.mark.parametrize("path", ["tickets", "tickets/1/messages"])
+@pytest.mark.parametrize("chunked", [False, True])
+async def test_body_is_limited_before_parsing_even_without_login(client, path, chunked):
+    part = b"x" * (1024 * 1024)
+
+    async def body():
+        for _ in range(9):
+            yield part
+
+    resp = await client.post(
+        f"{BASE}/{path}",
+        content=body() if chunked else part * 9,
+        headers={"content-type": "multipart/form-data; boundary=b"},
+    )
+    assert resp.status_code == 413

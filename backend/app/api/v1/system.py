@@ -1876,7 +1876,9 @@ async def _import_backup_row(
     attr_data = _deserialize_row(model, table_name, dict(row_data))
 
     if model is AppSettings:
-        attr_data.pop("support_key_enc", None)  # a foreign key must never replace ours
+        # ID and support key are one pair and belong to this installation, not to the backup.
+        attr_data.pop("support_key_enc", None)
+        attr_data.pop("instance_id", None)
     if model is LabelPreset and isinstance(attr_data.get("name"), str):
         attr_data["name"] = normalize_label_preset_name(attr_data["name"])
         attr_data["name_key"] = label_preset_name_key(attr_data["name"])
@@ -2263,7 +2265,7 @@ async def import_backup(
             auto_backup_path = await _create_auto_backup(db)
             logger.info(f"Auto-backup created at: {auto_backup_path}")
 
-            # Remember this installation's ID: backups without one must not reset it.
+            # A backup must never change this installation's ID or support key.
             previous_instance_id = await db.scalar(
                 select(AppSettings.instance_id).where(AppSettings.id == 1)
             )
@@ -2300,6 +2302,16 @@ async def import_backup(
                 imported = await _import_all_data(db, legacy_data)
             logger.info(f"Imported data: {imported}")
 
+            # Keep this installation's ID and support key together, in the same transaction.
+            own_identity = {
+                "instance_id": previous_instance_id, "support_key_enc": previous_support_key,
+            }
+            kept = await db.execute(
+                update(AppSettings).where(AppSettings.id == 1).values(**own_identity)
+            )
+            if kept.rowcount == 0:
+                db.add(AppSettings(id=1, **own_identity))
+
             # Commit transaction (deferred FK constraints checked here)
             await db.commit()
 
@@ -2307,12 +2319,6 @@ async def import_backup(
 
             try:
                 await load_instance_id(db, preferred=previous_instance_id)
-                if previous_support_key:
-                    # The key belongs to this installation's ID; the backup must not change it.
-                    await db.execute(
-                        update(AppSettings).where(AppSettings.id == 1).values(support_key_enc=previous_support_key)
-                    )
-                    await db.commit()
             except Exception as exc:  # noqa: BLE001 — the backup is already committed.
                 await db.rollback()
                 logger.warning("Could not reload the instance ID (%s)", type(exc).__name__)

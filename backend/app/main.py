@@ -2,6 +2,7 @@ import asyncio
 import fcntl
 import json as _json
 import os
+import re
 import tempfile
 import time
 from contextlib import AsyncExitStack, asynccontextmanager
@@ -79,7 +80,29 @@ def _label_asset_request_too_large_response() -> JSONResponse:
     )
 
 
-class _LabelAssetBodyLimitMiddleware:
+_SUPPORT_REQUEST_BYTES = 8 * 1024 * 1024
+_SUPPORT_UPLOAD_PATH = re.compile(r"^/api/v1/support/tickets(?:/[^/]+/messages)?/?$")
+
+
+def _body_limit(path: str) -> int | None:
+    """Upload routes whose body is limited before the form is parsed."""
+    if path == "/api/v1/me/label-assets":
+        return _LABEL_ASSET_REQUEST_BYTES
+    if _SUPPORT_UPLOAD_PATH.match(path):
+        return _SUPPORT_REQUEST_BYTES
+    return None
+
+
+def _request_too_large_response(path: str) -> JSONResponse:
+    if path == "/api/v1/me/label-assets":
+        return _label_asset_request_too_large_response()
+    return JSONResponse(
+        status_code=413,
+        content={"detail": {"code": "request_too_large", "message": "The request is too large"}},
+    )
+
+
+class _UploadBodyLimitMiddleware:
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
 
@@ -89,15 +112,15 @@ class _LabelAssetBodyLimitMiddleware:
         if (
             scope["type"] != "http"
             or scope["method"] != "POST"
-            or scope["path"] != "/api/v1/me/label-assets"
+            or (limit := _body_limit(scope["path"])) is None
         ):
             await self.app(scope, receive, send)
             return
 
         content_length = dict(scope["headers"]).get(b"content-length", b"")
         if content_length.isdigit():
-            if int(content_length) > _LABEL_ASSET_REQUEST_BYTES:
-                await _label_asset_request_too_large_response()(
+            if int(content_length) > limit:
+                await _request_too_large_response(scope["path"])(
                     scope, receive, send
                 )
                 return
@@ -110,8 +133,8 @@ class _LabelAssetBodyLimitMiddleware:
             message = await receive()
             if message["type"] == "http.request":
                 received += len(message.get("body", b""))
-                if received > _LABEL_ASSET_REQUEST_BYTES:
-                    await _label_asset_request_too_large_response()(
+                if received > limit:
+                    await _request_too_large_response(scope["path"])(
                         scope, receive, send
                     )
                     return
@@ -638,7 +661,7 @@ app.add_middleware(RequestIdMiddleware)
 app.add_middleware(CsrfMiddleware)
 app.add_middleware(AuthMiddleware)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
-app.add_middleware(_LabelAssetBodyLimitMiddleware)
+app.add_middleware(_UploadBodyLimitMiddleware)
 
 # Note: Rate limiting for /auth/login is handled by nginx (see nginx.conf)
 # This ensures consistent limits across all Gunicorn workers
