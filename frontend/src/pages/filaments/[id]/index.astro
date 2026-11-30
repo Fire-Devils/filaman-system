@@ -432,7 +432,7 @@ export function getStaticPaths() {
                 </div>
               </div>
             </div>
-            ${protectionLockHtml(protectionOf('filament', f))}<div class="fdb-contrib-row fdb-header-contrib" id="fdb-filament-contrib"></div>
+            ${protectionLockHtml(protectionOf('filament', f))}<div class="fdb-contrib-row fdb-header-contrib" id="fdb-filament-contrib-status"></div>
             <div class="detail-page-actions" role="group" aria-label="${t('common.actions')}">
               <a id="btn-enter-filament-edit" href="/filaments/${f.id}?edit=1" class="detail-icon-button" aria-label="${t('common.edit')}" title="${t('common.edit')}"><svg aria-hidden="true"><use href="/icons.svg?v=2#icon-edit"></use></svg></a>
               <button id="btn-duplicate-filament" type="button" class="detail-icon-button" aria-label="${t('common.duplicate')}" title="${t('common.duplicate')}"><svg aria-hidden="true"><use href="/icons.svg?v=2#icon-copy"></use></svg></button>
@@ -446,6 +446,7 @@ export function getStaticPaths() {
           <div class="detail-quick-action-buttons">
             <a href="/spools/new?filament_id=${f.id}" class="fm-btn fm-btn-primary"><svg class="detail-spool-icon" aria-hidden="true"><use href="/icons.svg?v=2#icon-spools"></use></svg>${t('filaments.newSpool')}</a>
             <a id="btn-print-label" href="/filaments/${f.id}/print" class="fm-btn fm-btn-outline"><svg aria-hidden="true"><use href="/icons.svg?v=2#icon-print"></use></svg>${t('filaments.printLabel') || 'Print Label'}</a>
+            <div id="fdb-filament-contrib"></div>
           </div>
         </section>
 
@@ -461,17 +462,19 @@ export function getStaticPaths() {
         void setFilamentEditing(true)
       })
       const contribHost = document.getElementById('fdb-filament-contrib')
-      if (contribHost) {
+      const statusHost = document.getElementById('fdb-filament-contrib-status')
+      if (contribHost && statusHost) {
         const linked = isFdbLinked(f.custom_fields)
         const isProtected = protectionOf('filament', f) !== null
-        void mountContributeControl(contribHost, 'filament', f.id, { linked, protected: isProtected })
+        const options = { linked, protected: isProtected, statusHost, showIcon: true }
+        void mountContributeControl(contribHost, 'filament', f.id, options)
         // Kaputte Verknuepfung (ID fehlt/inaktiv): Hinweis + Knopf nur nach Pruefung, Fehler -> Verhalten wie bisher.
         void (async () => {
           const context = await loadContribContext()
           if (!context.pluginActive || !isFdbLinked(f.custom_fields)) return
           const issue = (await fetchLinkIssues())?.filament.get(f.id)
           if (!issue || !contribHost.isConnected) return
-          void mountContributeControl(contribHost, 'filament', f.id, { linkIssue: issue, linked, protected: isProtected })
+          void mountContributeControl(contribHost, 'filament', f.id, { ...options, linkIssue: issue })
           const user = await getMe().catch(() => null)
           const canUnlink = context.canContribute && !!user && hasPermission(user, 'filaments:update')
           const grid = document.querySelector<HTMLElement>('#filament-content .filament-spec-grid')

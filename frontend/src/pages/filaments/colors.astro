@@ -4,7 +4,7 @@ import PluginUiLaunchers from '../../components/PluginUiLaunchers.astro'
 import ColorEditorFields from '../../components/ColorEditorFields.astro'
 import FormDialog from '../../components/FormDialog.astro'
 import InventoryLoadMore from '../../components/InventoryLoadMore.astro'
-import InventoryFilterReset from '../../components/InventoryFilterReset.astro'
+import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
 import Layout from '../../layouts/Layout.astro'
 ---
 
@@ -14,16 +14,21 @@ import Layout from '../../layouts/Layout.astro'
     <div class="fm-help-row" data-mobile-help-slot><h1 data-i18n="colors.title">Color Library</h1></div>
     <div class="fm-list-controls" data-help-slot>
       <PluginUiLaunchers surface="colors.library" />
-      <span data-inventory-count></span>
-      <InventoryFilterReset scope="columns" />
       <button id="btn-review-colors" class="fm-btn fm-btn-outline"><svg width="18" height="18" aria-hidden="true"><use href="/icons.svg?v=4#icon-broom" /></svg><span data-i18n="colors.cleanup.review">Clean up</span></button>
-      <button id="btn-new" class="fm-btn fm-btn-primary" data-i18n="colors.addColor">Add Color</button>
+      <button id="btn-new" class="fm-btn fm-btn-primary fm-btn-with-icon">
+        <svg width="18" height="18" aria-hidden="true"><use href="/icons.svg?v=6#icon-plus" /></svg>
+        <span data-i18n="colors.addColor">Add Color</span>
+      </button>
     </div>
   </div>
   
+  <InventoryTableToolbar scope="columns" showColumns={false} />
   <div class="fm-inventory-toolbar" id="color-bulk-controls">
     <span id="color-selection-count" role="status"></span>
-    <button type="button" id="color-select-matching" class="fm-btn fm-btn-outline" data-i18n="colors.cleanup.selectAll">Select all</button>
+    <button type="button" id="color-select-matching" class="fm-btn fm-btn-outline fm-btn-with-icon">
+      <svg width="18" height="18" aria-hidden="true"><use href="/icons.svg?v=6#icon-select-all" /></svg>
+      <span data-i18n="colors.cleanup.selectAll">Select all</span>
+    </button>
     <button type="button" id="color-merge-selected" class="fm-btn fm-btn-outline" hidden disabled><svg width="18" height="18" aria-hidden="true"><use href="/icons.svg?v=4#icon-merge" /></svg><span data-i18n="colors.cleanup.mergeAction">Merge</span></button>
     <button type="button" id="color-clear-selection" class="fm-btn fm-btn-outline" hidden><svg width="18" height="18" aria-hidden="true"><use href="/icons.svg?v=4#icon-close" /></svg><span data-i18n="colors.cleanup.clearSelection">Clear selection</span></button>
     <button type="button" id="color-delete-selected" class="fm-btn fm-btn-danger" hidden disabled><svg width="18" height="18" aria-hidden="true"><use href="/icons.svg?v=4#icon-trash" /></svg><span data-i18n="colors.cleanup.deleteSelected">Delete selected</span></button>
@@ -36,13 +41,14 @@ import Layout from '../../layouts/Layout.astro'
           <th data-column-selection><input id="color-select-loaded" type="checkbox" class="fm-checkbox" aria-label="Select loaded colors" data-i18n-aria-label="colors.cleanup.selectLoaded" disabled /></th>
           <th data-i18n="colors.name" data-sort="name" class="sortable col-name">Name</th>
           <th data-i18n="colors.hexCode" data-sort="hex_code" class="sortable col-hex">Hex Code</th>
-          <th data-i18n="colors.usage" data-sort="usage_count" class="sortable col-usage">Usage</th>
+          <th data-i18n="colors.filaments" data-sort="filament_count" class="sortable col-filaments">Filaments</th>
+          <th data-i18n="colors.spools" data-sort="spool_count" class="sortable col-spools">Spools</th>
           <th data-column-actions style="text-align: right;" data-i18n="common.actions">Actions</th>
         </tr>
       </thead>
       <tbody id="colors-table">
         <tr>
-          <td colspan="5" style="text-align: center; color: var(--text-muted);" data-i18n="common.loading">Loading...</td>
+          <td colspan="6" style="text-align: center; color: var(--text-muted);" data-i18n="common.loading">Loading...</td>
         </tr>
       </tbody>
     </table>
@@ -87,7 +93,6 @@ import Layout from '../../layouts/Layout.astro'
     import { getAbortSignal, isAbortError } from '../../lib/abort'
     import { initInventoryScroll, inventoryLocalPages } from '../../lib/inventory-scroll'
     import { api, fetchAllPages } from '../../lib/api'
-    import { colorUsageHtml } from '../../lib/color-library-links'
     import { bindAlphaColorControls, normalizeHexCode, toColorSwatchBackground } from '../../lib/colors'
     import { escapeHtml } from '../../lib/extra-fields'
     import {
@@ -98,6 +103,7 @@ import Layout from '../../layouts/Layout.astro'
       syncHeaderSortButtons,
       type ColumnFilterValue,
       type HeaderFilterController,
+      type HeaderFilterDefinition,
     } from '../../lib/table-column-filters'
     import { tableAction } from '../../lib/table-actions'
     import { initColumnLocks } from '../../lib/column-locks'
@@ -105,6 +111,7 @@ import Layout from '../../layouts/Layout.astro'
     import { mountColorPluginHooks } from '../../lib/color-plugin-hooks'
     import { mountPluginUiLaunchers } from '../../lib/plugin-ui-launchers'
     import { bindFormState } from '../../lib/form-state'
+    import { initColumnReorder } from '../../lib/column-reorder'
     import { mountPanel } from '../../lib/panel-navigation'
 
     mountPanel('colors', async panelSignal => {
@@ -117,22 +124,30 @@ import Layout from '../../layouts/Layout.astro'
     const formDialog = bindFormDialog(document.getElementById('modal-container') as HTMLDialogElement, { canClose: () => !formState.busy, onClose: () => colorHooks.close() })
 
     interface ColorRecord { id: number; name: string; hex_code: string; usage_count: number }
-    type ColorSortKey = 'name' | 'hex_code' | 'usage_count'
+    interface ColorListRecord extends ColorRecord { filament_count: number; spool_count: number }
+    const countColumns = [
+      { key: 'filament_count', labelKey: 'colors.filaments', selector: 'th.col-filaments' },
+      { key: 'spool_count', labelKey: 'colors.spools', selector: 'th.col-spools' },
+    ] as const
+    type ColorSortKey = 'name' | 'hex_code' | typeof countColumns[number]['key']
     const dialogs = window as unknown as AppDialogs
-    const isSortKey = (key: unknown): key is ColorSortKey => key === 'name' || key === 'hex_code' || key === 'usage_count'
-    let colors: ColorRecord[] = []
+    const isSortKey = (key: unknown): key is ColorSortKey => key === 'name' || key === 'hex_code' || countColumns.some(column => column.key === key)
+    let colors: ColorListRecord[] = []
     let editorUsage = 0
     let sortKey: ColorSortKey | null = 'name'
     let sortDirection: 'asc' | 'desc' | null = 'asc'
     let columnFilters: Record<string, ColumnFilterValue> = {}
     let colorHeaderFilters: HeaderFilterController | null = null
-    let visibleColors: ColorRecord[] = []
+    let visibleColors: ColorListRecord[] = []
 
     try {
       const saved: unknown = JSON.parse(localStorage.getItem('filaman-sort-colors') || 'null')
-      if (saved && typeof saved === 'object' && 'key' in saved && isSortKey(saved.key) && 'direction' in saved && (saved.direction === 'asc' || saved.direction === 'desc')) {
-        sortKey = saved.key
-        sortDirection = saved.direction
+      if (saved && typeof saved === 'object' && 'key' in saved && 'direction' in saved && (saved.direction === 'asc' || saved.direction === 'desc')) {
+        const key = saved.key === 'usage_count' ? 'filament_count' : saved.key
+        if (isSortKey(key)) {
+          sortKey = key
+          sortDirection = saved.direction
+        }
       }
     } catch { /* ignore invalid data */ }
     
@@ -145,7 +160,7 @@ import Layout from '../../layouts/Layout.astro'
     async function loadColors(reset = true) {
       const requestId = ++colorRequestId
       try {
-        const data = await fetchAllPages<ColorRecord>('/api/v1/colors')
+        const data = await fetchAllPages<ColorListRecord>('/api/v1/colors?include_inventory_counts=true')
         if (panelSignal.aborted || requestId !== colorRequestId) return
         colors = data.items
         colorHeaderFilters?.setOptions('name', colors.map(color => ({
@@ -153,9 +168,11 @@ import Layout from '../../layouts/Layout.astro'
           label: color.name,
           colorHexes: [color.hex_code],
         })))
-        colorHeaderFilters?.setOptions('usage_count', [...new Set<number>(colors.map(color => color.usage_count))]
-          .sort((left, right) => left - right)
-          .map(value => ({ value: String(value), label: String(value) })))
+        for (const { key } of countColumns) {
+          colorHeaderFilters?.setOptions(key, [...new Set(colors.map(color => color[key]))]
+            .sort((left, right) => left - right)
+            .map(value => ({ value: String(value), label: String(value) })))
+        }
         renderColors(reset)
       } catch (error) {
         if (panelSignal.aborted || requestId !== colorRequestId || isAbortError(error)) return
@@ -163,7 +180,7 @@ import Layout from '../../layouts/Layout.astro'
         console.error('Failed to load colors:', error)
         document.getElementById('colors-table')!.innerHTML = `
           <tr>
-            <td colspan="5" style="text-align: center; color: var(--error-text);">${t('colors.failedLoad')}</td>
+            <td colspan="6" style="text-align: center; color: var(--error-text);">${t('colors.failedLoad')}</td>
           </tr>
         `
         visibleColors = []
@@ -171,21 +188,23 @@ import Layout from '../../layouts/Layout.astro'
       }
     }
     
-    const colorList = initInventoryScroll<ColorRecord>(
+    const colorList = initInventoryScroll<ColorListRecord>(
       document.getElementById('colors-table')!, 'colors.colorCount', renderColorRows, () => cleanup.syncSelection(), panelSignal,
       () => ({ columns: columnFilters, sort: { key: sortKey, direction: sortDirection } }),
     )
     if (colorList.view) {
-      columnFilters = colorList.view.columns
+      const { usage_count: previousUsageFilter, ...savedFilters } = colorList.view.columns
+      columnFilters = savedFilters
+      if (previousUsageFilter && !columnFilters.filament_count) columnFilters.filament_count = previousUsageFilter
       const { key, direction } = colorList.view.sort
-      sortKey = isSortKey(key) ? key : null
+      sortKey = key === 'usage_count' ? 'filament_count' : isSortKey(key) ? key : null
       sortDirection = direction
     }
 
     function renderColors(reset = true) {
       updateFilterReset()
       const filtered = Object.values(columnFilters).some(isColumnFilterActive)
-      const selectAll = document.getElementById('color-select-matching')!
+      const selectAll = document.querySelector<HTMLElement>('#color-select-matching span')!
       selectAll.dataset.i18n = filtered ? 'colors.cleanup.selectMatching' : 'colors.cleanup.selectAll'
       selectAll.textContent = t(selectAll.dataset.i18n)
       visibleColors = colors.filter(color => Object.entries(columnFilters).every(([key, filter]) => {
@@ -196,9 +215,9 @@ import Layout from '../../layouts/Layout.astro'
         const direction = sortDirection
         const key = sortKey
         visibleColors.sort((a, b) => {
-          const comparison = key === 'usage_count'
-            ? a.usage_count - b.usage_count
-            : a[key].localeCompare(b[key], undefined, { sensitivity: 'base' })
+          const comparison = key === 'name' || key === 'hex_code'
+            ? a[key].localeCompare(b[key], undefined, { sensitivity: 'base' })
+            : a[key] - b[key]
           return direction === 'asc' ? comparison : -comparison
         })
       }
@@ -206,12 +225,12 @@ import Layout from '../../layouts/Layout.astro'
       void colorList.load(inventoryLocalPages(() => visibleColors, false, filtered ? () => colors.length : undefined), reset)
     }
 
-    function renderColorRows(items: ColorRecord[], append: boolean) {
+    function renderColorRows(items: ColorListRecord[], append: boolean) {
       const tbody = document.getElementById('colors-table')!
       if (!items.length) {
         tbody.innerHTML = `
           <tr>
-            <td colspan="5" style="text-align: center; color: var(--text-muted);">
+            <td colspan="6" style="text-align: center; color: var(--text-muted);">
               ${t('colors.noColors')}
             </td>
           </tr>
@@ -222,24 +241,27 @@ import Layout from '../../layouts/Layout.astro'
       const rows = items.map(c => `
         <tr>
           <td><input type="checkbox" class="fm-checkbox" data-color-select="${c.id}" aria-label="${escapeHtml(t('colors.cleanup.selectColor', { name: c.name }))}" /></td>
-          <td style="padding: 12px;">
-            <div style="display: flex; align-items: center; gap: 12px;">
+          <td class="col-name" style="padding: 12px;">
+            <div class="fm-color-row-name">
               <span style="display: inline-block; width: 24px; height: 24px; border-radius: 50%; background: ${toColorSwatchBackground(c.hex_code)}; border: 1px solid var(--border);"></span>
               <span class="fm-color-name" title="${escapeHtml(c.name)}" style="font-weight: 500;">${escapeHtml(c.name)}</span>
             </div>
           </td>
-          <td style="padding: 12px; font-family: monospace; color: var(--text-muted);">${escapeHtml(String(c.hex_code).toUpperCase())}</td>
-          <td style="padding: 12px; color: var(--text-muted); font-size: 0.85rem;">
-            ${colorUsageHtml(c.id, c.usage_count, t)}
-          </td>
+          <td class="col-hex" style="padding: 12px; font-family: monospace; color: var(--text-muted);">${escapeHtml(String(c.hex_code).toUpperCase())}</td>
+          <td class="col-filaments">${c.filament_count}</td>
+          <td class="col-spools">${c.spool_count}</td>
           <td style="padding: 12px; text-align: right;">
-            <div class="fm-row-actions">${tableAction('edit', { id: c.id })}${tableAction('delete', { id: c.id, usage: c.usage_count }, { disabled: c.usage_count > 0, title: c.usage_count > 0 ? t('colors.inUseWarning') : undefined })}</div>
+            <div class="fm-row-actions">
+              ${c.filament_count ? tableAction('show-filaments', {}, { href: `/filaments?color_id=${c.id}&clear_filters=1`, title: t('colors.showFilaments') }) : ''}
+              ${c.spool_count ? tableAction('show-spools', {}, { href: `/spools?color_id=${c.id}&clear_filters=1&status_scope=active`, title: t('colors.showSpools') }) : ''}
+              ${tableAction('edit', { id: c.id })}${tableAction('delete', { id: c.id, usage: c.usage_count }, { disabled: c.usage_count > 0, title: c.usage_count > 0 ? t('colors.inUseWarning') : undefined })}
+            </div>
           </td>
         </tr>
       `).join('')
       if (append) tbody.insertAdjacentHTML('beforeend', rows)
       else tbody.innerHTML = rows
-      tbody.closest('table')?.dispatchEvent(new Event('filaman:columns-changed'))
+      reorder.applyOrder()
       
       translatePage()
     }
@@ -291,6 +313,8 @@ import Layout from '../../layouts/Layout.astro'
     }
 
     const table = document.getElementById('colors-list-table') as HTMLTableElement
+    const orderStorageKey = 'filaman-column-order-colors'
+    const reorder = initColumnReorder({ tableSelector: '#colors-list-table', storageKey: orderStorageKey, signal: panelSignal })
     const updateFilterReset = bindTableFilterControls({
       signal: panelSignal,
       hasColumnFilters: () => Object.values(columnFilters).some(isColumnFilterActive),
@@ -323,19 +347,19 @@ import Layout from '../../layouts/Layout.astro'
           initialValue: columnFilters.hex_code,
           onApply: value => applyColumnFilter('hex_code', value),
         },
-        {
-          key: 'usage_count',
-          label: t('colors.usage'),
-          columnSelector: 'th.col-usage',
+        ...countColumns.map(({ key, labelKey, selector }): HeaderFilterDefinition => ({
+          key,
+          label: t(labelKey),
+          columnSelector: selector,
           type: 'number',
           autocomplete: true,
-          initialValue: columnFilters.usage_count,
-          presets: [
+          initialValue: columnFilters[key],
+          presets: key === 'filament_count' ? [
             { label: t('colors.cleanup.used'), value: { type: 'number', operator: 'gt', value: '0', valueTo: '' } },
             { label: t('colors.cleanup.unused'), value: { type: 'number', operator: 'eq', value: '0', valueTo: '' } },
-          ],
-          onApply: value => applyColumnFilter('usage_count', value),
-        },
+          ] : undefined,
+          onApply: value => applyColumnFilter(key, value),
+        })),
       ], panelSignal)
       syncHeaderSortButtons(table, sortKey, sortDirection)
       if (sortKey && sortDirection) {
@@ -549,7 +573,7 @@ import Layout from '../../layouts/Layout.astro'
     panelSignal.addEventListener('abort', () => clearTimeout(_colorsReloadTimer ?? undefined), { once: true })
     window.addEventListener('filaman:data-changed', (e: Event) => {
       const { event } = (e as CustomEvent).detail ?? {}
-      if (event === 'resync' || event === 'colors_changed' || event === 'filaments_changed') {
+      if (event === 'resync' || event === 'colors_changed' || event === 'filaments_changed' || event === 'spools_changed') {
         ++colorRequestId
         if (_colorsReloadTimer) clearTimeout(_colorsReloadTimer)
         _colorsReloadTimer = setTimeout(() => loadColors(), 300)
@@ -558,3 +582,24 @@ import Layout from '../../layouts/Layout.astro'
     })
   </script>
 </Layout>
+
+<style>
+  .fm-colors-table :global(.fm-color-row-name) { display: flex; align-items: center; gap: 12px; }
+  @media (max-width: 640px) {
+    .fm-colors-table :global(th.col-name) { min-inline-size: 6rem; }
+    .fm-colors-table[data-compact] :global(.col-name .fm-header-filter-wrap) { gap: 1px; }
+    .fm-colors-table[data-compact] :global(.col-name :is(.fm-header-filter-trigger, .fm-header-sort-trigger, .fm-header-lock-trigger)) {
+      min-inline-size: 24px;
+    }
+    .fm-colors-table :global(.fm-color-row-name) { gap: 4px; }
+    .fm-colors-table :global(.fm-color-name) { max-inline-size: 3rem; white-space: normal; overflow-wrap: anywhere; }
+    .fm-colors-table.fm-inventory-table[data-compact] :global(:is(.col-filaments, .col-spools, [data-column-pin="end"])) {
+      padding-inline: 6px !important;
+    }
+    .fm-colors-table :global(.fm-row-actions) {
+      display: inline-grid;
+      grid-template-columns: repeat(2, max-content);
+    }
+    .fm-colors-table :global(.fm-row-actions > a:only-of-type) { grid-column: 1 / -1; }
+  }
+</style>

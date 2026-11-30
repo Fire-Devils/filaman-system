@@ -13,6 +13,7 @@ it.each(['success', 'failure'])('keeps newer color rows when an older load finis
   const load = new Function('fetchAllPages', 'document', 'console', `
     let colors = [], colorRequestId = 0;
     const panelSignal = { aborted: false }, colorHeaderFilters = null;
+    const countColumns = [{ key: 'filament_count' }, { key: 'spool_count' }];
     const colorList = { pause() {} }, isAbortError = () => false, t = key => key;
     const renderColors = () => { document.getElementById('colors-table').textContent = colors[0].name; };
     ${production}; return loadColors;

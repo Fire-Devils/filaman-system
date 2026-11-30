@@ -3,6 +3,15 @@
     <symbol id="icon-device" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M10 18h4"/></symbol>
     <symbol id="icon-fields" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 8h10M7 12h4M7 16h4M16 13v6M13 16h6"/></symbol>
     <symbol id="icon-database" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5M3 12a9 3 0 0 0 18 0"/></symbol>
+    <symbol id="icon-database-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path fill="currentColor" stroke="none" opacity=".4" d="M3 5h12v4l-2.5 2.5v7.9C9.8 21.5 3 20.4 3 18Z"/>
+      <ellipse cx="9" cy="5" rx="6" ry="2.5" fill="currentColor" fill-opacity=".6"/>
+      <path d="M3 5v13a6 2.5 0 0 0 8.5 2.3M3 11a6 2.5 0 0 0 8.5 2.3M15 5v4m3 12V11m-3.5 3.5L18 11l3.5 3.5"/>
+    </symbol>
+    <symbol id="icon-database-match" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="9" cy="5" rx="6" ry="2.5"/><path d="M3 5v13a6 2.5 0 0 0 8.5 2.3M3 11a6 2.5 0 0 0 8.5 2.3M15 5v4m-2 8 2.5 2.5L21 14"/></symbol>
+    <symbol id="icon-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="icon-recycle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l2-3a2 2 0 0 1 3.5 0l3.6 6.1m.9-4.1-.9 4.1-4.1-.9M19 12l2 4a2 2 0 0 1-1.8 3H12m3-3-3 3 3 3M8 19H5a2 2 0 0 1-1.7-3L7 9.5m.9 4-.9-4-3.9.9"/></symbol>
+    <symbol id="icon-select-all" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H4v4m12-4h4v4m0 10v4h-4m-8 0H4v-4m4-5 3 3 5-6"/></symbol>
     <symbol id="icon-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4M12 15v3"/></symbol>
     <symbol id="icon-unlock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0M12 15v3"/></symbol>
     <symbol id="icon-dashboard" viewBox="146.91 -35.91 40.46 40.20">

@@ -1,7 +1,7 @@
 ---
 import Layout from '../../layouts/Layout.astro'
 import InventoryLoadMore from '../../components/InventoryLoadMore.astro'
-import InventoryFilterReset from '../../components/InventoryFilterReset.astro'
+import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
 import FilamentPluginHooks from '../../components/FilamentPluginHooks.astro'
 import PluginUiLaunchers from '../../components/PluginUiLaunchers.astro'
 
@@ -19,6 +19,11 @@ const { compactPicker = false } = Astro.props
     :global(.fm-picker-manufacturer) { color: var(--text-muted); font-size: 0.85rem; }
     #picker-selection-count { color: var(--text-muted); font-size: 0.85rem; margin-block: 0 8px; }
     .spool-selection-only[hidden] { display: none; }
+    :global(.fm-filaments-table.fm-inventory-table :is(th, td).col-total_remaining) {
+      min-inline-size: 7rem;
+      overflow-wrap: normal;
+      font-variant-numeric: tabular-nums;
+    }
     :global(.filament-spool-select) {
       display: inline-flex;
       align-items: center;
@@ -43,51 +48,45 @@ const { compactPicker = false } = Astro.props
         <span data-i18n="colors.title">Color Library</span>
       </a>
       <a id="spool-selection-import" href="/spools/new?from_tag=1" class="fm-btn fm-btn-outline spool-selection-only" hidden data-i18n="spools.importFromTag">Import from Tag</a>
-      <button id="btn-fdb-match" type="button" class="fm-btn fm-btn-fdb hidden" data-i18n="fdbContrib.bulkMatchButton" data-i18n-tooltip="fdbContrib.bulkMatchTooltipFilament">Match with FilaMan-DB</button>
-      <a id="add-filament" href="/filaments/new" class="fm-btn fm-btn-primary" data-i18n="filaments.addFilament">
-        Add Filament
+      <button id="btn-fdb-match" type="button" class="fm-btn fm-btn-fdb fm-btn-with-icon hidden" data-i18n-tooltip="fdbContrib.bulkMatchTooltipFilament">
+        <svg width="18" height="18" aria-hidden="true"><use href="/icons.svg?v=6#icon-database-match" /></svg>
+        <span data-i18n="fdbContrib.bulkMatchButton">Match with FilaMan-DB</span>
+      </button>
+      <a id="add-filament" href="/filaments/new" class="fm-btn fm-btn-primary fm-btn-with-icon">
+        <svg width="18" height="18" aria-hidden="true"><use href="/icons.svg?v=6#icon-plus" /></svg>
+        <span data-i18n="filaments.addFilament">Add Filament</span>
       </a>
     </div>
   </div>
 
   {!compactPicker && <div id="fdb-connect-banner"></div>}
   
-  <div class="filter-bar">
-    <div class="fm-filter-search-wrap">
-      <input
-        type="text"
-        id="filter-search"
-        class="fm-input fm-input-search"
-        data-i18n-placeholder={compactPicker ? 'filaments.searchPicker' : 'filaments.searchPlaceholder'}
-        data-i18n-aria-label={compactPicker ? 'filaments.searchPicker' : undefined}
-        placeholder="Search designation, color, manufacturer..."
-      />
-      <button id="filter-search-clear" class="fm-filter-search-clear" type="button" aria-label="Clear search" title="Clear search" data-i18n-aria-label="common.clearSearch" data-i18n-title="common.clearSearch">&times;</button>
-    </div>
-    <label id="filter-group-control" class="fm-column-group-control" hidden={compactPicker}>
-      <input type="checkbox" id="filter-group" class="fm-checkbox" />
-      <span data-i18n="filaments.groupByManufacturer">Group by Manufacturer</span>
-    </label>
-    {!compactPicker && (
-      <label id="filter-in-stock-control" class="fm-column-group-control">
-        <input type="checkbox" id="filter-in-stock" class="fm-checkbox" />
-        <span data-i18n="filaments.onlyInStock">Only in stock</span>
-      </label>
-    )}
-  </div>
-
   {compactPicker && <p id="picker-selection-count" role="status"></p>}
-  <div class="fm-inventory-toolbar">
-    <div data-inventory-count></div>
-    <InventoryFilterReset scope="all" />
-    <div class="col-picker-wrap">
-      <button id="btn-columns" class="fm-btn fm-btn-outline" style="padding: 5px 10px; font-size: 0.8rem; display: flex; align-items: center; gap: 5px; white-space: nowrap;">
-        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="M15 3v18"/></svg>
-        <span data-i18n="common.columns">Spalten</span>
-      </button>
-      <div id="columns-dropdown" class="col-picker-dropdown"></div>
+  <InventoryTableToolbar>
+    <div class="fm-inventory-query">
+      <div class="fm-filter-search-wrap">
+        <input
+          type="text"
+          id="filter-search"
+          class="fm-input fm-input-search"
+          data-i18n-placeholder={compactPicker ? 'filaments.searchPicker' : 'filaments.searchPlaceholder'}
+          data-i18n-aria-label={compactPicker ? 'filaments.searchPicker' : undefined}
+          placeholder="Search designation, color, manufacturer..."
+        />
+        <button id="filter-search-clear" class="fm-filter-search-clear" type="button" aria-label="Clear search" title="Clear search" data-i18n-aria-label="common.clearSearch" data-i18n-title="common.clearSearch">&times;</button>
+      </div>
+      <label id="filter-group-control" class="fm-column-group-control" hidden={compactPicker}>
+        <input type="checkbox" id="filter-group" class="fm-checkbox" />
+        <span data-i18n="filaments.groupByManufacturer">Group by Manufacturer</span>
+      </label>
+      {!compactPicker && (
+        <label id="filter-in-stock-control" class="fm-column-group-control">
+          <input type="checkbox" id="filter-in-stock" class="fm-checkbox" />
+          <span data-i18n="filaments.onlyInStock">Only in stock</span>
+        </label>
+      )}
     </div>
-  </div>
+  </InventoryTableToolbar>
 
   <div class="fm-card fm-inventory-table fm-filaments-table" data-compact={compactPicker ? "" : undefined} data-filament-picker={compactPicker ? "1" : undefined}>
     <table class="fm-table">
@@ -130,11 +129,12 @@ const { compactPicker = false } = Astro.props
           <th data-i18n="spools.spoolMaterial" class="col-spool_material">Spool material</th>
           <th data-i18n="filaments.colFdbLink" class="col-fdb_link">FilaMan-DB</th>
           <th data-i18n="filaments.colFdbContrib" class="col-fdb_contrib">Submission</th>
+          {!compactPicker && <th data-column-actions data-i18n="common.actions" class="col-actions">Actions</th>}
         </tr>
       </thead>
       <tbody id="filaments-table">
         <tr>
-          <td colspan="35" style="text-align: center; color: var(--text-muted);" data-i18n="common.loading">Loading...</td>
+          <td colspan={compactPicker ? 35 : 36} style="text-align: center; color: var(--text-muted);" data-i18n="common.loading">Loading...</td>
         </tr>
       </tbody>
     </table>
@@ -174,14 +174,16 @@ const { compactPicker = false } = Astro.props
   </div>
   
   <script>
-    import { t, getLang, initI18n, translatePage } from '../../lib/i18n'
+    import { t, initI18n, translatePage } from '../../lib/i18n'
     import { readInStock, writeInStock } from '../../lib/filament-in-stock'
-    import { formatGrams } from '../../lib/spool-reel'
+    import { formatRemainingWeight } from '../../lib/remaining-weight'
     import { getAbortSignal, isAbortError } from '../../lib/abort'
     import { initInventoryScroll, inventoryApiPages, inventoryLocalPages, inventoryUnfilteredTotal } from '../../lib/inventory-scroll'
     import { colorFilterParams, fetchAllPages } from '../../lib/api'
     import { colorFilterFromIds } from '../../lib/color-library-links'
     import { cachedFetch, CACHE_KEYS, invalidateCache } from '../../lib/cache'
+    import { getMe, hasPermission } from '../../lib/auth'
+    import { tableAction } from '../../lib/table-actions'
     import { initColumnPicker, type ColumnGroup } from '../../lib/column-picker'
     import { columnClassName, createSortableColumnHeader } from '../../lib/column-key'
     import { initColumnReorder } from '../../lib/column-reorder'
@@ -210,7 +212,7 @@ const { compactPicker = false } = Astro.props
     import type { AppDialogs } from '../../lib/form-dialog'
     import { mountPanel } from '../../lib/panel-navigation'
     import { openBulkMatchDialog } from '../../lib/filamentdb-bulk-match'
-    import { ensureFdbTooltip, fetchContributionsFresh, loadContribContext, fetchLinkIssues, protectionOf, type LinkIssue, fdbLinkCell, fdbContribCell, fdbFilterValues, fdbContribFilterValues, type ContribRef } from '../../lib/filamentdb-contrib'
+    import { contribErrorMessage, ensureFdbTooltip, fetchContributionsFresh, loadContribContext, fetchLinkIssues, protectionOf, type LinkIssue, fdbLinkCell, fdbContribCell, fdbFilterValues, fdbContribFilterValues, type ContribRef, isContributionSendable, isFdbLinked, openContributeDialog, rowSendMode, sendButtonLabel } from '../../lib/filamentdb-contrib'
     import { openBulkSendDialog } from '../../lib/filamentdb-bulk'
     import { mountConnectBanner } from '../../lib/filamentdb-connect-banner'
 
@@ -243,6 +245,7 @@ const { compactPicker = false } = Astro.props
       price_currency?: string | null
       spool_count: number
       total_remaining_weight_g?: number | null
+      unknown_remaining_weight_spool_count?: number
       spool_status_ids: number[]
       colors: FilamentColor[]
       manufacturer_sku?: string | null
@@ -262,6 +265,7 @@ const { compactPicker = false } = Astro.props
     const sortStorageKey = `filaman-sort-${storageScope}`
     const selectedFilamentIds = new Set<number>()
     const filamentContribEntries = new Map<number, ContribRef>()
+    let filamentContribReady = false
     let filamentLinkIssues = new Map<number, LinkIssue>()
     const selectedPickerFilaments = new Map<number, Pick<Filament, 'id' | 'manufacturer_id' | 'designation' | 'material_type' | 'record_token'>>()
 
@@ -329,6 +333,9 @@ const { compactPicker = false } = Astro.props
         applyFiltersAndRender()
       }, { signal: panelSignal })
     }
+    const showRowActions = !compactPicker && !selectForSpool
+    const filamentColumnCount = showRowActions ? 36 : 35
+    if (selectForSpool) document.querySelector('th[data-column-actions]')?.remove()
     if (!selectForSpool) void mountConnectBanner(document.getElementById('fdb-connect-banner'), panelSignal)
     const createFilamentHref = selectForSpool ? '/filaments/new?create_spool=1' : '/filaments/new'
     if (selectForSpool) {
@@ -499,6 +506,7 @@ const { compactPicker = false } = Astro.props
     function applyUrlColorFilter(colors: Array<{ value: string; color_stops?: { id: number }[] }>) {
       const ids = urlParams.getAll('color_id')
       if (!ids.length) return
+      urlParams.delete('color_id')
       const filter = colorFilterFromIds(ids, colors)
       if (filter) {
         columnFilters.colors = filter
@@ -547,6 +555,7 @@ const { compactPicker = false } = Astro.props
       } catch (e) {
         if (isAbortError(e)) return
         filHeaderFilters?.setOptions('colors', [])
+        applyUrlColorFilter([])
         console.error('Failed to populate filter dropdowns:', e)
       }
     }
@@ -584,6 +593,7 @@ const { compactPicker = false } = Astro.props
       types.forEach((item) => params.append('type', item))
       if (search) params.set('search', search)
       if (inStockActive()) params.set('in_stock', 'true')
+      params.set('include_remaining_weight_details', 'true')
       // sortKeyMap lives at module scope; '' means client-side only
       if (sortKey && sortDirection && !sortKey.startsWith('cf_') && !isClientOnlySort(sortKey)) {
         const backendSortKey = sortKeyMap[sortKey] ?? sortKey
@@ -614,7 +624,7 @@ const { compactPicker = false } = Astro.props
         console.error('Failed to load filaments:', error)
         document.getElementById('filaments-table')!.innerHTML = `
           <tr>
-            <td colspan="35" style="text-align: center; color: var(--error-text);">${t('filaments.failedLoad')}</td>
+            <td colspan="${filamentColumnCount}" style="text-align: center; color: var(--error-text);">${t('filaments.failedLoad')}</td>
           </tr>
         `
         updateBulkBar()
@@ -638,7 +648,7 @@ const { compactPicker = false } = Astro.props
         const hasFilters = search || inStockActive() || Object.entries(columnFilters).some(([key, value]) => isEffectiveColumnFilterActive(key, value))
         tbody.innerHTML = `
           <tr>
-            <td colspan="35" style="text-align: center; color: var(--text-muted);">
+            <td colspan="${filamentColumnCount}" style="text-align: center; color: var(--text-muted);">
               ${hasFilters ? t('filaments.noResults') : t('filaments.noFilaments')} ${hasFilters || compactPicker ? '' : `<a href="${createFilamentHref}" style="color: var(--accent);">${t('filaments.addOne')}</a>.`}
             </td>
           </tr>
@@ -652,12 +662,20 @@ const { compactPicker = false } = Astro.props
       filReorder.applyOrder()
     }
 
+    function filamentSendAction(f: Filament): string {
+      if (!fdbCanContribute || !filamentContribReady) return ''
+      const entry = filamentContribEntries.get(f.id)
+      const linked = isFdbLinked(f.custom_fields)
+      const mode = rowSendMode('filament', f.custom_fields, entry, filamentLinkIssues.get(f.id), protectionOf('filament', f))
+      return mode ? tableAction('fdb-send', { id: f.id }, { title: sendButtonLabel(linked ? 'update' : mode) }) : ''
+    }
+
     function renderFilamentRow(f: Filament): string {
       const currency = f.price_currency || getCurrency()
       const href = selectForSpool ? `/spools/new?filament_id=${f.id}` : `/filaments/${f.id}`
       const selectionLabel = escapeHtml(`${t('common.select')}: ${f.manufacturer?.name || ''} ${f.material_type || ''} ${f.designation || ''}`)
       return `
-        <tr data-filament-row="${f.id}" class="${selectedFilamentIds.has(f.id) ? 'bulk-selected' : ''}" ${compactPicker ? '' : `style="cursor: pointer;" onclick="window.location='${href}'"`}>
+        <tr data-filament-row="${f.id}" class="${selectedFilamentIds.has(f.id) ? 'bulk-selected' : ''}" ${compactPicker ? '' : `style="cursor: pointer;" onclick="if (!event.target.closest('[data-column-actions]')) window.location='${href}'"`}>
           <td style="padding: 12px; text-align: center;" onclick="event.stopPropagation()">${selectForSpool
             ? `<a href="${href}" class="filament-spool-select" aria-label="${selectionLabel}" title="${selectionLabel}"><svg width="28" height="28" aria-hidden="true"><use href="/icons.svg?v=2#icon-status" /></svg></a>`
             : `<input type="checkbox" class="fm-checkbox bulk-checkbox" data-filament-id="${f.id}" aria-label="${selectionLabel}" ${selectedFilamentIds.has(f.id) ? 'checked' : ''} />`}</td>
@@ -672,7 +690,7 @@ const { compactPicker = false } = Astro.props
           <td class="col-colors" style="padding: 12px;">${renderColorDots(f.colors)}</td>
           <td class="col-diameter" style="padding: 12px; color: var(--text-muted);">${f.diameter_mm}mm</td>
           <td class="col-spools" style="padding: 12px; text-align: right; color: var(--text-muted);">${f.spool_count ?? 0}</td>
-          <td class="col-total_remaining" style="padding: 12px; text-align: right; color: var(--text-muted); white-space: nowrap;">${formatGrams(f.total_remaining_weight_g, getLang())}</td>
+          <td class="col-total_remaining" style="padding: 12px; text-align: right;">${escapeHtml(formatRemainingWeight(f.total_remaining_weight_g, f.unknown_remaining_weight_spool_count))}</td>
           <td class="col-price" style="padding: 12px; font-family: monospace;">${f.price != null ? formatPrice(f.price, currency) : '-'}</td>
           <td class="col-mfr_color" style="padding: 12px; color: var(--text-muted);">${escapeHtml(f.manufacturer_color_name || '-')}</td>
           <td class="col-finish" style="padding: 12px; color: var(--text-muted);">${escapeHtml(f.finish_type || '-')}</td>
@@ -706,6 +724,11 @@ const { compactPicker = false } = Astro.props
             const key = `cf_${field.key}`
             return `<td class="${escapeHtml(columnClassName(key))}" data-column-key="${escapeHtml(encodeURIComponent(key))}" style="padding: 12px; color: var(--text-muted);">${renderExtraFieldColumn(field, value)}</td>`
           }).join('')}
+          ${showRowActions ? `<td class="col-actions" data-column-actions><span class="fm-row-actions">
+            ${canEditFilament ? tableAction('edit', {}, { href: `/filaments/${f.id}?edit=1` }) : ''}
+            <span data-filament-fdb-action>${filamentSendAction(f)}</span>
+            ${canDeleteFilament ? tableAction('delete', { id: f.id }) : ''}
+          </span></td>` : ''}
         </tr>
       `
     }
@@ -718,7 +741,7 @@ const { compactPicker = false } = Astro.props
         const hasFilters = search || inStockActive() || Object.entries(columnFilters).some(([key, value]) => isEffectiveColumnFilterActive(key, value))
         tbody.innerHTML = `
           <tr>
-            <td colspan="35" style="text-align: center; color: var(--text-muted);">
+            <td colspan="${filamentColumnCount}" style="text-align: center; color: var(--text-muted);">
               ${hasFilters ? t('filaments.noResults') : t('filaments.noFilaments')} ${hasFilters || compactPicker ? '' : `<a href="${createFilamentHref}" style="color: var(--accent);">${t('filaments.addOne')}</a>.`}
             </td>
           </tr>
@@ -746,7 +769,7 @@ const { compactPicker = false } = Astro.props
         const gid = `group-${groupIdx}`
         html += `
           <tr data-group="${gid}" style="background: var(--group-header-bg); font-weight: 600; cursor: pointer; user-select: none; border-left: 3px solid var(--group-header-border);" onmouseenter="this.style.background='var(--group-header-bg-hover)'" onmouseleave="this.style.background='var(--group-header-bg)'">
-            <td colspan="35" style="padding: 10px 12px; color: var(--text);">
+            <td colspan="${filamentColumnCount}" style="padding: 10px 12px; color: var(--text);">
               <span data-toggle="${gid}" style="display: inline-block;">&#9660; ${escapeHtml(group.label)}</span>
               <span style="margin-left: 12px; font-weight: 400; color: var(--text-muted); font-size: 0.85rem;">${t('filaments.filamentsInGroup', { count: group.filaments.length })}</span>
             </td>
@@ -996,7 +1019,11 @@ const { compactPicker = false } = Astro.props
     })
     
     // ── Column Visibility ──────────────────────────────────────────────
-    const fdbCanContribute = !compactPicker && !selectForSpool && (await loadContribContext().catch(() => null))?.canContribute === true
+    const fdbCanContribute = showRowActions && (await loadContribContext().catch(() => null))?.canContribute === true
+    const listUser = showRowActions ? await getMe().catch(() => null) : null
+    const canEditFilament = !!listUser && hasPermission(listUser, 'filaments:update')
+    const canDeleteFilament = !!listUser && hasPermission(listUser, 'filaments:delete')
+    const actionColumn = showRowActions ? ['actions'] : []
     const filColumnGroups: ColumnGroup[] = [
       {
         heading: t('common.columnsStandard'),
@@ -1008,6 +1035,7 @@ const { compactPicker = false } = Astro.props
           { key: 'diameter', label: t('filaments.diameter') },
           { key: 'spools', label: t('filaments.spools') },
           { key: 'total_remaining', label: t('filaments.colTotalRemaining') },
+          ...actionColumn.map(key => ({ key, label: t('common.actions') })),
           { key: 'fdb_link', label: t('filaments.colFdbLink') },
           ...(fdbCanContribute ? [{ key: 'fdb_contrib', label: t('filaments.colFdbContrib') }] : []),
         ],
@@ -1048,8 +1076,10 @@ const { compactPicker = false } = Astro.props
       signal: panelSignal,
       storageKey: `filaman-columns-${storageScope}`,
       defaultVisible: compactPicker ? ['manufacturer', 'type', 'colors', 'spools']
-        : ['manufacturer', 'logo', 'type', 'colors', 'diameter', 'spools'],
-      compactVisible: compactPicker ? ['type', 'colors'] : ['manufacturer', 'type', 'colors'],
+        : ['manufacturer', 'logo', 'type', 'colors', 'diameter', 'spools', ...actionColumn],
+      compactVisible: compactPicker ? ['type', 'colors']
+        : ['manufacturer', 'type', 'colors', ...actionColumn],
+      newDefaultColumn: showRowActions ? 'actions' : undefined,
       groups: filColumnGroups,
       btnId: 'btn-columns',
       dropdownId: 'columns-dropdown',
@@ -1281,7 +1311,7 @@ const { compactPicker = false } = Astro.props
     function invalidatePickerRows() {
       filamentList.pause()
       document.getElementById('filaments-table')!.innerHTML =
-        `<tr><td colspan="35" style="text-align: center;">${t('common.loading')}</td></tr>`
+        `<tr><td colspan="${filamentColumnCount}" style="text-align: center;">${t('common.loading')}</td></tr>`
       updateBulkBar()
     }
 
@@ -1385,11 +1415,17 @@ const { compactPicker = false } = Astro.props
         const context = await loadContribContext()
         if (!context.pluginActive) return false
         const items = await fetchContributionsFresh('filament')
+        if (panelSignal.aborted) return false
         filamentContribEntries.clear()
         for (const entry of items) filamentContribEntries.set(entry.local_id, entry)
+        filamentContribReady = true
         document.querySelectorAll<HTMLElement>('tr[data-filament-row]').forEach(row => {
+          const id = Number(row.dataset.filamentRow)
           const cell = row.querySelector('.col-fdb_contrib')
-          if (cell) cell.innerHTML = fdbContribCell(filamentContribEntries.get(Number(row.dataset.filamentRow)))
+          if (cell) cell.innerHTML = fdbContribCell(filamentContribEntries.get(id))
+          const action = row.querySelector('[data-filament-fdb-action]')
+          const filament = filamentList.get(id)
+          if (action && filament) action.innerHTML = filamentSendAction(filament)
         })
         if (columnFilters.fdb_contrib) applyFiltersAndRender()
         return true
@@ -1414,8 +1450,10 @@ const { compactPicker = false } = Astro.props
       if (hadIssues || filamentLinkIssues.size > 0) applyFiltersAndRender()
     }
     void loadFilamentLinkIssues()
+    let latestContributionAttempt = 0
     document.getElementById('bulk-btn-fdb')?.addEventListener('click', () => {
       if (selectedFilamentIds.size === 0) return
+      latestContributionAttempt++
       void openBulkSendDialog({
         type: 'filament',
         ids: [...selectedFilamentIds],
@@ -1436,9 +1474,35 @@ const { compactPicker = false } = Astro.props
       window.location.href = `/filaments/print?ids=${ids}`
     })
 
-    // Delete
-    document.getElementById('bulk-btn-delete')?.addEventListener('click', async () => {
-      const count = selectedFilamentIds.size
+    document.getElementById('filaments-table')?.addEventListener('click', event => {
+      const button = (event.target as Element).closest<HTMLButtonElement>('button.btn-delete, button.btn-fdb-send')
+      if (!button) return
+      const id = Number(button.dataset.id)
+      if (button.matches('.btn-delete')) void deleteFilaments([id])
+      else void sendFilamentContribution(button, id)
+    }, { signal: panelSignal })
+    document.getElementById('bulk-btn-delete')?.addEventListener('click', () => void deleteFilaments([...selectedFilamentIds]))
+
+    async function sendFilamentContribution(button: HTMLButtonElement, id: number) {
+      const attempt = ++latestContributionAttempt
+      button.disabled = true
+      try {
+        const sendable = await isContributionSendable('filament', id, panelSignal)
+        if (panelSignal.aborted || attempt !== latestContributionAttempt) return
+        if (!sendable) {
+          await dialogWindow.__fmAlert(t('fdbContrib.notSendable'))
+          return
+        }
+        await openContributeDialog({ type: 'filament', localId: id, onDone: () => void reloadAfterFdbChange() })
+      } catch (error) {
+        if (!panelSignal.aborted && attempt === latestContributionAttempt) await dialogWindow.__fmAlert(contribErrorMessage(error))
+      } finally {
+        button.disabled = false
+      }
+    }
+
+    async function deleteFilaments(ids: number[]) {
+      const count = ids.length
       if (count === 0) return
       const result = await dialogWindow.__fmConfirm(
         t('filaments.bulkConfirmDelete', { count }),
@@ -1455,21 +1519,31 @@ const { compactPicker = false } = Astro.props
           method: 'DELETE',
           headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfToken() },
           credentials: 'include',
-          body: JSON.stringify({ filament_ids: [...selectedFilamentIds], force: result.checked }),
+          body: JSON.stringify({ filament_ids: ids, force: result.checked }),
           signal: getAbortSignal(),
         })
         if (!res.ok) throw new Error('API error')
+        const { count: deleted } = await res.json() as { count: number }
         if (panelSignal.aborted) return
-        await dialogWindow.__fmSuccess(t('filaments.bulkDeleteSuccess', { count }))
+        const skipped = count - deleted
+        if (skipped > 0) {
+          await dialogWindow.__fmAlert(t('filaments.bulkDeleteIncomplete', { count: deleted, skipped }))
+        } else {
+          await dialogWindow.__fmSuccess(t('filaments.bulkDeleteSuccess', { count: deleted }))
+        }
         if (panelSignal.aborted) return
-        selectedFilamentIds.clear()
-        selectedPickerFilaments.clear()
+        if (deleted > 0) {
+          for (const id of ids) {
+            selectedFilamentIds.delete(id)
+            selectedPickerFilaments.delete(id)
+          }
+        }
         updateBulkBar()
         loadFilaments()
       } catch {
         if (!panelSignal.aborted) dialogWindow.__fmAlert(t('filaments.bulkError'))
       }
-    })
+    }
 
     // Set Price
     document.getElementById('bulk-btn-price')?.addEventListener('click', async () => {

@@ -111,9 +111,10 @@ try {
   await page.goto(new URL('/spools', base).href)
   await page.locator('#spools-table tr[data-group-row], #spools-table tr[onclick]').first().waitFor()
   assert.equal(requests.at(-1).searchParams.get('include_metrics'), 'true', 'Native table explicitly requests metrics')
-  await page.locator('#filter-hide-sealed').check()
+  const hideSealed = page.getByRole('checkbox', { name: 'Hide sealed spools' })
+  await hideSealed.check()
   await page.locator('#filter-clear').click()
-  assert.equal(await page.locator('#filter-hide-sealed').isChecked(), false, 'Clear all filters also clears Hide sealed')
+  assert.equal(await hideSealed.isChecked(), false, 'Clear all filters also clears Hide sealed')
   assert.equal(await page.evaluate(() => localStorage.getItem('filaman-hide-sealed-spools')), null)
   locationName = 'Shelf after remote rename'
   await page.evaluate(() => window.fixtureEventSource.onmessage(new MessageEvent('message', { data: JSON.stringify({ event: 'locations_changed' }) })))

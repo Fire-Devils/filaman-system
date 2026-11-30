@@ -5,13 +5,14 @@ import FormDialog from '../../src/components/FormDialog.astro'
 import FormSection from '../../src/components/FormSection.astro'
 import ColorEditorFields from '../../src/components/ColorEditorFields.astro'
 import InventoryLoadMore from '../../src/components/InventoryLoadMore.astro'
+import InventoryFilterReset from '../../src/components/InventoryFilterReset.astro'
 import AdminHeader from '../../src/components/AdminHeader.astro'
 import FilamentDbTabs from '../../src/components/FilamentDbTabs.astro'
 
 import InventoryTableToolbar from '../../src/components/InventoryTableToolbar.astro'
 
-const components = { FormDialog, FormSection, ColorEditorFields, AdminHeader, FilamentDbTabs, InventoryLoadMore, InventoryTableToolbar }
-const shellPattern = /<(FormDialog|FormSection|ColorEditorFields|AdminHeader|FilamentDbTabs|InventoryLoadMore|InventoryTableToolbar)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/\1>)/g
+const components = { FormDialog, FormSection, ColorEditorFields, AdminHeader, FilamentDbTabs, InventoryLoadMore, InventoryTableToolbar, InventoryFilterReset }
+const shellPattern = /<(FormDialog|FormSection|ColorEditorFields|AdminHeader|FilamentDbTabs|InventoryLoadMore|InventoryTableToolbar|InventoryFilterReset)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/\1>)/g
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor as new (...source: string[]) => (...values: unknown[]) => Promise<unknown>
 
 /** Page markup is not compiled by Astro here — only named shells are. Evaluate `attr={'string'}` so tests see the same attributes as `astro build`. */
