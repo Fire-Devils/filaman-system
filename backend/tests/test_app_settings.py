@@ -355,3 +355,41 @@ class TestLoginBypass:
         data = response.json()
         assert "installed_version" in data
         assert "update_available" in data
+
+
+@pytest.mark.asyncio
+async def test_label_qr_base_url_roundtrip_and_fallback(auth_client, monkeypatch):
+    from app.core.config import settings
+
+    client, csrf = auth_client
+    monkeypatch.setattr(settings, "public_url", "https://fila.example/proxy")
+    url = "/api/v1/labels/qr-settings"
+    assert (await client.get(url)).json() == {
+        "base_url": "", "effective_base_url": "https://fila.example/proxy",
+    }
+    for value, status in [
+        ("http://user:password@fila.example", 422),
+        ("https://fila.example/?query=yes", 422),
+        ("ftp://fila.example", 422),
+        ("https://fila.example/" + "a" * 1500, 422),
+        ("https://fila.example/" + "é" * 250, 422),
+        ("https://fila.example/".ljust(1201, "a"), 422),
+        ("https://fila.example/".ljust(1200, "a"), 200),
+        (" http://192.168.1.50:8080/fila/ ", 200),
+    ]:
+        response = await client.put(
+            "/api/v1/admin/app-settings/", json={"label_qr_base_url": value},
+            headers={"X-CSRF-Token": csrf},
+        )
+        assert response.status_code == status
+        assert "label_qr_base_url" not in response.json()
+
+    assert (await client.get(url)).json() == {
+        "base_url": "http://192.168.1.50:8080/fila", "effective_base_url": "http://192.168.1.50:8080/fila",
+    }
+    assert "label_qr_base_url" not in (await client.get("/api/v1/app-settings/public-info")).json()
+    response = await client.put(
+        "/api/v1/admin/app-settings/", json={"label_qr_base_url": ""}, headers={"X-CSRF-Token": csrf},
+    )
+    assert response.status_code == 200
+    assert (await client.get(url)).json()["effective_base_url"] == "https://fila.example/proxy"

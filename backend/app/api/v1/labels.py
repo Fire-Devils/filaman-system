@@ -21,7 +21,7 @@ from app.api.deps import (
 from app.api.v1.schemas_filament import FilamentDetailResponse
 from app.api.v1.schemas_spool import SpoolResponse
 from app.api.v1.schemas_system_extra_field import SystemExtraFieldResponse
-from app.core.config import MANUFACTURER_LOGO_DIR
+from app.core.config import MANUFACTURER_LOGO_DIR, normalize_label_qr_base_url, settings
 from app.models import (
     AppSettings,
     Filament,
@@ -42,6 +42,27 @@ from app.services.label_svg_renderer import label_render_slot, render_svg_png
 
 router = APIRouter(prefix="/labels", tags=["labels"])
 PRINT_REQUEST_LIFETIME = timedelta(hours=1)
+
+
+class LabelQrSettingsResponse(BaseModel):
+    base_url: str
+    effective_base_url: str
+
+
+def _effective_qr_base_url(override: str | None) -> str:
+    if override:
+        return override
+    try:
+        return normalize_label_qr_base_url(settings.public_url)
+    except ValueError:
+        return ""
+
+
+@router.get("/qr-settings", response_model=LabelQrSettingsResponse)
+async def get_label_qr_settings(db: DBSession, principal: PrincipalDep):
+    await ensure_any_permission(db, principal, "spools:read", "filaments:read", "admin:users_manage")
+    override = await db.scalar(select(AppSettings.label_qr_base_url).where(AppSettings.id == 1))
+    return LabelQrSettingsResponse(base_url=override or "", effective_base_url=_effective_qr_base_url(override))
 
 
 class LabelPrintRequestResponse(BaseModel):
@@ -518,13 +539,17 @@ async def _render_label(
             entity_data["location"] = {"name": entity.location.name} if entity.location else None
         else:
             entity_data = FilamentDetailResponse.model_validate(entity).model_dump(mode="json")
-        purchase_currency = await db.scalar(select(AppSettings.currency).where(AppSettings.id == 1))
+        app_settings = (await db.execute(
+            select(AppSettings.currency, AppSettings.label_qr_base_url).where(AppSettings.id == 1)
+        )).one_or_none()
+        purchase_currency, qr_base_url = app_settings or (None, None)
         payload = {
             preset_type: entity_data, "preset": preset_data, "fieldDefinitions": definitions,
             "assets": asset_urls, "logoUrl": logo_url,
             "pixelWidth": label_width, "pixelHeight": label_height,
             "thermal": format == "mono1",
             "purchaseCurrency": purchase_currency or "EUR",
+            "qrBaseUrl": _effective_qr_base_url(qr_base_url),
         }
         png = await render_svg_png(payload, str(request.base_url).rstrip("/"), assets)
         image = await to_thread.run_sync(_decode_raster, png, print_preview)

@@ -23,6 +23,7 @@ import { api } from './api'
 import { createExtraFieldDefinitionDialog } from './extra-field-definition-dialog'
 import { copyText } from './clipboard'
 import { initColumnLocks } from './column-locks'
+import { loadLabelQrSettings } from './label-qr-settings'
 
 // Canvas rendering is covered by the Chrome color-library check.
 vi.mock('./color-wheel', async importOriginal => ({
@@ -40,7 +41,7 @@ let intercept: ((path: string, init?: RequestInit) => Response | Promise<Respons
 const settings = { login_disabled: false, currency: 'EUR', rfid_protocol: 'openspool', rfid_extended_data_enabled: false, rfid_display_colons: true, default_spool_core_weight_g: 0, bambu_unmatched_profile_fallback: 'generic', filament_lookup_source: 'filamandb' }
 const printer = { id: 4, name: 'Example printer', driver_key: 'moonraker', driver_config: { url: 'http://printer.local', enabled: true, targets: [{ slot: 1 }] } }
 const dependencies = {
-  ...dialog, ...state, ...driver, ...i18n, ...abort, ...scanner, ...escape, ...actions, ...colors, ...filters, ...inventoryScroll, ...locationTypes, ...driverLocations, ...printerModels, api, createExtraFieldDefinitionDialog, copyText, initColumnLocks, colorUsageHtml,
+  ...dialog, ...state, ...driver, ...i18n, ...abort, ...scanner, ...escape, ...actions, ...colors, ...filters, ...inventoryScroll, ...locationTypes, ...driverLocations, ...printerModels, api, createExtraFieldDefinitionDialog, copyText, initColumnLocks, colorUsageHtml, loadLabelQrSettings,
   mountColorPluginHooks: (_host: HTMLElement, _workspace: HTMLDialogElement, options: ColorHookOptions) => { capturedColorHooks = options; return {close() {}, refresh: async () => [], updateEligibility() {}} },
   mountPluginUiLaunchers: () => ({refresh: async () => [], updateEligibility() {}}),
   hasPermission, getMe: async () => fixtureUser,
@@ -78,6 +79,7 @@ beforeEach(() => {
     if (init?.method && init.method !== 'GET') return failSave ? Response.json({ message: 'Save failed' }, { status: 400 }) : Response.json({ success: true })
     if (path === '/auth/me') return Response.json(fixtureUser)
     if (path === '/api/v1/me') return Response.json({ email: 'test@example.com', display_name: 'Test', language: 'en' })
+    if (path.endsWith('/labels/qr-settings')) return Response.json({ base_url: '', effective_base_url: '' })
     if (path.includes('app-settings')) return Response.json(settings)
     if (path.includes('/admin/system/plugins')) return Response.json([{ driver_key: 'moonraker', plugin_type: 'printer_driver', is_active: true, config_schema: { properties: { url: { type: 'string' }, enabled: { type: 'boolean' }, targets: { type: 'array' } } } }])
     if (path === '/api/v1/colors/2') return Response.json({id: 2, name: 'Translucent blue', hex_code: fixtureColorHex, usage_count: 1})
@@ -135,6 +137,11 @@ it('saves visible app settings without resetting the hidden lookup preference', 
   })
   await vi.waitFor(() => expect(save.disabled).toBe(true))
   expect(document.querySelector('#form-message')!.classList.contains('fm-settings-wide')).toBe(true)
+  change('label-qr-base-url', 'http://192.168.1.50:8080')
+  submit('app-settings-form')
+  await vi.waitFor(() => expect(writes()).toHaveLength(2))
+  expect(JSON.parse(String(writes()[1].init!.body)).label_qr_base_url).toBe('http://192.168.1.50:8080')
+  await vi.waitFor(() => expect(save.disabled).toBe(true))
 })
 it('links API Keys back to Settings and reveals a new token only in its disclosure panel', async () => {
   intercept = (path, init) => path === '/api/v1/me/api-keys'

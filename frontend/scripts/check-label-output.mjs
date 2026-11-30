@@ -60,6 +60,9 @@ try {
   await context.route('**/api/**', async route => {
     const path = new URL(route.request().url()).pathname;
     if (path.includes('/label-assets/') && path.endsWith('/content') || path.endsWith('/label-logo')) return route.fulfill({ contentType: 'image/png', body: logo });
+    if (path.endsWith('/labels/qr-settings')) {
+      return route.fulfill({ json: { base_url: 'http://192.168.1.50:8080', effective_base_url: 'http://192.168.1.50:8080' } })
+    }
     let data = [];
     if (path.endsWith('/me')) data = { id: 1, email: 'label@example.test', language: 'en', roles: ['user'], permissions: [] };
     if (/\/filaments\/[89]$/.test(path)) data = { ...(standardFixture ? standardFilament : migrated ? migratedFilament : filament), id: Number(path.split('/').at(-1)) };

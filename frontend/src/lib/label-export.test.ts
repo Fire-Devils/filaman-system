@@ -6,6 +6,10 @@ import { renderDesignerLabel, buildSpoolDataFromFlatLabel } from './label-design
 import { createDefaultLabelDesign } from './freeform-label/defaults'
 import { renderSvgElementOutput, pngDataUrl } from './label-svg/browser'
 
+vi.mock('./label-qr-settings', () => ({
+  loadLabelQrSettings: async () => ({ base_url: '', effective_base_url: '' }),
+}))
+
 vi.mock('./label-svg/runtime.mjs', async importOriginal => {
   const module = await importOriginal<typeof import('./label-svg/runtime.mjs')>()
   return { createSvgRuntime: (_readAsset: unknown, raster: boolean) => module.createSvgRuntime((path: string) => readFile(`node_modules/${path}`), raster) }

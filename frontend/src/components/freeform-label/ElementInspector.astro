@@ -27,6 +27,10 @@
       <p data-i18n="labelDesigner.qrReadabilityBasis">Based on 4 dots/module.</p>
       <p id="freeform-qr-readability-boundary" class="freeform-qr-readability-warning" role="status" hidden></p>
       <p id="freeform-qr-readability-note"></p>
+      <div id="freeform-qr-destination" class="freeform-qr-destination" hidden>
+        <span data-i18n="labelDesigner.qrEncodedUrl">Encoded URL</span>
+        <p id="freeform-qr-url" dir="ltr"></p>
+      </div>
     </div>
     <section id="freeform-json-section" class="freeform-json-section" popover="auto" role="dialog" aria-labelledby="freeform-json-title">
       <div class="freeform-json-heading"><h3 id="freeform-json-title" data-i18n="labelDesigner.elementJsonManualEditor">ELEMENT JSON MANUAL EDITOR</h3><div class="freeform-json-heading-actions"><button type="button" popovertarget="freeform-syntax-section" data-i18n="labelDesigner.syntax">Syntax</button><button type="button" popovertarget="freeform-json-section" popovertargetaction="hide" aria-label="Close" data-i18n-aria-label="common.close">×</button></div></div>
@@ -89,6 +93,8 @@
   [data-qr-size-warning][hidden], .freeform-qr-readability[hidden], .freeform-qr-readability-warning[hidden] { display: none; }
   .freeform-qr-readability { color: var(--text-muted); font-size: 0.64rem; line-height: 1.25; margin-top: 4px; }
   .freeform-qr-readability p { margin: 2px 0; }
+  .freeform-qr-destination { color: var(--text); font-family: var(--font-sans); font-size: 0.75rem; margin-top: 8px; }
+  .freeform-qr-destination p { overflow-wrap: anywhere; user-select: text; }
   .freeform-qr-readability-details { padding-left: 12px; }
   .freeform-qr-readability-warning { color: #fbbf24; }
   .freeform-unit-input { display: block; position: relative; }
@@ -119,7 +125,7 @@
   .freeform-syntax-section code { font-family: 'Space Mono', monospace; font-size: 0.68rem; }
   .freeform-syntax-legacy { color: var(--text-muted); font-family: inherit; font-size: 0.58rem; font-weight: 400; margin-left: 5px; white-space: nowrap; }
   .freeform-syntax-example { color: color-mix(in srgb, var(--accent) 60%, var(--text-muted)); display: block; font-size: 0.68rem; font-style: italic; margin-top: 2px; }
-  .freeform-syntax-modifier-icon { align-items: center; background: color-mix(in srgb, var(--bg-elevated) 72%, var(--accent) 12%); border: 1px solid color-mix(in srgb, var(--accent) 70%, var(--border)); border-radius: 4px; color: var(--accent); display: inline-flex; font-family: Arial, Helvetica, sans-serif; font-size: 0.57rem; font-weight: 700; height: 20px; justify-content: center; line-height: 1; margin-right: 8px; vertical-align: middle; width: 22px; }
+  .freeform-syntax-modifier-icon { align-items: center; background: color-mix(in srgb, var(--bg-elevated) 72%, var(--accent) 12%); border: 1px solid color-mix(in srgb, var(--accent) 70%, var(--border)); border-radius: 4px; color: var(--accent); display: inline-flex; font-family: var(--font-sans); font-size: 0.57rem; font-weight: 700; height: 20px; justify-content: center; line-height: 1; margin-right: 8px; vertical-align: middle; width: 22px; }
   .freeform-syntax-bold { font-weight: 800; }
   .freeform-syntax-italic { font-style: italic; }
   .freeform-syntax-underline { text-decoration: underline; }

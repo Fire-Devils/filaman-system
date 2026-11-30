@@ -139,6 +139,16 @@ export function bindFreeformEditorDom(options: BindFreeformEditorDomOptions) {
     warning300.hidden = true
     warning300.textContent = ''
     if (readability) readability.hidden = selected?.type !== 'qr'
+    const canvas = activeCanvas()
+    const qrNodes = selected?.type === 'qr'
+      ? Array.from(canvas?.querySelectorAll<HTMLElement>('[data-qr-module-count]') ?? [])
+        .filter(node => node.dataset.labelElementId === selected.id)
+      : []
+    const encodedUrl = qrNodes[0]?.dataset.qrUrl ?? ''
+    const destination = query<HTMLElement>('#freeform-qr-destination')
+    const url = query<HTMLElement>('#freeform-qr-url')
+    if (destination) destination.hidden = !encodedUrl
+    if (url) url.textContent = encodedUrl
     const markDimension = (property: 'w' | 'h', undersized: boolean) => {
       const input = query<HTMLInputElement>(`#freeform-element-inspector [data-element-prop="${property}"]`)
       const label = input?.closest('label')
@@ -171,14 +181,12 @@ export function bindFreeformEditorDom(options: BindFreeformEditorDomOptions) {
       warning.textContent = ''
       return
     }
-    const qrNodes = queryAll<HTMLElement>('[data-qr-module-count]')
-      .filter(node => node.dataset.labelElementId === selected.id)
     let moduleCounts = qrNodes
       .map(node => Number(node.dataset.qrModuleCount))
       .filter(value => Number.isInteger(value) && value > 0)
     if (options.getQrEntityIds) {
       const urls = new Set(options.getQrEntityIds().map(id => buildQrUrl(
-        selected.linkMode, selected.urlTemplate, id, options.entityPath ?? 'spools',
+        selected.linkMode, selected.urlTemplate, id, options.entityPath ?? 'spools', canvas?.dataset.labelQrBaseUrl,
       )))
       for (const url of qrCountCache.keys()) if (!urls.has(url)) qrCountCache.delete(url)
       moduleCounts = []

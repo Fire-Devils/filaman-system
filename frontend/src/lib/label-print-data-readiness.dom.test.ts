@@ -25,19 +25,22 @@ afterEach(() => {
 
 type Entity = 'filament' | 'spool'
 
-async function startPage(entity: Entity, batch: boolean, options: { failed?: boolean; ordinary?: boolean; apiDefault?: boolean; metadata?: boolean } = {}) {
+async function startPage(entity: Entity, batch: boolean, options: { failed?: boolean; ordinary?: boolean; apiDefault?: boolean; metadata?: boolean; qrBaseUrl?: () => string | null } = {}) {
   const { failed = false, ordinary = false, apiDefault = false, metadata = false } = options
   history.replaceState(null, '', batch ? `/${entity}s/print?ids=8,9` : `/${entity}s/8/print${apiDefault ? '?scale_print=1' : ''}`)
   localStorage.clear()
   sessionStorage.clear()
-  vi.stubGlobal('QRCode', class { static CorrectLevel = { H: 2 } })
+  vi.stubGlobal('QRCode', class {
+    static CorrectLevel = { H: 2 }
+    constructor(element: HTMLElement, options: { text: string }) { element.dataset.testEncodedUrl = options.text }
+  })
   sessionStorage.setItem(entity === 'filament' ? 'filaman-filament-label-extra-fields' : 'filaman-label-extra-fields', JSON.stringify({
     entityId: '8', fields: [metadata
       ? { key: 'filament.spoolman_id', label: 'spoolman_id', source: 'filament', value: '8' }
       : { key: 'filament.dry_temp', label: 'Drying temperature', source: 'filament', value: '55.0 °F' }],
   }))
   const design = createDefaultLabelDesign(entity)
-  design.elements = design.elements.filter(element => element.type === 'text').slice(0, 1)
+  design.elements = design.elements.filter(element => element.type === (options.qrBaseUrl ? 'qr' : 'text')).slice(0, 1)
   const text = design.elements[0]
   if (text.type === 'text') text.template = metadata ? 'ID: {extra.filament.spoolman_id}'
     : ordinary ? '{filament.name}' : '{extra.filament.dry_temp}'
@@ -64,8 +67,16 @@ async function startPage(entity: Entity, batch: boolean, options: { failed?: boo
         { id: 1, key: 'dry_temp', ...oldDefinition, config: { unit: '°F', decimal_places: 1 } },
       ])
     }
-    if (/\/(filaments|spools)\/[89]$/.test(path)) return Response.json(entity === 'filament' ? filament : { id: 8, filament_id: 8, filament, remaining_weight_g: 123 })
+    if (/\/(filaments|spools)\/[89]$/.test(path)) {
+      const id = Number(path.split('/').at(-1))
+      return Response.json(entity === 'filament' ? { ...filament, id } : { id, filament_id: 8, filament, remaining_weight_g: 123 })
+    }
     if (path === '/api/v1/locations') return Response.json({ items: [], total: 0 })
+    if (path.endsWith('/labels/qr-settings')) {
+      const base = options.qrBaseUrl ? options.qrBaseUrl() : ''
+      if (base === null) return new Response('', { status: 503 })
+      return Response.json({ base_url: base, effective_base_url: base })
+    }
     if (path.endsWith('/public-info')) return Response.json({ currency: 'EUR' })
     return Response.json([])
   }))
@@ -166,3 +177,53 @@ for (const entity of ['filament', 'spool'] as const) {
     } finally { await page.dispose() }
   })
 }
+
+it.each([
+  { batch: false, restored: false },
+  { batch: true, restored: false },
+  { batch: false, restored: true },
+])('refreshes QR output from an open print page (batch: $batch, restored: $restored)', async ({ batch, restored }) => {
+  const hide = () => window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: true }))
+  const restore = () => window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+  let address = 'https://first.example/fila'
+  const page = await startPage('spool', batch, { qrBaseUrl: () => address })
+  try {
+    page.release()
+    await page.completion
+    await page.coordinator.settle()
+    const encoded = () => document.querySelector<HTMLElement>('.label-qr[data-test-encoded-url]')?.dataset.testEncodedUrl
+    expect(encoded()).toBe('https://first.example/fila/spools/8')
+    if (restored) hide()
+    address = 'https://updated.example/fila'
+    if (restored) restore()
+    await page.collection!.prepare()
+    expect(encoded()).toBe('https://updated.example/fila/spools/8')
+
+    document.querySelector<HTMLButtonElement>('#tab-btn-designer')!.click()
+    await page.coordinator.settle()
+    expect(page.label().querySelector<HTMLElement>('[data-qr-url]')?.dataset.qrUrl).toBe('https://updated.example/fila/spools/8')
+    if (restored) hide()
+    address = 'https://latest.example/fila'
+    if (restored) restore()
+    await page.collection!.prepare()
+    expect(page.label().querySelector<HTMLElement>('[data-qr-url]')?.dataset.qrUrl).toBe('https://latest.example/fila/spools/8')
+    const rendered = await renderSvgElementOutput(page.label(), 1417, 945, false)
+    expect(rendered.qrs[0].url).toBe('https://latest.example/fila/spools/8')
+  } finally { await page.dispose() }
+})
+
+it('can still prepare a QR-free label when the QR settings endpoint fails', async () => {
+  let address: string | null = 'https://first.example/fila'
+  const page = await startPage('spool', false, { qrBaseUrl: () => address })
+  try {
+    page.release()
+    await page.completion
+    await page.coordinator.settle()
+    address = null
+    await expect(page.collection!.prepare()).rejects.toThrow('Could not load the label QR address')
+    const showQR = document.querySelector<HTMLInputElement>('#check-qr')!
+    showQR.checked = false
+    showQR.dispatchEvent(new Event('change', { bubbles: true }))
+    await expect(page.collection!.prepare()).resolves.toBeUndefined()
+  } finally { await page.dispose() }
+})

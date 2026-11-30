@@ -26,6 +26,7 @@ export function getStaticPaths() {
   import {
     bindLabelPrintWorkspaceTabs,
     createLabelDataReadiness,
+    prepareLabelPreviewForOutput,
     createSingleLabelPreviewRuntime,
     getPrintDesignerDesign,
     initPrintDesignerEditor,
@@ -514,7 +515,13 @@ export function getStaticPaths() {
       prepare: async () => {
         await labelDataReadiness.wait()
         if (!requestedLabelReady) throw new Error('Label data or selected preset is unavailable')
-        return previewRenders.settle()
+        await prepareLabelPreviewForOutput({
+          settle: previewRenders.settle,
+          render: singlePreview.refresh,
+          getSource: workspace.getSource,
+          getDesignerDesign,
+          getStandardSettings,
+        })
       },
       capture: labelElement => captureLabelElement(labelElement, {
         pixelRatio: LABEL_EXPORT_PIXEL_RATIO,

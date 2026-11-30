@@ -5,7 +5,7 @@ import {
   loadFreeformLabelPresetDesign,
   type FreeformLabelDesignerEditorOptions,
 } from './freeform-label/editor-controller'
-import type { LabelKind } from './freeform-label/types'
+import type { LabelDesignV2, LabelKind } from './freeform-label/types'
 import {
   bindPrintWorkspaceTabs,
   syncDesignerRepresentativeElements,
@@ -27,6 +27,7 @@ import type {
 } from './label-sheet'
 import { t } from './i18n'
 import { refreshLabelPresetStorage } from './label-preset-storage'
+import { refreshLabelQrSettings } from './label-qr-settings'
 
 function editorPresetSource(source: LabelDesignerPresetSource | undefined, kind: LabelKind) {
   if (!source || source === 'builtin') return source
@@ -57,6 +58,22 @@ export function createLabelDataReadiness() {
     wait: () => pending,
     markReady: () => { ready = true; resolve() },
   }
+}
+
+export async function prepareLabelPreviewForOutput(options: {
+  settle: () => Promise<void>
+  render: () => Promise<void>
+  getSource: () => PrintLabelSource
+  getDesignerDesign: () => LabelDesignV2
+  getStandardSettings: () => { showQR: boolean }
+  renderAll?: boolean
+}) {
+  await options.settle()
+  const hasQr = options.getSource() === 'designer'
+    ? options.getDesignerDesign().elements.some(element => element.type === 'qr')
+    : options.getStandardSettings().showQR
+  const qrAddressChanged = hasQr && await refreshLabelQrSettings()
+  if (qrAddressChanged || options.renderAll) await options.render()
 }
 
 export interface SingleLabelPreviewRuntimeOptions {

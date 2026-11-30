@@ -7,6 +7,7 @@ export interface SvgInput {
   data: SpoolData
   assets: Record<string, SvgAsset>
   origin: string
+  qrBaseUrl?: string
   entityPath: 'spools' | 'filaments'
   pixelWidth: number
   pixelHeight: number

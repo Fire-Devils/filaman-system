@@ -54,6 +54,12 @@ import FormSection from '../../components/FormSection.astro'
         <p class="fm-field-hint" data-i18n="admin.rfidDisplayColonsHint">Display hexadecimal UIDs as XX:XX:XX. This does not change stored values or matching.</p>
       </div>
     </FormSection>
+    <FormSection titleKey="admin.labelQrBaseUrl" title="Label QR base URL" id="label-qr-title">
+      <input type="url" id="label-qr-base-url" maxlength="2048" class="fm-input"
+        aria-labelledby="label-qr-title" aria-describedby="label-qr-base-url-hint"
+        placeholder="http://192.168.1.50:8080" spellcheck="false" disabled />
+      <p class="fm-field-hint" id="label-qr-base-url-hint" data-i18n="admin.labelQrBaseUrlHint">Enter the FilaMan address phones can reach. Leave blank to use PUBLIC_URL when configured or the default address.</p>
+    </FormSection>
     <FormSection titleKey="admin.slicerProfileFallbackTitle" title="Slicer Profile Fallback">
       <p class="fm-field-hint" data-i18n="admin.slicerProfileFallbackDesc">Determines which profile is sent to a Bambu printer's AMS slot when no specific slicer profile resolves for a filament (e.g. a third-party filament with no matching cloud profile for the connected printer model).</p>
       <div class="fm-settings-row"><label for="bambu-unmatched-fallback" data-i18n="admin.slicerFallbackLabel">Default for unmatched filament</label><select id="bambu-unmatched-fallback" class="fm-select" style="max-width: 320px;">
@@ -159,6 +165,7 @@ import FormSection from '../../components/FormSection.astro'
 </div>
   <script>
     import { t, initI18n } from '../../lib/i18n'
+    import { loadLabelQrSettings } from '../../lib/label-qr-settings'
     import { bindFormState } from '../../lib/form-state'
     import { getAbortSignal } from '../../lib/abort'
     import { initCurrency } from '../../lib/format'
@@ -247,6 +254,8 @@ import FormSection from '../../components/FormSection.astro'
       const formMessage = document.getElementById('form-message')!
       const saveBtn = document.getElementById('save-btn') as HTMLButtonElement
       const formState = bindFormState(form, saveBtn)
+      const labelQrBaseUrl = document.getElementById('label-qr-base-url') as HTMLInputElement
+      let savedLabelQrBaseUrl = ''
       const rfidExtendedDataInput = document.getElementById('rfid-extended-data-enabled') as HTMLInputElement
       const rfidProtocolSelect = document.getElementById('rfid-protocol') as HTMLSelectElement
       const rfidProtocolSection = document.getElementById('rfid-protocol-section')!
@@ -301,7 +310,10 @@ import FormSection from '../../components/FormSection.astro'
 
       // Load settings
       try {
-        const resp = await fetch('/api/v1/admin/app-settings/', { credentials: 'include', signal: getAbortSignal() })
+        const [resp, qrSettings] = await Promise.all([
+          fetch('/api/v1/admin/app-settings/', { credentials: 'include', signal: getAbortSignal() }),
+          loadLabelQrSettings().catch(() => null),
+        ])
         if (resp.ok) {
           const data = await resp.json()
           loginDisabledInput.checked = data.login_disabled
@@ -322,6 +334,13 @@ import FormSection from '../../components/FormSection.astro'
           mcpWriteInput.checked = data.mcp_write_enabled === true
           mcpSavedEnabled = mcpEnabledInput.checked
           updateMcpVisibility()
+          if (qrSettings) {
+            savedLabelQrBaseUrl = qrSettings.base_url
+            labelQrBaseUrl.value = savedLabelQrBaseUrl
+            labelQrBaseUrl.disabled = false
+          } else {
+            showMessage(t('admin.labelQrBaseUrlLoadFailed'), true)
+          }
           formState.reset()
         } else {
           showMessage(t('admin.appSettingsLoadFailed'), true)
@@ -342,7 +361,10 @@ import FormSection from '../../components/FormSection.astro'
 
         const rawCoreWeight = defaultSpoolCoreWeightInput.value.trim()
         const rawEmptyWeight = defaultEmptySpoolWeightInput.value.trim()
+        const nextLabelQrBaseUrl = labelQrBaseUrl.value.trim()
         const payload = {
+          ...(!labelQrBaseUrl.disabled && nextLabelQrBaseUrl !== savedLabelQrBaseUrl
+            ? { label_qr_base_url: nextLabelQrBaseUrl } : {}),
           login_disabled: loginDisabledInput.checked,
           currency: currencySelect.value,
           rfid_extended_data_enabled: rfidExtendedDataInput.checked,
@@ -372,6 +394,7 @@ import FormSection from '../../components/FormSection.astro'
           })
 
           if (resp.ok) {
+            savedLabelQrBaseUrl = nextLabelQrBaseUrl
             localStorage.setItem('currency', currencySelect.value)
             localStorage.setItem('rfid_display_colons', String(rfidDisplayColonsInput.checked))
             mcpSavedEnabled = mcpEnabledInput.checked

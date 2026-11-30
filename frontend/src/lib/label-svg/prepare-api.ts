@@ -15,6 +15,7 @@ export interface ApiLabelRenderPayload {
   pixelHeight: number
   thermal?: boolean
   purchaseCurrency?: string
+  qrBaseUrl?: string
 }
 
 export function prepareSvgApiInput(payload: ApiLabelRenderPayload, origin: string, assets: Record<string, SvgAsset>): SvgInput {
@@ -39,6 +40,6 @@ export function prepareSvgApiInput(payload: ApiLabelRenderPayload, origin: strin
   for (const [id, path] of Object.entries(payload.assets)) if (assets[path]) embedded[id] = assets[path]
   if (payload.logoUrl && assets[payload.logoUrl]) embedded.logo = assets[payload.logoUrl]
   if (assets.qrLogo) embedded.qrLogo = assets.qrLogo
-  return { preset, data, assets: embedded, origin: url.origin, entityPath: kind === 'filament' ? 'filaments' : 'spools',
+  return { preset, data, assets: embedded, origin: url.origin, qrBaseUrl: payload.qrBaseUrl, entityPath: kind === 'filament' ? 'filaments' : 'spools',
     pixelWidth: payload.pixelWidth, pixelHeight: payload.pixelHeight, thermal: !!payload.thermal }
 }

@@ -1,11 +1,12 @@
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 
 from app.api.deps import DBSession, RequirePermission
 from app.core.cache import response_cache
+from app.core.config import normalize_label_qr_base_url
 from app.models import AppSettings
 
 router = APIRouter(prefix="/admin/app-settings", tags=["admin"])
@@ -32,6 +33,7 @@ class AppSettingsResponse(BaseModel):
 
 
 class AppSettingsUpdate(BaseModel):
+    label_qr_base_url: str | None = Field(None, max_length=2048)
     login_disabled: bool | None = None
     currency: (
         Literal[
@@ -66,6 +68,11 @@ class AppSettingsUpdate(BaseModel):
     spool_full_tara_min_g: float | None = Field(None, ge=0)
     spool_full_tara_max_g: float | None = Field(None, ge=0)
     spool_full_overwrite_threshold_g: float | None = Field(None, ge=0)
+
+    @field_validator("label_qr_base_url")
+    @classmethod
+    def validate_label_qr_base_url(cls, value: str | None) -> str | None:
+        return normalize_label_qr_base_url(value) if value is not None else None
 
 
 def _available_lookup_source(value: str) -> str:

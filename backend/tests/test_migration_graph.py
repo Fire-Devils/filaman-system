@@ -10,12 +10,13 @@ from alembic.script import ScriptDirectory
 from alembic import command
 
 
+HEAD_REVISION = "add_label_qr_base_url"
+
+
 def test_migration_graph_has_one_head():
     config = Config(str(Path(__file__).parents[1] / "alembic.ini"))
 
-    assert ScriptDirectory.from_config(config).get_heads() == [
-        "a7c2e9f4b615"
-    ]
+    assert ScriptDirectory.from_config(config).get_heads() == [HEAD_REVISION]
 
 
 def test_filament_record_token_migration_can_retry_after_failure(monkeypatch):
@@ -84,7 +85,7 @@ def test_combined_head_upgrades_existing_ui_and_api_databases(tmp_path, monkeypa
             ).scalar_one() == "Preserved maker"
             assert connection.exec_driver_sql(
                 "SELECT version_num FROM alembic_version"
-            ).scalar_one() == "a7c2e9f4b615"
+            ).scalar_one() == HEAD_REVISION
             tokens = connection.exec_driver_sql("SELECT record_token FROM filaments").scalars().all()
             assert len(set(tokens)) == 2
             assert all(len(token) == 32 for token in tokens)
@@ -93,6 +94,7 @@ def test_combined_head_upgrades_existing_ui_and_api_databases(tmp_path, monkeypa
             inspector = sa.inspect(connection)
             assert "filament_printer_initializations" in inspector.get_table_names()
             for table, column in [
+                ("app_settings", "label_qr_base_url"),
                 ("installed_plugins", "icon"),
                 ("filaments", "bed_temp_range_c"),
                 ("filaments", "label_field_aliases"),

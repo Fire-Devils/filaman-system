@@ -27,6 +27,7 @@ import LabelPrintPageShell from '../../components/LabelPrintPageShell.astro'
     bindLabelPrintWorkspaceTabs,
     createBatchLabelPreviewRuntime,
     createLabelDataReadiness,
+    prepareLabelPreviewForOutput,
     getPrintDesignerDesign,
     initPrintDesignerEditor,
   } from '../../lib/label-print-workspace'
@@ -612,8 +613,14 @@ import LabelPrintPageShell from '../../components/LabelPrintPageShell.astro'
       getItems: workspace.getOutputItems,
       prepare: async () => {
         await labelDataReadiness.wait()
-        await previewRenders.settle()
-        if (workspace.getActiveMode() === 'designer') await renderBatchPreview('designer', true)
+        await prepareLabelPreviewForOutput({
+          settle: previewRenders.settle,
+          render: () => renderBatchPreview(workspace.getActiveMode(), true),
+          getSource: workspace.getSource,
+          getDesignerDesign,
+          getStandardSettings,
+          renderAll: workspace.getActiveMode() === 'designer',
+        })
       },
       capture: captureLabel,
       getDimensions: getActiveLabelDimensions,
