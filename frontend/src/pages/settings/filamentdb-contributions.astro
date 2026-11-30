@@ -114,7 +114,7 @@ import FilamentDbTabs from '../../components/FilamentDbTabs.astro'
 
     async function withdraw(item: ContribRef, button: HTMLButtonElement) {
       const label = item.label ?? `#${item.local_id}`
-      const hasDependents = item.entity_type === 'manufacturer' || item.entity_type === 'printer_model'
+      const hasDependents = item.entity_type !== 'print_profile'
       const text = t(hasDependents ? 'fdbContrib.list.withdrawConfirmDeps' : 'fdbContrib.list.withdrawConfirm', { label })
       if (!(await dialogWindow.__fmConfirm(text))) return
       button.disabled = true
