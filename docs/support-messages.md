@@ -133,6 +133,12 @@ Die `request_id` verbindet Browserfehler und App-Log.
 
 ## Festgelegte Details (aus der Umsetzung der DB)
 
+- Nachrichten der Support-Seite können `ai_generated` (boolean) tragen: automatische KI-Antwort.
+  FilaMan wertet nur ein echtes JSON-`true` aus, fehlt das Feld (ältere Server) oder hat es einen
+  anderen Typ, gilt `false`. Bei Absender-Nachrichten wird es ignoriert. FilaMan speichert den Wert
+  je Nachricht (aktualisiert beim Abgleich), liefert ihn in der Ticket-Detail-API und zeigt am
+  Verlauf das Kennzeichen „Automatische KI-Antwort“. Automatische Antworten sind bis zu 6000 Zeichen
+  lang plus ein Hinweistext von 500 Zeichen am Ende. Der Text wird bis 10.000 Zeichen unverkürzt übernommen.
 - Der Schlüssel ist genau 43 Zeichen base64url ohne Padding und wird als Header-Text gehasht.
 - Nur ein gültiges neues Ticket bindet den Schlüssel, ein GET nie.
 - Die Schritte zum Nachstellen heißen `steps`. Auch Antworten brauchen eine `client_ref`.

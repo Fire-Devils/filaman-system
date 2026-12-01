@@ -711,6 +711,7 @@ export async function initSupportPage(deps: SupportDeps, signal: AbortSignal): P
     const draft = message.state === 'draft'
     const article = el('article', { class: `support-message support-message--${mine ? 'sender' : 'support'}${draft ? ' support-message--draft' : ''}` },
       el('header', {}, el('strong', {}, t(mine ? 'support.author.sender' : 'support.author.support')), ' ',
+        !mine && message.ai_generated === true ? pill(t('support.badge.aiReply'), 'ai') : null,
         el('time', { datetime: message.created_at }, fmtDate(message.created_at)), draft ? pill(t('support.badge.draftMessage'), 'draft') : null),
       el('p', { class: 'support-text' }, message.body),
       message.attach_log ? el('p', { class: 'fm-field-hint' }, t('support.detail.logSent')) : null,

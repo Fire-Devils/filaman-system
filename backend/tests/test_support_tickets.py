@@ -569,6 +569,75 @@ async def test_sync_updates_messages_unread_and_deleted_and_cooldown(auth_client
 
 
 @pytest.mark.asyncio
+async def test_sync_ai_generated_only_true_on_support_messages(auth_client, fake, db_session):
+    client, csrf = auth_client
+    ticket = (await _create(client, csrf)).json()
+    long_body = "x" * 6000 + "\n" + "label-end " * 49 + "END"  # 6000 + label of 500 characters
+    now = datetime.now(UTC).isoformat()
+    cases = [
+        (5, "support", True, True),
+        (6, "support", None, False),  # field missing (older server)
+        (7, "support", "true", False),
+        (8, "support", 1, False),
+        (9, "sender", True, False),
+    ]
+    remote = fake.tickets[101]
+    for mid, author, value, _expected in cases:
+        item = {"id": mid, "client_ref": None, "author": author, "body": f"m{mid}", "created_at": now, "attachments": []}
+        if mid != 6:
+            item["ai_generated"] = value
+        remote["messages"].append(item)
+    remote["messages"].append(
+        {"id": 10, "client_ref": None, "author": "support", "body": long_body, "ai_generated": True,
+         "created_at": now, "attachments": []}
+    )
+    assert (await client.post(f"{BASE}/sync", headers=_h(csrf))).status_code == 200
+    db_session.expire_all()
+    messages = (await client.get(f"{BASE}/tickets/{ticket['id']}")).json()["messages"]
+    by_body = {m["body"]: m for m in messages}
+    for mid, _author, _value, expected in cases:
+        assert by_body[f"m{mid}"]["ai_generated"] is expected, mid
+    assert by_body[long_body]["ai_generated"] is True and by_body[long_body]["body"].endswith("END")
+    # kept up to date on the next sync
+    for item in remote["messages"]:
+        if item["id"] == 5:
+            item["ai_generated"] = False
+    await db_session.execute(update(SupportState).values(last_sync_attempt_at=datetime.now(UTC) - timedelta(seconds=61)))
+    await db_session.commit()
+    assert (await client.post(f"{BASE}/sync", headers=_h(csrf))).status_code == 200
+    db_session.expire_all()
+    messages = (await client.get(f"{BASE}/tickets/{ticket['id']}")).json()["messages"]
+    assert {m["body"]: m["ai_generated"] for m in messages}["m5"] is False
+
+
+@pytest.mark.asyncio
+async def test_migration_adds_and_drops_ai_generated():
+    from pathlib import Path
+
+    import sqlalchemy as sa
+    from alembic.config import Config
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    from alembic.script import ScriptDirectory
+
+    script = ScriptDirectory.from_config(Config(str(Path(__file__).parents[1] / "alembic.ini")))
+    revision = script.get_revision("d7a3f9b1c640")
+    assert revision.down_revision == "c5e8a1d3f927"
+    assert script.get_heads() == ["d7a3f9b1c640"] or "d7a3f9b1c640" in script.get_heads()
+    engine = sa.create_engine("sqlite://")
+    with engine.begin() as conn:
+        conn.exec_driver_sql("CREATE TABLE support_messages (id INTEGER PRIMARY KEY, body TEXT)")
+        conn.exec_driver_sql("INSERT INTO support_messages (id, body) VALUES (1, 'old')")
+        with Operations.context(MigrationContext.configure(conn)):
+            revision.module.upgrade()
+            revision.module.upgrade()  # idempotent
+            assert "ai_generated" in {c["name"] for c in sa.inspect(conn).get_columns("support_messages")}
+            assert conn.exec_driver_sql("SELECT ai_generated FROM support_messages").scalar() in (0, False)
+            revision.module.downgrade()
+            assert "ai_generated" not in {c["name"] for c in sa.inspect(conn).get_columns("support_messages")}
+
+
+@pytest.mark.asyncio
 async def test_loop_only_for_open_tickets(auth_client, fake, db_session):
     client, csrf = auth_client
     ticket = (await _create(client, csrf)).json()

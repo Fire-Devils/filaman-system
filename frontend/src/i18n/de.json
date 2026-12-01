@@ -3586,7 +3586,8 @@
       "disconnected": "Frühere Verbindung",
       "unread": "Neue Antwort",
       "draftMessages": "Nicht gesendete Antworten: {n}",
-      "draftMessage": "Entwurf, nicht gesendet"
+      "draftMessage": "Entwurf, nicht gesendet",
+      "aiReply": "Automatische KI-Antwort"
     },
     "create": {
       "heading": "Neues Ticket",

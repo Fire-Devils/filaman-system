@@ -3585,7 +3585,8 @@
       "disconnected": "Earlier connection",
       "unread": "New reply",
       "draftMessages": "Unsent replies: {n}",
-      "draftMessage": "Draft, not sent"
+      "draftMessage": "Draft, not sent",
+      "aiReply": "Automatic AI reply"
     },
     "create": {
       "heading": "New ticket",

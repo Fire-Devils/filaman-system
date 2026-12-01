@@ -58,6 +58,8 @@ export interface TicketMessage {
   body: string
   state: 'sent' | 'draft'
   attach_log: boolean
+  /** Automatic AI reply of the support; missing on older servers. */
+  ai_generated?: boolean
   send_error: SendError | null
   created_at: string
   attachments: Attachment[]

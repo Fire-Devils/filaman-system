@@ -5,6 +5,7 @@
       "date": "",
       "changes": {
         "de": [
+          { "type": "feature", "text": "Support: Automatische KI-Antworten im Ticket-Verlauf sind mit dem Hinweis „Automatische KI-Antwort“ gekennzeichnet." },
           { "type": "feature", "text": "Spulen: Spulen lassen sich als „Refill“ (Filament ohne eigene Spule) markieren, in der Liste filtern und werden beim Duplizieren übernommen. Gewicht und Bestand bleiben unverändert." },
           { "type": "fix", "text": "Plugins: Nach einer Installation oder einem Update lädt die Plugin-Liste automatisch neu, wenn der Server gerade neu startet, statt einen Fehler anzuzeigen." },
           { "type": "feature", "text": "Spulen: Die Spalte „Untergruppe“ lässt sich jetzt auch in der Spulen-Liste einblenden, sortieren und filtern." },
@@ -18,6 +19,7 @@
           { "type": "fix", "text": "Filament-Formular und Drucker-Einrichtung: Bei ungültigen Werten erscheint jetzt ein verständlicher Hinweis statt eines internen Textschlüssels." }
         ],
         "en": [
+          { "type": "feature", "text": "Support: automatic AI replies in the ticket history are marked with an \"Automatic AI reply\" badge." },
           { "type": "feature", "text": "Spools: spools can be marked as a \"Refill\" (filament without its own spool), filtered in the list and are carried over when duplicating. Weight and stock stay unchanged." },
           { "type": "fix", "text": "Plugins: after an install or update, the plugin list reloads automatically while the server is restarting instead of showing an error." },
           { "type": "feature", "text": "Spools: the \"Subgroup\" column can now also be shown, sorted and filtered in the spool list." },

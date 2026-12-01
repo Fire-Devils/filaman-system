@@ -143,6 +143,25 @@ describe('detail', () => {
     expect(document.activeElement).toBe(view.querySelector('h2'))
   })
 
+  it('marks only support messages with ai_generated === true by a text badge', async () => {
+    const base = { state: 'sent' as const, attach_log: false, send_error: null, created_at: '2026-11-30T10:00:00Z', attachments: [] }
+    api.ticket.mockResolvedValue(detail({
+      id: 7,
+      messages: [
+        { ...base, id: 1, author: 'support', body: 'KI', ai_generated: true },
+        { ...base, id: 2, author: 'support', body: 'Mensch', ai_generated: false },
+        { ...base, id: 3, author: 'support', body: 'Alt' },
+        { ...base, id: 4, author: 'sender', body: 'Ich', ai_generated: true },
+      ],
+    }))
+    await start()
+    click($('.support-row'))
+    await vi.waitFor(() => expect($('#support-detail-view').hidden).toBe(false))
+    const messages = Array.from(document.querySelectorAll('.support-message'))
+    const label = t('support.badge.aiReply')
+    expect(messages.map(m => m.querySelector('header')!.textContent!.includes(label))).toEqual([true, false, false, false])
+  })
+
   it('sends a reply (at least 2 characters), then shows the result', async () => {
     api.ticket.mockResolvedValue(detail({ id: 7, type: 'feature' }))
     api.reply.mockResolvedValue(detail({ id: 7, type: 'feature', messages: [{ id: 1, author: 'sender', body: 'Mehr Info', state: 'sent', attach_log: false, send_error: null, created_at: '2026-11-30T11:00:00Z', attachments: [] }] }))

@@ -470,6 +470,7 @@ async def ticket_out(
                         "body": m.body,
                         "state": m.state,
                         "attach_log": m.attach_log,
+                        "ai_generated": bool(m.ai_generated),
                         "send_error": m.send_error,
                         "created_at": _iso(m.created_at),
                         "attachments": [_attachment_out(ticket.id, a) for a in atts if a.message_id == m.id],
@@ -595,6 +596,8 @@ async def apply_remote(db: AsyncSession, ticket: SupportTicket, remote: dict[str
         message.author = author
         message.body = clean_text(str(item.get("body") or ""), multiline=True)[:10_000]
         message.state = "sent"
+        # Only a real JSON true counts; sender messages are never AI generated.
+        message.ai_generated = author == "support" and item.get("ai_generated") is True
         message.send_error = None
         message.browser_errors = None
         message.created_at = created
