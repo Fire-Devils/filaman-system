@@ -522,12 +522,12 @@ try {
   await page.evaluate(() => localStorage.setItem('filaman-columns-filaments-compact', '["type","colors"]'))
   await page.setViewportSize({ width: 1280, height: 844 })
   await page.goto(new URL('/filaments', base).href)
-  // Grouping sits next to the search at every width, independent of the visible columns.
   const grouping = page.getByRole('checkbox', { name: 'Group by Manufacturer' })
+  await grouping.focus()
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 844 })
     await grouping.waitFor()
-    assert.equal(await grouping.evaluate(el => Boolean(el.closest('th, .fm-header-filter-panel'))), false)
+    assert.equal(await grouping.evaluate(el => document.activeElement === el && !!el.closest('.fm-inventory-query')), true)
   }
 
   const filtered = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/filaments')

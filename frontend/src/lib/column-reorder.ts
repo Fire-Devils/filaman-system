@@ -19,7 +19,7 @@
  *   reorder.refreshColumns()
  */
 
-import { getColKey } from './column-key'
+import { getReorderableColKey as getColKey } from './column-key'
 
 // ── Types ──────────────────────────────────────────────────────────
 
@@ -30,11 +30,12 @@ export interface ColumnReorderOptions {
   storageKey: string
   /** Optional callback fired after columns are reordered */
   onReorder?: (order: string[]) => void
+  signal?: AbortSignal
 }
 
 export interface ColumnReorder {
   /** Reorder all rows (header + body) to match the saved order. Call after re-render. */
-  applyOrder: () => void
+  applyOrder: (root?: ParentNode) => void
   /** Return the current column order as key array */
   getOrder: () => string[]
   /** Reset to default order (removes saved preference) */
@@ -182,11 +183,11 @@ export function initColumnReorder(opts: ColumnReorderOptions): ColumnReorder {
   }
 
   /** Apply column order to all rows in the table */
-  function applyOrder(): void {
+  function applyOrder(root: ParentNode = table): void {
     if (currentOrder.length) {
-      table.querySelectorAll('tr').forEach(row => reorderRow(row, currentOrder))
+      root.querySelectorAll('tr').forEach(row => reorderRow(row, currentOrder))
     }
-    if (table.parentElement?.matches('.fm-inventory-table')) {
+    if (root === table && table.parentElement?.matches('.fm-inventory-table')) {
       table.dispatchEvent(new Event('filaman:columns-changed'))
     }
   }
@@ -202,7 +203,7 @@ export function initColumnReorder(opts: ColumnReorderOptions): ColumnReorder {
 
     const ths = Array.from(headerRow.querySelectorAll('th')) as HTMLElement[]
     let draggedKey: string | null = null
-    const isCompact = () => table.parentElement?.matches('.fm-inventory-table[data-compact]')
+    const isPicker = () => table.parentElement?.matches('[data-filament-picker]')
 
     ths.forEach(th => {
       const key = getColKey(th)
@@ -211,7 +212,7 @@ export function initColumnReorder(opts: ColumnReorderOptions): ColumnReorder {
       th.draggable = true
 
       const onDragStart = (e: DragEvent) => {
-        if (isCompact()) {
+        if (isPicker()) {
           e.preventDefault()
           return
         }
@@ -261,7 +262,7 @@ export function initColumnReorder(opts: ColumnReorderOptions): ColumnReorder {
 
         th.classList.remove('col-drop-before', 'col-drop-after')
 
-        if (isCompact() || !fromKey || !toKey || fromKey === toKey) return
+        if (isPicker() || !fromKey || !toKey || fromKey === toKey) return
 
         const fromIdx = currentOrder.indexOf(fromKey)
         const toIdx = currentOrder.indexOf(toKey)
@@ -313,6 +314,13 @@ export function initColumnReorder(opts: ColumnReorderOptions): ColumnReorder {
   applyOrder()
   setupDrag()
 
+  function destroy() {
+    cleanupFns.forEach(fn => fn())
+    cleanupFns = []
+  }
+
+  opts.signal?.addEventListener('abort', destroy, { once: true })
+
   // ── Public API ────────────────────────────────────────────────────
 
   return {
@@ -336,9 +344,6 @@ export function initColumnReorder(opts: ColumnReorderOptions): ColumnReorder {
       setupDrag()
     },
 
-    destroy() {
-      cleanupFns.forEach(fn => fn())
-      cleanupFns = []
-    },
+    destroy,
   }
 }

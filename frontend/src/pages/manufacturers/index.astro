@@ -1,46 +1,40 @@
 ---
 import Layout from '../../layouts/Layout.astro'
 import InventoryLoadMore from '../../components/InventoryLoadMore.astro'
-import InventoryFilterReset from '../../components/InventoryFilterReset.astro'
+import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
 ---
 
 <Layout panel="manufacturers" title="FilaMan - Manufacturers">
   <div class="fm-list-toolbar">
-    <h1 data-i18n="manufacturers.title">Manufacturers</h1>
+    <div class="fm-help-row" data-mobile-help-slot><h1 data-i18n="manufacturers.title">Manufacturers</h1></div>
     <div class="fm-list-controls" data-help-slot>
-      <button id="btn-fdb-match" class="fm-btn fm-btn-fdb hidden" data-i18n="fdbContrib.bulkMatchButton" data-i18n-tooltip="fdbContrib.bulkMatchTooltipManufacturer">Match with FilaMan-DB</button>
-      <button id="btn-new" class="fm-btn fm-btn-primary" data-i18n="manufacturers.addManufacturer">
-        Add Manufacturer
+      <button id="btn-fdb-match" class="fm-btn fm-btn-fdb fm-btn-with-icon hidden" data-i18n-tooltip="fdbContrib.bulkMatchTooltipManufacturer">
+        <svg width="18" height="18" aria-hidden="true"><use href="/icons.svg?v=6#icon-database-match" /></svg>
+        <span data-i18n="fdbContrib.bulkMatchButton">Match with FilaMan-DB</span>
+      </button>
+      <button id="btn-new" class="fm-btn fm-btn-primary fm-btn-with-icon">
+        <svg width="18" height="18" aria-hidden="true"><use href="/icons.svg?v=6#icon-plus" /></svg>
+        <span data-i18n="manufacturers.addManufacturer">Add Manufacturer</span>
       </button>
     </div>
   </div>
 
   <div id="fdb-connect-banner"></div>
 
-  <div class="filter-bar">
-    <div class="fm-filter-search-wrap">
-      <input
-        type="text"
-        id="filter-search"
-        class="fm-input fm-input-search"
-        data-i18n-placeholder="manufacturers.searchPlaceholder"
-        placeholder="Search manufacturers..."
-      />
-      <button id="filter-search-clear" class="fm-filter-search-clear" type="button" aria-label="Clear search" title="Clear search" data-i18n-aria-label="common.clearSearch" data-i18n-title="common.clearSearch">&times;</button>
+  <InventoryTableToolbar>
+    <div class="fm-inventory-query">
+      <div class="fm-filter-search-wrap">
+        <input
+          type="text"
+          id="filter-search"
+          class="fm-input fm-input-search"
+          data-i18n-placeholder="manufacturers.searchPlaceholder"
+          placeholder="Search manufacturers..."
+        />
+        <button id="filter-search-clear" class="fm-filter-search-clear" type="button" aria-label="Clear search" title="Clear search" data-i18n-aria-label="common.clearSearch" data-i18n-title="common.clearSearch">&times;</button>
+      </div>
     </div>
-  </div>
-
-  <div class="fm-inventory-toolbar">
-    <div data-inventory-count></div>
-    <InventoryFilterReset scope="all" />
-    <div class="col-picker-wrap">
-      <button id="btn-columns" class="fm-btn fm-btn-outline" style="padding: 5px 10px; font-size: 0.8rem; display: flex; align-items: center; gap: 5px; white-space: nowrap;">
-        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="M15 3v18"/></svg>
-        <span data-i18n="common.columns">Spalten</span>
-      </button>
-      <div id="columns-dropdown" class="col-picker-dropdown"></div>
-    </div>
-  </div>
+  </InventoryTableToolbar>
 
   <div class="fm-card fm-inventory-table fm-manufacturers-table">
     <table class="fm-table">
@@ -363,7 +357,7 @@ import InventoryFilterReset from '../../components/InventoryFilterReset.astro'
       const mode = rowSendMode('manufacturer', mf.custom_fields, fdbStatuses.get(mf.id), linkIssues.get(mf.id), protectionOf('manufacturer', mf))
       if (!mode) return ''
       if (needsSendableCheck(mf) && sendableCache.get(mf.id) !== true) return ''
-      return `<button type="button" class="fm-btn fm-btn-fdb fm-btn-sm btn-fdb-send" data-id="${mf.id}">${escapeHtml(sendButtonLabel(mode))}</button>`
+      return tableAction('fdb-send', { id: mf.id }, { title: sendButtonLabel(mode) })
     }
     function insertSendButton(mf: ManufacturerRow) {
       const actions = document.querySelector<HTMLElement>(`tr[data-manufacturer-id="${mf.id}"] .fm-row-actions`)

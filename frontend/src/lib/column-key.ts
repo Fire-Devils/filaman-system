@@ -20,6 +20,10 @@ export function getColKey(el: Element): string | null {
   return null
 }
 
+export function getReorderableColKey(el: Element): string | null {
+  return el.hasAttribute('data-column-actions') ? null : getColKey(el)
+}
+
 export function columnCellSelector(key: string): string {
   return `:is(.col-${CSS.escape(key)}, [data-column-key="${CSS.escape(encodeURIComponent(key))}"])`
 }

@@ -14,8 +14,13 @@ it.each(['filaments', 'spools'])('keeps %s color browsing paginated with a safe 
   expect(requiresFullInventory({ colors: { type: 'multi', values: ['Red'] }, cf_example: { type: 'text', operator: 'contains', value: 'draft' } })).toBe(true)
 })
 
-it.each([true, false])('uses the current Spools status scope after a delayed response (cleared: %s)', async cleared => {
-  const window = { location: { search: '?status_scope=archived' } }
+it.each([
+  { scope: 'archived', cleared: true, expected: [] },
+  { scope: 'archived', cleared: false, expected: ['2'] },
+  { scope: 'active', cleared: false, expected: [] },
+  { scope: 'all', cleared: false, expected: ['1', '2'] },
+])('uses the current Spools status scope after a delayed response ($scope, cleared: $cleared)', async ({ scope, cleared, expected }) => {
+  const window = { location: { search: `?status_scope=${scope}` } }
   const urlParams = new URLSearchParams(window.location.search)
   const statusRows = [{ id: 1, key: 'opened' }, { id: 2, key: 'archived' }]
   const response = { ok: true, json: async () => statusRows }
@@ -36,5 +41,5 @@ it.each([true, false])('uses the current Spools status scope after a delayed res
   finish(response)
   await loading
   if (cleared) expect(splHeaderFilters.setValue).not.toHaveBeenCalled()
-  else expect(splHeaderFilters.setValue).toHaveBeenCalledWith('status', multiColumnFilter(['2']))
+  else expect(splHeaderFilters.setValue).toHaveBeenCalledWith('status', multiColumnFilter(expected))
 })
