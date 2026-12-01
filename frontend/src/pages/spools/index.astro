@@ -78,6 +78,7 @@ import InventoryFilterReset from '../../components/InventoryFilterReset.astro'
           <th data-i18n="spools.manufacturer" data-sort="manufacturer" class="sortable col-manufacturer">Manufacturer</th>
           <th data-i18n="manufacturers.logo" class="col-logo" style="min-width: 114px;">Logo</th>
           <th data-i18n="spools.material" data-sort="material" class="sortable col-material">Material</th>
+          <th data-i18n="filaments.colSubgroup" data-sort="material_subgroup" class="sortable col-subgroup">Subgroup</th>
           <th data-i18n="filaments.colors" data-sort="colors" class="sortable col-colors">Colors</th>
           <th data-i18n="spools.status" data-sort="status" class="sortable col-status">Status</th>
           <th data-i18n="moisture.column" class="col-moisture">Moisture</th>
@@ -235,6 +236,7 @@ import InventoryFilterReset from '../../components/InventoryFilterReset.astro'
     type SpoolFilterScope = {
       manufacturers: HeaderFilterOption[]
       materials: string[]
+      subgroups?: string[]
       locations: HeaderFilterOption[]
       has_empty_location: boolean
       colors: Array<{ value: string; label: string; color_hexes: string[]; color_stops?: { id: number; hex: string }[] }>
@@ -251,6 +253,7 @@ import InventoryFilterReset from '../../components/InventoryFilterReset.astro'
       manufacturer?: { id: number; name: string; logo_url?: string | null } | null
       designation: string
       material_type: string
+      material_subgroup?: string | null
       manufacturer_color_name: string | null
       colors: { display_name_override?: string | null; color_id?: number; color?: { name: string; hex_code: string } | null }[]
     }
@@ -416,6 +419,7 @@ import InventoryFilterReset from '../../components/InventoryFilterReset.astro'
       if (key === 'location_id') return getLocationName(item.location_id)
       if (key === 'manufacturer') return getManufacturerName(item)
       if (key === 'material') return getMaterialType(item)
+      if (key === 'material_subgroup') return getFilamentForSpool(item)?.material_subgroup ?? ''
       if (key === 'colors') return filamentColorValues(getFilamentForSpool(item), 'name')[0]?.toLowerCase() || ''
       if (key === 'mfr_color') return getFilamentForSpool(item)?.manufacturer_color_name ?? ''
       if (key === 'remaining_value') return item.valuation?.remaining_value
@@ -453,8 +457,9 @@ import InventoryFilterReset from '../../components/InventoryFilterReset.astro'
       const locationIds = getMultiFilterValues('location')
       const manufacturerIds = getMultiFilterValues('manufacturer')
       const materials = getMultiFilterValues('material')
+      const subgroups = getMultiFilterValues('subgroup')
       const groupBy = (document.getElementById('filter-group') as HTMLInputElement).checked
-      return { search, statusIds, locationIds, manufacturerIds, materials, groupBy }
+      return { search, statusIds, locationIds, manufacturerIds, materials, subgroups, groupBy }
     }
 
     function getMultiFilterValues(key: string): string[] {
@@ -463,7 +468,7 @@ import InventoryFilterReset from '../../components/InventoryFilterReset.astro'
     }
 
     function hasLocalColumnFilters(): boolean {
-      const serverKeys = new Set(['status', 'location', 'manufacturer', 'material', 'remaining_percent', 'remaining_length_m'])
+      const serverKeys = new Set(['status', 'location', 'manufacturer', 'material', 'subgroup', 'remaining_percent', 'remaining_length_m'])
       return Object.entries(columnFilters).some(([key, value]) => isColumnFilterActive(value) && !serverKeys.has(key)
         && !(key === 'colors' && colorFilterPaged && colorFilterParams(value) !== null))
     }
@@ -483,6 +488,7 @@ import InventoryFilterReset from '../../components/InventoryFilterReset.astro'
       if (key === 'filament') return filament ? `${filament.designation} ${filament.material_type}` : ''
       if (key === 'manufacturer') return String(filament?.manufacturer_id ?? filament?.manufacturer?.id ?? '')
       if (key === 'material') return filament?.material_type
+      if (key === 'subgroup') return filament?.material_subgroup
       if (key === 'colors') return filamentColorValues(filament, 'name')
       if (key === 'status') return String(spool.status_id)
       if (key === 'remaining') return spoolRemainingWeight(spool)
@@ -542,6 +548,7 @@ import InventoryFilterReset from '../../components/InventoryFilterReset.astro'
 
       const manufacturers = new Map<string, HeaderFilterOption>()
       const materials = new Set<string>()
+      const subgroups = new Set<string>()
       const locationOptions = new Map<string, HeaderFilterOption>()
       const allManufacturers = new Map<string, HeaderFilterOption>()
       allLocations.clear()
@@ -567,6 +574,7 @@ import InventoryFilterReset from '../../components/InventoryFilterReset.astro'
         if (!scope) return
         scope.manufacturers.forEach(option => manufacturers.set(option.value, option))
         scope.materials.forEach(material => materials.add(material))
+        scope.subgroups?.forEach(subgroup => subgroups.add(subgroup))
         scope.locations.forEach(option => locationOptions.set(option.value, option))
         hasEmptyLocation ||= scope.has_empty_location
         scope.colors.forEach(addColor)
@@ -583,6 +591,7 @@ import InventoryFilterReset from '../../components/InventoryFilterReset.astro'
         if (option) manufacturers.set(value, option)
       })
       selectedValues('material').forEach(value => materials.add(value))
+      selectedValues('subgroup').forEach(value => subgroups.add(value))
       selectedValues('location').forEach((value) => {
         if (value === '') hasEmptyLocation = true
         const option = allLocations.get(value)
@@ -598,6 +607,9 @@ import InventoryFilterReset from '../../components/InventoryFilterReset.astro'
       splHeaderFilters?.setOptions('material', [...materials]
         .sort((a, b) => a.localeCompare(b))
         .map(material => ({ value: material, label: material })))
+      splHeaderFilters?.setOptions('subgroup', [...subgroups]
+        .sort((a, b) => a.localeCompare(b))
+        .map(subgroup => ({ value: subgroup, label: subgroup })))
       const scopedLocations = [...locationOptions.values()].sort(byLabel)
       if (hasEmptyLocation) scopedLocations.unshift({ value: '', label: t('common.empty') })
       splHeaderFilters?.setOptions('location', scopedLocations)
@@ -685,7 +697,7 @@ import InventoryFilterReset from '../../components/InventoryFilterReset.astro'
     async function loadSpools(reset = false) {
       if (!splHeaderFilters) return
       updateFilterResets()
-      const { search, statusIds, locationIds, manufacturerIds, materials, groupBy } = getFilterValues()
+      const { search, statusIds, locationIds, manufacturerIds, materials, subgroups, groupBy } = getFilterValues()
       // Check if archived status is selected
       const archivedStatus = statuses.find((s) => s.key === 'archived')
       const isArchivedSelected = !!archivedStatus && statusIds.includes(String(archivedStatus.id))
@@ -711,6 +723,7 @@ import InventoryFilterReset from '../../components/InventoryFilterReset.astro'
       locationIds.filter(Boolean).forEach((id) => params.append('location_id', id))
       if (locationIds.includes('')) params.set('location_unassigned', 'true')
       materials.forEach((item) => params.append('type', item))
+      subgroups.forEach((item) => params.append('material_subgroup', item))
       if (search) params.set('search', search)
       if (sortKey && sortDirection && !sortKey.startsWith('cf_') && !isClientOnlySort(sortKey)) {
         params.set('sort_by', sortKey === 'remaining_weight_g' ? 'effective_remaining_weight_g' : sortKey)
@@ -824,6 +837,7 @@ import InventoryFilterReset from '../../components/InventoryFilterReset.astro'
           <td class="col-manufacturer" style="padding: 12px; color: var(--text-muted);">${getManufacturerName(s)}</td>
           <td class="col-logo" style="padding: 12px;">${getFilamentForSpool(s)?.manufacturer?.logo_url ? `<span style="color: var(--text-muted);" hidden>-</span><img src="${fil?.manufacturer?.logo_url}" alt="" style="height: 24px; width: auto; max-width: 72px; object-fit: contain; background: color-mix(in srgb, white 30%, var(--bg-soft) 70%); border: 1px solid color-mix(in srgb, white 22%, var(--border) 78%); border-radius: 8px; padding: 4px 8px; vertical-align: middle;" onerror="this.style.display='none'; this.previousElementSibling?.removeAttribute('hidden')" />` : '<span style="color: var(--text-muted);">-</span>'}</td>
           <td class="col-material" style="padding: 12px; color: var(--text-muted);">${getMaterialType(s)}</td>
+          <td class="col-subgroup" style="padding: 12px; color: var(--text-muted);">${escapeHtml(fil?.material_subgroup || '-')}</td>
           <td class="col-colors" style="padding: 12px;">${colorDots || '-'}</td>
           <td class="col-status" style="padding: 12px;">${getStatusLabel(s.status_id)}</td>
           <td class="col-moisture" style="padding: 12px;">${renderMoistureBadge(s.moisture)}</td>
@@ -1020,6 +1034,15 @@ import InventoryFilterReset from '../../components/InventoryFilterReset.astro'
           onApply: (value) => applyColumnFilter('material', value, 'material'),
         },
         {
+          key: 'subgroup',
+          label: t('filaments.colSubgroup'),
+          columnSelector: 'th.col-subgroup',
+          type: 'multi',
+          options: [],
+          initialValue: columnFilters.subgroup,
+          onApply: (value) => applyColumnFilter('subgroup', value),
+        },
+        {
           key: 'colors',
           label: t('filaments.colors'),
           columnSelector: 'th.col-colors',
@@ -1178,6 +1201,7 @@ import InventoryFilterReset from '../../components/InventoryFilterReset.astro'
           { key: 'remaining_value', label: t('inventoryValue.remaining') },
           { key: 'price', label: t('spools.colPrice') },
           { key: 'mfr_color', label: t('spools.colMfrColor') },
+          { key: 'subgroup', label: t('filaments.colSubgroup') },
           { key: 'lot', label: t('spools.colLot') },
           { key: 'purchase_date', label: t('spools.colPurchaseDate') },
           { key: 'last_used', label: t('spools.colLastUsed') },

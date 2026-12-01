@@ -463,6 +463,7 @@ class SpoolColorFilterOption(SpoolFilterOption):
 class SpoolFilterScope(BaseModel):
     manufacturers: list[SpoolFilterOption]
     materials: list[str]
+    subgroups: list[str]
     locations: list[SpoolFilterOption]
     has_empty_location: bool
     colors: list[SpoolColorFilterOption]
@@ -500,6 +501,7 @@ async def list_spool_filter_options(db: DBSession, principal: PrincipalDep):
             Filament.manufacturer_id,
             Manufacturer.name,
             Filament.material_type,
+            Filament.material_subgroup,
             Spool.location_id,
             Location.name,
             Color.name,
@@ -521,6 +523,7 @@ async def list_spool_filter_options(db: DBSession, principal: PrincipalDep):
         manufacturer_id,
         manufacturer_name,
         material,
+        subgroup,
         location_id,
         location_name,
         color_name,
@@ -533,6 +536,7 @@ async def list_spool_filter_options(db: DBSession, principal: PrincipalDep):
             {
                 "manufacturers": {},
                 "materials": set(),
+                "subgroups": set(),
                 "locations": {},
                 "has_empty_location": False,
                 "colors": {},
@@ -542,6 +546,8 @@ async def list_spool_filter_options(db: DBSession, principal: PrincipalDep):
         scope["manufacturers"][manufacturer_id] = manufacturer_name
         if material:
             scope["materials"].add(material)
+        if subgroup:
+            scope["subgroups"].add(subgroup)
         if location_id is None:
             scope["has_empty_location"] = True
         else:
@@ -561,6 +567,7 @@ async def list_spool_filter_options(db: DBSession, principal: PrincipalDep):
                 )
             ],
             materials=sorted(scope["materials"], key=str.casefold),
+            subgroups=sorted(scope["subgroups"], key=str.casefold),
             locations=[
                 SpoolFilterOption(value=str(option_id), label=label)
                 for option_id, label in sorted(
@@ -604,6 +611,7 @@ async def list_spools(
     color_id: list[int] | None = Query(None),
     color_unassigned: bool = Query(False),
     type: list[str] | None = Query(None),
+    material_subgroup: list[str] | None = Query(None),
     include_archived: bool = Query(False),
     include_metrics: bool = Query(False),
     include_valuation: bool = Query(False),
@@ -615,7 +623,7 @@ async def list_spools(
     search: str | None = Query(None, max_length=200),
     sort_by: str = Query(
         "id",
-        pattern="^(id|filament_id|status_id|location_id|remaining_weight_g|purchase_date|purchase_price|last_used_at|created_at|lot_number|initial_total_weight_g|empty_spool_weight_g|manufacturer|material|mfr_color|remaining_percent|remaining_length_m|effective_remaining_weight_g|remaining_value)$",
+        pattern="^(id|filament_id|status_id|location_id|remaining_weight_g|purchase_date|purchase_price|last_used_at|created_at|lot_number|initial_total_weight_g|empty_spool_weight_g|manufacturer|material|material_subgroup|mfr_color|remaining_percent|remaining_length_m|effective_remaining_weight_g|remaining_value)$",
     ),
     sort_order: str = Query("desc", pattern="^(asc|desc)$"),
 ):
@@ -648,6 +656,7 @@ async def list_spools(
     location_ids = parse_multi_int(location_id, "location_id")
     manufacturer_ids = parse_multi_int(manufacturer_id, "manufacturer_id")
     material_types = parse_multi_str(type, "type")
+    material_subgroups = parse_multi_str(material_subgroup, "material_subgroup")
     color_condition = filament_color_filter(color_name, color_unassigned, db.get_bind().dialect.name, color_ids=color_id)
     if color_condition is not None:
         conditions.append(color_condition)
@@ -660,6 +669,9 @@ async def list_spools(
         conditions.append(Spool.filament_id.in_(filament_ids))
     if material_types:
         conditions.append(Filament.material_type.in_(material_types))
+        needs_filament_join = True
+    if material_subgroups:
+        conditions.append(Filament.material_subgroup.in_(material_subgroups))
         needs_filament_join = True
 
     if include_archived:
@@ -740,6 +752,9 @@ async def list_spools(
         needs_manufacturer_join = True
     elif sort_by == "material":
         sort_column = Filament.material_type
+        needs_filament_join = True
+    elif sort_by == "material_subgroup":
+        sort_column = Filament.material_subgroup
         needs_filament_join = True
     elif sort_by == "mfr_color":
         sort_column = Filament.manufacturer_color_name

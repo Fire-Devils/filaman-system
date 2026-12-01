@@ -5,10 +5,12 @@
       "date": "",
       "changes": {
         "de": [
-          { "type": "fix", "text": "Plugins: Nach einer Installation oder einem Update lädt die Plugin-Liste automatisch neu, wenn der Server gerade neu startet, statt einen Fehler anzuzeigen." }
+          { "type": "fix", "text": "Plugins: Nach einer Installation oder einem Update lädt die Plugin-Liste automatisch neu, wenn der Server gerade neu startet, statt einen Fehler anzuzeigen." },
+          { "type": "feature", "text": "Spulen: Die Spalte „Untergruppe“ lässt sich jetzt auch in der Spulen-Liste einblenden, sortieren und filtern." }
         ],
         "en": [
-          { "type": "fix", "text": "Plugins: after an install or update, the plugin list reloads automatically while the server is restarting instead of showing an error." }
+          { "type": "fix", "text": "Plugins: after an install or update, the plugin list reloads automatically while the server is restarting instead of showing an error." },
+          { "type": "feature", "text": "Spools: the \"Subgroup\" column can now also be shown, sorted and filtered in the spool list." }
         ]
       }
     },

@@ -578,6 +578,7 @@ class TestSpoolCRUD:
         assert data["by_status"][str(new_status.id)] == {
             "manufacturers": [{"value": str(active_manufacturer.id), "label": "Active Maker"}],
             "materials": ["PLA"],
+            "subgroups": [],
             "locations": [{"value": str(active_location.id), "label": "Active Shelf"}],
             "has_empty_location": False,
             "colors": [],
@@ -586,11 +587,43 @@ class TestSpoolCRUD:
         assert data["by_status"][str(archived_status.id)] == {
             "manufacturers": [{"value": str(archived_manufacturer.id), "label": "Archived Maker"}],
             "materials": ["PETG"],
+            "subgroups": [],
             "locations": [{"value": str(archived_location.id), "label": "Archive Shelf"}],
             "has_empty_location": False,
             "colors": [],
             "has_empty_colors": True,
         }
+
+    @pytest.mark.asyncio
+    async def test_list_spools_material_subgroup_filter_sort_and_options(self, auth_client, db_session):
+        client, _ = auth_client
+        manufacturer = await _create_manufacturer(db_session, name="Subgroup Maker")
+        status = await _get_status(db_session, "new")
+        spools = {}
+        for name, mat, sub in (("hf", "PLA", "High Flow"), ("silk", "PLA", "Silk"), ("petg", "PETG", "High Flow"), ("none", "PLA", None)):
+            fil = await _create_filament(db_session, manufacturer.id, designation=name, material_type=mat)
+            fil.material_subgroup = sub
+            await db_session.commit()
+            spools[name] = await _create_spool(db_session, fil.id, status.id)
+
+        async def ids(query):
+            response = await client.get(f"/api/v1/spools?page_size=50&{query}")
+            assert response.status_code == 200
+            return [item["id"] for item in response.json()["items"]]
+
+        assert set(await ids("material_subgroup=High Flow")) == {spools["hf"].id, spools["petg"].id}
+        assert set(await ids("material_subgroup=High Flow&material_subgroup=Silk")) == {
+            spools["hf"].id, spools["silk"].id, spools["petg"].id,
+        }
+        assert await ids("material_subgroup=High Flow&type=PETG") == [spools["petg"].id]
+        asc = await ids("sort_by=material_subgroup&sort_order=asc")
+        mine = [spools[k].id for k in ("hf", "petg", "silk")]
+        assert [i for i in asc if i in mine][-1] == spools["silk"].id
+        desc = await ids("sort_by=material_subgroup&sort_order=desc")
+        assert [i for i in desc if i in mine][0] == spools["silk"].id
+
+        options = (await client.get("/api/v1/spools/filter-options")).json()
+        assert options["by_status"][str(status.id)]["subgroups"] == ["High Flow", "Silk"]
 
     @pytest.mark.asyncio
     async def test_filter_colors_only_include_spool_backed_colors_by_status(self, auth_client, db_session):
