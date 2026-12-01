@@ -261,3 +261,23 @@ it('keeps read-only remaining value out of the new-spool form', async () => {
   expect(html).toContain('name="purchase_price"')
   expect(html).not.toContain('inventoryValue.remaining')
 })
+
+it('sends the refill flag, defaulting to false, and restores it when duplicating', async () => {
+  const runtime = await boot()
+  runtime.selectFilament(3)
+  expect(document.querySelector<HTMLInputElement>('#is_refill')!.checked).toBe(false)
+  document.getElementById('spool-form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+  await vi.waitFor(() => expect(writes).toHaveLength(1))
+  expect(writes[0].body.is_refill).toBe(false)
+  await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>('#submit-btn')!.disabled).toBe(false))
+  document.querySelector<HTMLInputElement>('#is_refill')!.checked = true
+  document.getElementById('spool-form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+  await vi.waitFor(() => expect(writes).toHaveLength(2))
+  expect(writes[1].body.is_refill).toBe(true)
+
+  document.body.replaceChildren()
+  history.replaceState(null, '', '/spools/new?filament_id=3')
+  sessionStorage.setItem('filaman_duplicate_spool', JSON.stringify({ filament_id: 3, is_refill: true }))
+  await boot()
+  expect(document.querySelector<HTMLInputElement>('#is_refill')!.checked).toBe(true)
+})

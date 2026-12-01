@@ -1725,6 +1725,20 @@ html[data-theme="light"] .pc-print-prompt-age:not(.is-expiring) {
 .fm-moisture-damp { color: var(--warning-text); background: var(--warning-bg); border-color: var(--warning-border); }
 .fm-moisture-wet { color: var(--error-text); background: var(--error-bg); border-color: var(--error-border); }
 
+/* Spool refill badge (filament without its own spool) */
+.fm-refill-badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-soft);
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
 /* Sidebar nav items */
 #sidebar-color-library[hidden] { display: none; }
 .fm-nav-item {

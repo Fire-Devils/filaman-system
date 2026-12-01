@@ -207,6 +207,11 @@ import SpoolForm from '../../components/SpoolForm.astro'
             (document.getElementById('low_weight_threshold_g') as HTMLInputElement).value = String(dup.low_weight_threshold_g)
           }
 
+          // Refill flag
+          if (dup.is_refill) {
+            (document.getElementById('is_refill') as HTMLInputElement).checked = true
+          }
+
           // RFID UID (only when explicitly included, e.g. from empty spool template)
           if (dup.rfid_uid) {
             (document.getElementById('rfid_uid') as HTMLInputElement).value = dup.rfid_uid
@@ -393,6 +398,7 @@ import SpoolForm from '../../components/SpoolForm.astro'
       const data: Record<string, unknown> = {
         filament_id: selectedFilamentId,
         low_weight_threshold_g: parseInt(formData.get('low_weight_threshold_g') as string) || 100,
+        is_refill: formData.get('is_refill') !== null,
       }
       
       const initialWeight = formData.get('initial_total_weight_g')

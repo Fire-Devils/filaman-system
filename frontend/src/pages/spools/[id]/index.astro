@@ -794,11 +794,13 @@ const { id } = Astro.params
         remainingValue: spool.valuation?.remaining_value == null ? '—' : formatPrice(spool.valuation.remaining_value, getCurrency()),
         coreDisabled: t('common.off'),
         coreGlobalDefault: t('spools.spoolCoreWeightPlaceholder'),
+        yes: t('common.yes'),
+        no: t('common.no'),
       })
       const spoolProfileLookupHtml = editing ? `<div id="spool-profile-lookup-section" class="spool-profile-lookup hidden"><div id="spool-profile-lookup-container"></div><div id="spool-profile-lookup-toast" class="fdb-toast" style="display: none;"></div></div>` : ''
       const spoolSectionsHtml = spoolSections.map((section) => `<section class="fm-card filament-spec-card${section.key === 'spool' ? ' spool-profile-card' : ''}">
         <h2 class="filament-spec-title spool-section-heading"><span>${t(section.titleKey)}</span>${editing && section.key === 'spool' ? `<button id="btn-spool-profile-lookup" type="button" class="fm-btn fm-btn-fdb" style="font-size: .72rem; padding: 3px 8px;">${t('filamentdbLookup.loadFromDb')}</button>` : ''}</h2>
-        <div class="filament-spec-rows">${section.rows.map((row) => {
+        <div class="filament-spec-rows">${section.rows.filter(row => row.key !== 'is_refill' || editing || spool.is_refill).map((row) => {
           const core = editing && row.key === 'spool_core_weight_g'
           const tag = core ? 'div' : 'label'
           return `${editing && section.key === 'spool' && row.key === 'spool_material' ? spoolProfileLookupHtml : ''}<${tag} class="filament-spec-row${core ? ' spool-core-row' : ''}"><span class="filament-spec-label">${t(row.labelKey)}</span>${renderSpoolField(row)}</${tag}>`

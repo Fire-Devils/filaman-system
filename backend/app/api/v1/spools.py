@@ -612,6 +612,7 @@ async def list_spools(
     color_unassigned: bool = Query(False),
     type: list[str] | None = Query(None),
     material_subgroup: list[str] | None = Query(None),
+    is_refill: bool | None = Query(None),
     include_archived: bool = Query(False),
     include_metrics: bool = Query(False),
     include_valuation: bool = Query(False),
@@ -673,6 +674,8 @@ async def list_spools(
     if material_subgroups:
         conditions.append(Filament.material_subgroup.in_(material_subgroups))
         needs_filament_join = True
+    if is_refill is not None:
+        conditions.append(Spool.is_refill.is_(is_refill))
 
     if include_archived:
         if status_ids:
@@ -1361,6 +1364,9 @@ async def update_spool(
         )
 
     update_data = data.model_dump(exclude_unset=True)
+    # NOT NULL column: an explicit null means "leave unchanged", never "clear".
+    if update_data.get("is_refill", True) is None:
+        update_data.pop("is_refill")
 
     # RFID slots are applied through the service after the plain fields:
     # stored as submitted, deduplicated, stolen from other owners, primary back-filled.

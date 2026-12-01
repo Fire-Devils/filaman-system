@@ -4,6 +4,9 @@
 .spool-edit-input[type="number"]::-webkit-outer-spin-button { margin: 0; appearance: none; }
 select.spool-edit-input { padding-right: 2.2rem; text-align: left; }
 .spool-edit-field { display: flex; align-items: center; justify-content: flex-end; gap: var(--control-gap); }
+.spool-checkbox-field { display: contents; }
+.spool-checkbox-field > input { justify-self: end; }
+.spool-checkbox-field > small { grid-column: 1 / -1; max-width: 44rem; }
 .spool-input-unit { display: inline-flex; align-items: stretch; gap: var(--inline-gap); }
 .spool-core-row { grid-template-columns: 1fr; align-items: start; gap: var(--inline-gap); }
 .spool-core-edit { width: 100%; max-width: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; text-align: left; }

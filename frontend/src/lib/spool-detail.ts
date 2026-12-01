@@ -1,10 +1,11 @@
 import { escapeHtml } from './extra-fields'
 
 export interface SpoolDetailField {
-  type: 'number' | 'text' | 'date' | 'select'
+  type: 'number' | 'text' | 'date' | 'select' | 'checkbox'
   step?: string
   options?: string[]
   unit?: string
+  helpKey?: string
 }
 
 export interface SpoolDetailRow {
@@ -36,12 +37,15 @@ interface SpoolDetailData {
   rfid_uid?: string | null
   rfid_uid_2?: string | null
   archived_at?: string | null
+  is_refill?: boolean | null
 }
 
 interface SpoolDetailDisplay {
   remainingValue?: string
   coreDisabled?: string
   coreGlobalDefault?: string
+  yes?: string
+  no?: string
 }
 
 const empty = (value: unknown) => value === null || value === undefined || value === '' ? '—' : String(value)
@@ -71,6 +75,7 @@ export function buildSpoolDetailSections(spool: SpoolDetailData, display: SpoolD
               : weight(spool.spool_core_weight_g),
           field: { type: 'number', step: '1', unit: 'g' },
         },
+        { key: 'is_refill', labelKey: 'spools.refillLabel', value: spool.is_refill ? display.yes ?? 'Yes' : display.no ?? 'No', field: { type: 'checkbox', helpKey: 'spools.refillHint' } },
         { key: 'spool_material', labelKey: 'spools.spoolMaterial', value: empty(spool.spool_material), field: { type: 'select', options: ['', 'Plastic', 'Cardboard', 'Metal', 'Other'] } },
         { key: 'spool_outer_diameter_mm', labelKey: 'spools.spoolOuterDiameterLabel', value: millimeters(spool.spool_outer_diameter_mm), field: { type: 'number', step: '0.1', unit: 'mm' } },
         { key: 'spool_width_mm', labelKey: 'spools.spoolWidthLabel', value: millimeters(spool.spool_width_mm), field: { type: 'number', step: '0.1', unit: 'mm' } },
@@ -116,6 +121,10 @@ export function renderSpoolFieldInput(row: SpoolDetailRow, rawValue: unknown, tr
       return `<option value="${escapeHtml(option)}"${rawValue === option ? ' selected' : ''}${labelKey ? ` data-i18n="${labelKey}"` : ''}>${option ? escapeHtml(labelKey ? translate(labelKey) : option) : '—'}</option>`
     }).join('')}</select>`
   }
+  if (row.field.type === 'checkbox') {
+    const hint = row.field.helpKey ? `<small class="fm-field-hint" data-i18n="${escapeHtml(row.field.helpKey)}">${escapeHtml(translate(row.field.helpKey))}</small>` : ''
+    return `<span class="spool-checkbox-field"><input class="fm-checkbox" type="checkbox"${attrs}${rawValue ? ' checked' : ''}>${hint}</span>`
+  }
   const value = row.field.type === 'date' && rawValue ? String(rawValue).split('T')[0] : rawValue ?? ''
   const input = `<input class="fm-input spool-edit-input"${attrs} type="${row.field.type}"${row.field.step ? ` step="${escapeHtml(row.field.step)}"` : ''} value="${escapeHtml(String(value))}">`
   return row.field.unit ? `<span class="spool-input-unit">${input}<span>${escapeHtml(row.field.unit)}</span></span>` : input
@@ -141,6 +150,7 @@ export function buildSpoolUpdatePayload(form: Pick<FormData, 'get'>, usesSpoolCo
     const value = String(form.get(key) ?? '').trim()
     payload[key] = value || null
   }
+  payload.is_refill = form.get('is_refill') !== null
   if (form.get('filament_id') !== null) payload.filament_id = Number(form.get('filament_id'))
   const coreWeight = String(form.get('spool_core_weight_g') ?? '').trim()
   payload.spool_core_weight_g = usesSpoolCore ? (coreWeight ? Number(coreWeight) : null) : 0

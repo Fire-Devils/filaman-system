@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import JSON, Float, ForeignKey, Integer, String, Text, event, func, select
+from sqlalchemy import JSON, Boolean, Float, ForeignKey, Integer, String, Text, event, false, func, select
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -88,6 +88,12 @@ class Spool(Base, TimestampMixin):
 
     low_weight_threshold_g: Mapped[int] = mapped_column(
         Integer, nullable=False, default=100
+    )
+
+    # Informational only: filament sold without its own spool. Never read by any
+    # weight, tare, stock or statistics logic.
+    is_refill: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
     )
 
     custom_fields: Mapped[dict[str, Any] | None] = mapped_column(nullable=True)

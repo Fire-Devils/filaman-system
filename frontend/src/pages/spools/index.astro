@@ -71,6 +71,7 @@ import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
           <th data-i18n="manufacturers.logo" class="col-logo" style="min-width: 114px;">Logo</th>
           <th data-i18n="spools.material" data-sort="material" class="sortable col-material">Material</th>
           <th data-i18n="filaments.colSubgroup" data-sort="material_subgroup" class="sortable col-subgroup">Subgroup</th>
+          <th data-i18n="spools.refillBadge" class="col-refill">Refill</th>
           <th data-i18n="filaments.colors" data-sort="colors" class="sortable col-colors">Colors</th>
           <th data-i18n="spools.status" data-sort="status" class="sortable col-status">Status</th>
           <th data-i18n="moisture.column" class="col-moisture">Moisture</th>
@@ -256,6 +257,7 @@ import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
     type Spool = {
       id: number
       filament_id: number
+      is_refill?: boolean
       filament?: SpoolFilament | null
       status_id: number
       location_id: number | null
@@ -454,8 +456,10 @@ import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
       const manufacturerIds = getMultiFilterValues('manufacturer')
       const materials = getMultiFilterValues('material')
       const subgroups = getMultiFilterValues('subgroup')
+      const refillValues = getMultiFilterValues('refill')
+      const refill = refillValues.length === 1 ? refillValues[0] : null
       const groupBy = (document.getElementById('filter-group') as HTMLInputElement).checked
-      return { search, statusIds, locationIds, manufacturerIds, materials, subgroups, groupBy }
+      return { search, statusIds, locationIds, manufacturerIds, materials, subgroups, refill, groupBy }
     }
 
     function getMultiFilterValues(key: string): string[] {
@@ -464,7 +468,7 @@ import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
     }
 
     function hasLocalColumnFilters(): boolean {
-      const serverKeys = new Set(['status', 'location', 'manufacturer', 'material', 'subgroup', 'remaining_percent', 'remaining_length_m'])
+      const serverKeys = new Set(['status', 'location', 'manufacturer', 'material', 'subgroup', 'refill', 'remaining_percent', 'remaining_length_m'])
       return Object.entries(columnFilters).some(([key, value]) => isColumnFilterActive(value) && !serverKeys.has(key)
         && !(key === 'colors' && colorFilterPaged && colorFilterParams(value) !== null))
     }
@@ -485,6 +489,7 @@ import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
       if (key === 'manufacturer') return String(filament?.manufacturer_id ?? filament?.manufacturer?.id ?? '')
       if (key === 'material') return filament?.material_type
       if (key === 'subgroup') return filament?.material_subgroup
+      if (key === 'refill') return String(spool.is_refill === true)
       if (key === 'colors') return filamentColorValues(filament, 'name')
       if (key === 'status') return String(spool.status_id)
       if (key === 'remaining') return spoolRemainingWeight(spool)
@@ -687,7 +692,7 @@ import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
     async function loadSpools(reset = false) {
       if (!splHeaderFilters) return
       updateFilterResets()
-      const { search, statusIds, locationIds, manufacturerIds, materials, subgroups, groupBy } = getFilterValues()
+      const { search, statusIds, locationIds, manufacturerIds, materials, subgroups, refill, groupBy } = getFilterValues()
       // Check if archived status is selected
       const archivedStatus = statuses.find((s) => s.key === 'archived')
       const isArchivedSelected = !!archivedStatus && statusIds.includes(String(archivedStatus.id))
@@ -714,6 +719,7 @@ import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
       if (locationIds.includes('')) params.set('location_unassigned', 'true')
       materials.forEach((item) => params.append('type', item))
       subgroups.forEach((item) => params.append('material_subgroup', item))
+      if (refill !== null) params.set('is_refill', refill)
       if (search) params.set('search', search)
       if (sortKey && sortDirection && !sortKey.startsWith('cf_') && !isClientOnlySort(sortKey)) {
         params.set('sort_by', sortKey === 'remaining_weight_g' ? 'effective_remaining_weight_g' : sortKey)
@@ -816,7 +822,7 @@ import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
         <tr class="${selectedSpoolIds.has(s.id) ? 'bulk-selected' : ''}" style="cursor: pointer;" onclick="if (!event.target.closest('[data-column-actions]')) window.location='/spools/${s.id}'">
           <td style="padding: 12px; text-align: center;" onclick="event.stopPropagation()"><input type="checkbox" class="fm-checkbox bulk-checkbox" data-spool-id="${s.id}" aria-label="${t('spools.spoolId', { id: s.id })}" ${selectedSpoolIds.has(s.id) ? 'checked' : ''} /></td>
           <td class="col-filament" style="padding: 12px;">
-            ${getFilamentName(s)}
+            ${getFilamentName(s)}${s.is_refill ? ` <span class="fm-refill-badge">${escapeHtml(t('spools.refillBadge'))}</span>` : ''}
             <div class="fm-spool-id-subtitle">${t('spools.spoolId', { id: s.id })}</div>
           </td>
           <td class="col-id" style="padding: 12px; font-weight: 500;">${t('spools.spoolId', { id: s.id })}</td>
@@ -824,6 +830,7 @@ import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
           <td class="col-logo" style="padding: 12px;">${getFilamentForSpool(s)?.manufacturer?.logo_url ? `<span style="color: var(--text-muted);" hidden>-</span><img src="${fil?.manufacturer?.logo_url}" alt="" style="height: 24px; width: auto; max-width: 72px; object-fit: contain; background: color-mix(in srgb, white 30%, var(--bg-soft) 70%); border: 1px solid color-mix(in srgb, white 22%, var(--border) 78%); border-radius: 8px; padding: 4px 8px; vertical-align: middle;" onerror="this.style.display='none'; this.previousElementSibling?.removeAttribute('hidden')" />` : '<span style="color: var(--text-muted);">-</span>'}</td>
           <td class="col-material" style="padding: 12px; color: var(--text-muted);">${getMaterialType(s)}</td>
           <td class="col-subgroup" style="padding: 12px; color: var(--text-muted);">${escapeHtml(fil?.material_subgroup || '-')}</td>
+          <td class="col-refill" style="padding: 12px; color: var(--text-muted);">${s.is_refill ? escapeHtml(t('common.yes')) : '-'}</td>
           <td class="col-colors" style="padding: 12px;">${colorDots || '-'}</td>
           <td class="col-status" style="padding: 12px;">${getStatusLabel(s.status_id)}</td>
           <td class="col-moisture" style="padding: 12px;">${renderMoistureBadge(s.moisture)}</td>
@@ -1037,6 +1044,18 @@ import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
           onApply: (value) => applyColumnFilter('subgroup', value),
         },
         {
+          key: 'refill',
+          label: t('spools.refillBadge'),
+          columnSelector: 'th.col-refill',
+          type: 'multi',
+          options: [
+            { value: 'true', label: t('common.yes') },
+            { value: 'false', label: t('common.no') },
+          ],
+          initialValue: columnFilters.refill,
+          onApply: (value) => applyColumnFilter('refill', value),
+        },
+        {
           key: 'colors',
           label: t('filaments.colors'),
           columnSelector: 'th.col-colors',
@@ -1200,6 +1219,7 @@ import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
           { key: 'price', label: t('spools.colPrice') },
           { key: 'mfr_color', label: t('spools.colMfrColor') },
           { key: 'subgroup', label: t('filaments.colSubgroup') },
+          { key: 'refill', label: t('spools.refillBadge') },
           { key: 'lot', label: t('spools.colLot') },
           { key: 'purchase_date', label: t('spools.colPurchaseDate') },
           { key: 'last_used', label: t('spools.colLastUsed') },

@@ -86,6 +86,7 @@ class SpoolCreate(BaseModel):
     spool_width_mm: FiniteFloat | None = None
     spool_material: str | None = None
     low_weight_threshold_g: int = 100
+    is_refill: bool = False
     custom_fields: dict[str, Any] | None = None
     custom_field_definitions: EntityExtraFieldDefinitions | None = (
         optional_entity_definitions_field()
@@ -112,6 +113,7 @@ class SpoolUpdate(BaseModel):
     spool_width_mm: FiniteFloat | None = None
     spool_material: str | None = None
     low_weight_threshold_g: int | None = None
+    is_refill: bool | None = None
     opened_at: datetime | None = None
     last_dried_at: datetime | None = None
     custom_fields: dict[str, Any] | None = None
@@ -165,6 +167,7 @@ class SpoolResponse(BaseModel):
     spool_width_mm: float | None
     spool_material: str | None
     low_weight_threshold_g: int
+    is_refill: bool = False
     created_at: datetime
     custom_fields: dict[str, Any] | None
     custom_field_definitions: EntityExtraFieldDefinitions | None = (

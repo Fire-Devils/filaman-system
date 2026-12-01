@@ -301,6 +301,7 @@ _SPOOL_FIELDS = {
     "initial_total_weight_g": {"type": "number", "minimum": 0, "description": "Gross weight incl. empty spool"},
     "empty_spool_weight_g": {"type": "number", "minimum": 0},
     "remaining_weight_g": {"type": "number", "minimum": 0, "description": "Net filament weight left"},
+    "is_refill": {"type": "boolean", "description": "Refill: filament without its own spool (informational only)"},
 }
 
 _CUSTOM_FIELDS = {
