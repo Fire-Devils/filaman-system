@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { initColumnReorder } from './column-reorder'
 import { appendTableRowsInHappyDom, bootAstroPage } from '../../tests/helpers/astro-page'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import * as i18n from './i18n'
@@ -15,7 +16,7 @@ import * as filters from './table-column-filters'
 
 let user: unknown
 const dependencies = () => ({
-  ...i18n, ...colors, ...archive, ...format, ...filters, api, ApiError, colorFilterParams, hasPermission, escapeHtml, initColumnPicker, initInventoryScroll, tableAction,
+  ...i18n, ...colors, ...archive, ...format, initColumnReorder, ...filters, api, ApiError, colorFilterParams, hasPermission, escapeHtml, initColumnPicker, initInventoryScroll, tableAction,
   initI18n: async () => {}, initCurrency: async () => 'EUR', isAbortError: () => false,
   getMe: async () => user,
 })
@@ -38,7 +39,33 @@ const response = (over: Record<string, unknown> = {}) => ({
 beforeEach(() => {
   vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} })
 })
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); document.body.replaceChildren(); localStorage.clear(); sessionStorage.clear() })
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); document.body.replaceChildren(); localStorage.clear(); sessionStorage.clear() })
+
+it('uses the UTC year for This year when the local calendar is still in December', async () => {
+  user = admin
+  vi.setSystemTime(new Date('2027-01-01T02:00:00Z'))
+  vi.spyOn(Date.prototype, 'getFullYear').mockReturnValue(2026)
+  const fetch = vi.fn(async (_input: string) => Response.json(response()))
+  vi.stubGlobal('fetch', fetch)
+  await boot()
+
+  document.querySelector<HTMLButtonElement>('th.col-archived .fm-header-filter-trigger')!.click()
+  const presets = [...document.querySelectorAll<HTMLButtonElement>('.fm-header-filter-panel.open [data-filter-preset]')]
+  presets.find(button => button.textContent === i18n.t('archive.periodThisYear'))!.click()
+  await vi.waitFor(() => expect(new URL(fetch.mock.lastCall![0], 'http://test').searchParams.get('year')).toBe('2027'))
+  await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>('#ar-refresh')!.disabled).toBe(false))
+})
+
+it('shows the full stored Price only when currency rounding would change it', async () => {
+  localStorage.setItem('lang', 'en')
+  user = admin
+  const data = response()
+  const items = [12.345, 19, 0.004].map((price, index) => ({ ...data.items[0], id: index + 1, purchase_price: price }))
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ ...data, items, total: items.length })))
+  await boot()
+  const prices = () => [...document.querySelectorAll('#archive-body .col-price')].map(cell => cell.textContent)
+  await vi.waitFor(() => expect(prices()).toEqual(['€12.345', '€19.00', '€0.004']))
+})
 
 it('renders rows safely, debounces search and applies group filters on top of the current ones', async () => {
   i18n.setLang('en')
@@ -58,7 +85,14 @@ it('renders rows safely, debounces search and applies group filters on top of th
   expect(document.querySelector('#kpi-spent-hint')!.textContent).toContain('1')
   expect(document.querySelector('#ar-top-list')!.textContent).toContain(i18n.t('archive.topNoStock'))
   expect(document.querySelector('#ar-top-list a')!.getAttribute('href')).toBe('/filaments/2')
-  expect(Array.from(document.querySelectorAll('#ar-period option')).map(o => (o as HTMLOptionElement).value)).toEqual(['all', 'this_year', 'year:2025', 'custom', 'unknown'])
+  document.querySelector<HTMLButtonElement>('th.col-archived .fm-header-filter-trigger')!.click()
+  const datePresets = [...document.querySelectorAll<HTMLButtonElement>('.fm-header-filter-panel.open [data-filter-preset]')]
+  expect(datePresets.map(button => button.textContent)).toEqual([
+    i18n.t('archive.periodAll'), i18n.t('archive.periodThisYear'), '2025', i18n.t('archive.periodUnknown'),
+  ])
+  datePresets[2].click()
+  await vi.waitFor(() => expect(calls.at(-1)!.searchParams.get('year')).toBe('2025'))
+  expect(calls.at(-1)!.searchParams.has('filters')).toBe(false)
 
   const search = document.querySelector<HTMLInputElement>('#filter-search')!
   const before = calls.length
@@ -78,6 +112,19 @@ it('renders rows safely, debounces search and applies group filters on top of th
   await vi.waitFor(() => expect(calls.at(-1)!.searchParams.get('year')).toBe('2025'))
   expect(calls.at(-1)!.searchParams.get('search')).toBe('plat')
   expect(calls.at(-1)!.searchParams.has('group_by')).toBe(false)
+  expect(calls.at(-1)!.searchParams.has('filters')).toBe(false)
+
+  document.querySelector<HTMLButtonElement>('th.col-archived .fm-header-filter-trigger')!.click()
+  const datePanel = document.querySelector('.fm-header-filter-panel.open')!
+  const from = datePanel.querySelector<HTMLInputElement>('input[type="date"]')!
+  from.value = '2025-02-01'
+  from.dispatchEvent(new Event('input', { bubbles: true }))
+  datePanel.querySelector<HTMLButtonElement>('.fm-header-filter-action')!.click()
+  await vi.waitFor(() => expect(JSON.parse(calls.at(-1)!.searchParams.get('filters')!)).toMatchObject({
+    archived_at: { type: 'date', operator: 'between', value: '2025-02-01', valueTo: '2025-12-31' },
+  }))
+  expect(calls.at(-1)!.searchParams.has('year')).toBe(false)
+  expect(calls.at(-1)!.searchParams.get('timezone_name')).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone)
 
   const clear = document.querySelector<HTMLButtonElement>('#filter-clear')!
   expect(clear.classList.contains('fm-filter-reset')).toBe(true)
@@ -89,6 +136,52 @@ it('renders rows safely, debounces search and applies group filters on top of th
   expect(search.value).toBe('')
   expect(group.value).toBe('')
   expect(clear.hidden).toBe(true)
+})
+
+it('preserves one-sided date ranges, rejects reversed ranges, and formats consumed weight with exact grams in the tooltip', async () => {
+  i18n.setLang('en')
+  user = admin
+  const requests: URL[] = []
+  const alert = vi.fn(async () => true)
+  Object.assign(window, { __fmAlert: alert })
+  const fixture = response()
+  fixture.items[0].consumed_unknown = false
+  fixture.items[0].consumed_weight_g = 1234.5678
+  vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+    requests.push(new URL(input, 'http://test'))
+    return Response.json(fixture)
+  }))
+  await boot()
+  const trigger = document.querySelector<HTMLButtonElement>('th.col-archived .fm-header-filter-trigger')!
+  await vi.waitFor(() => expect(document.querySelector('#archive-body td.col-consumed')?.textContent).toBe('1.23 kg'))
+  expect(document.querySelector('#archive-body td.col-consumed')?.getAttribute('title')).toBe('1234.5678 g')
+  const applyRange = (start: string, end: string) => {
+    trigger.click()
+    const panel = document.querySelector('.fm-header-filter-panel.open')!
+    const operator = panel.querySelector('select')!
+    operator.value = 'between'
+    operator.dispatchEvent(new Event('change', { bubbles: true }))
+    const dates = panel.querySelectorAll<HTMLInputElement>('input[type="date"]')
+    dates.forEach((input, index) => {
+      input.value = index ? end : start
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    panel.querySelector<HTMLButtonElement>('.fm-header-filter-action')!.click()
+  }
+  const dateFilter = () => JSON.parse(requests.at(-1)?.searchParams.get('filters') || '{}').archived_at
+  applyRange('2026-02-03', '')
+  await vi.waitFor(() => expect(dateFilter()).toMatchObject({ operator: 'between', value: '2026-02-03', valueTo: '' }))
+  expect(trigger.classList.contains('active')).toBe(true)
+  expect(document.querySelector<HTMLButtonElement>('#filter-clear')!.hidden).toBe(false)
+
+  applyRange('', '2026-02-03')
+  await vi.waitFor(() => expect(dateFilter()).toMatchObject({ operator: 'between', value: '', valueTo: '2026-02-03' }))
+  const requestCount = requests.length
+  applyRange('2026-02-04', '2026-02-03')
+  expect(alert).toHaveBeenCalledWith(i18n.t('archive.invalidRange'))
+  expect(requests).toHaveLength(requestCount)
+  expect(trigger.classList.contains('active')).toBe(true)
+  await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>('#ar-refresh')?.disabled).toBe(false))
 })
 
 it('hides actions without permission and restores through the bulk status endpoint', async () => {

@@ -1,44 +1,30 @@
 ---
 import FormDialog from '../../components/FormDialog.astro'
+import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
 import Layout from '../../layouts/Layout.astro'
 ---
 
 <Layout panel="locations" title="FilaMan - Locations">
+  <div class="fm-list-contained">
   <div class="fm-list-toolbar">
-    <h1 style="font-weight: 700; margin: 0; font-family: var(--font-serif);" data-i18n="locations.title">Locations</h1>
+    <div class="fm-help-row" data-mobile-help-slot><h1 data-i18n="locations.title">Locations</h1></div>
     <div class="fm-list-controls" data-help-slot>
       <button
         id="btn-new"
-        class="fm-btn fm-btn-primary"
-        data-i18n="locations.addLocation"
+        class="fm-btn fm-btn-primary fm-btn-with-icon"
       >
-        Add Location
+        <svg width="18" height="18" aria-hidden="true"><use href="/icons.svg?v=6#icon-plus" /></svg>
+        <span data-i18n="locations.addLocation">Add Location</span>
       </button>
     </div>
   </div>
 
-  <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px;">
-    <div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap;">
-      <label style="display: flex; align-items: center; gap: 8px; font-size: 0.85rem;">
-        <span data-i18n="locations.filterType">Type</span>
-        <select id="type-filter" class="fm-select" style="width: auto; min-width: 160px;"></select>
-      </label>
-      <label class="fm-column-group-control" for="hide-driver-managed">
-        <input type="checkbox" id="hide-driver-managed" class="fm-checkbox" />
-        <span data-i18n="locations.hideDriverManaged">Hide Driver Managed</span>
-      </label>
-    </div>
-    <div class="col-picker-wrap">
-      <button id="btn-columns" class="fm-btn fm-btn-outline" style="padding: 5px 10px; font-size: 0.8rem; display: flex; align-items: center; gap: 5px; white-space: nowrap;">
-        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="M15 3v18"/></svg>
-        <span data-i18n="common.columns">Spalten</span>
-      </button>
-      <div id="columns-dropdown" class="col-picker-dropdown"></div>
-    </div>
-  </div>
+  <InventoryTableToolbar scope="columns" />
 
   <div class="fm-card" style="padding: 0;">
     <style>
+      th.col-name { min-width: 8rem; }
+      th.col-type { min-width: 6rem; }
       .spinner {
         display: inline-block;
         width: 1.25rem;
@@ -58,12 +44,13 @@ import Layout from '../../layouts/Layout.astro'
       /* Write-in box sits under the Type select, in the control column. */
       .fm-compact-form .location-type-custom { grid-column: -2; }
     </style>
-    <table class="fm-table fm-admin-table">
+    <table id="locations-list" class="fm-table fm-admin-table" style="min-width: 42rem;">
       <thead>
         <tr>
           <th style="width: 40px; text-align: center;"><input type="checkbox" id="bulk-select-all" class="fm-checkbox bulk-checkbox" aria-label="Select shown locations" data-i18n-aria-label="locations.selectShown" /></th>
           <th class="col-name" data-i18n="locations.name">Name</th>
           <th class="col-type" data-i18n="locations.type">Type</th>
+          <th class="col-driver_managed" data-i18n="locations.driverManaged">Driver managed</th>
           <th class="col-identifier" data-i18n="locations.identifier">Identifier</th>
           <th class="col-spools" style="text-align: right;" data-i18n="locations.spools">Spools</th>
           <th style="text-align: right;" data-i18n="common.actions">Actions</th>
@@ -72,10 +59,11 @@ import Layout from '../../layouts/Layout.astro'
       </thead>
       <tbody id="locations-table">
         <tr>
-          <td colspan="7" style="text-align: center; color: var(--text-muted);" data-i18n="common.loading">Loading...</td>
+          <td colspan="8" style="text-align: center; color: var(--text-muted);" data-i18n="common.loading">Loading...</td>
         </tr>
       </tbody>
     </table>
+  </div>
   </div>
   
   <FormDialog id="modal-container" handbook="locationAdd" titleId="modal-title" titleKey="locations.addLocation" title="Add Location" >
@@ -186,16 +174,16 @@ import Layout from '../../layouts/Layout.astro'
     import { tableAction } from '../../lib/table-actions'
     import { bindFormDialog } from '../../lib/form-dialog'
     import { bindFormState } from '../../lib/form-state'
+    import { initColumnReorder } from '../../lib/column-reorder'
     import { mountPanel } from '../../lib/panel-navigation'
     import { isDriverManagedLocation } from '../../lib/driver-managed-locations'
+    import { bindTableFilterControls, initHeaderColumnFilters, matchesColumnFilter, sanitizeColumnFilters } from '../../lib/table-column-filters'
     import {
-      TYPE_FILTER_ALL,
       TYPE_FILTER_NONE,
       TYPE_WRITE_IN,
       decodeTypeOption,
       encodeTypeOption,
       locationTypeOptions,
-      matchesTypeFilter,
       resolveKnownType,
     } from '../../lib/location-types'
 
@@ -218,61 +206,82 @@ import Layout from '../../layouts/Layout.astro'
     let activeDevices: ActiveDevice[] = []
     const selectedIds = new Set<number>()
 
-    const FILTER_KEY = 'filaman-locations-type-filter'
-    const HIDE_DRIVER_KEY = 'filaman-locations-hide-driver-managed'
-    const typeFilter = document.getElementById('type-filter') as HTMLSelectElement
-    const hideDriverManaged = document.getElementById('hide-driver-managed') as HTMLInputElement
-    let currentFilter = TYPE_FILTER_ALL
-    let hideDriver = false
-    try { currentFilter = localStorage.getItem(FILTER_KEY) ?? TYPE_FILTER_ALL } catch { /* storage blocked */ }
-    try { hideDriver = localStorage.getItem(HIDE_DRIVER_KEY) === '1' } catch { /* storage blocked */ }
-    hideDriverManaged.checked = hideDriver
-
     function knownTypes(): string[] {
       return locationTypeOptions(locations.map(loc => loc.location_type))
     }
 
+    const filterDefinitions = [
+      { key: 'name', label: t('locations.name'), type: 'text', value: (loc: LocationRecord) => loc.name },
+      { key: 'type', label: t('locations.type'), type: 'multi', value: (loc: LocationRecord) => loc.location_type?.trim().toLocaleLowerCase() ?? '' },
+      { key: 'driver_managed', label: t('locations.driverManaged'), type: 'multi', value: isDriverManagedLocation,
+        options: [{ value: 'true', label: t('common.yes') }, { value: 'false', label: t('common.no') }] },
+      { key: 'identifier', label: t('locations.identifier'), type: 'text', value: (loc: LocationRecord) => loc.identifier },
+      { key: 'spools', label: t('locations.spools'), type: 'number', value: (loc: LocationRecord) => loc.spool_count ?? 0 },
+    ] as const
+    const filterStorageKey = 'filaman-filters-locations'
+    const initialFilters = sanitizeColumnFilters(loadSavedFilters(), [...filterDefinitions])
+    const filterController = initHeaderColumnFilters(
+      document.getElementById('locations-list') as HTMLTableElement,
+      filterDefinitions.map(({ key, label, type, ...definition }) => ({
+        key, label, type, columnSelector: `.col-${key}`,
+        searchable: key !== 'driver_managed',
+        options: 'options' in definition ? [...definition.options] : undefined,
+        initialValue: initialFilters[key],
+        onApply: applyListFilters,
+      })),
+      panelSignal,
+    )
+    const updateFilterReset = bindTableFilterControls({
+      onApply: applyListFilters,
+      onClearColumns: () => {
+        filterController.resetAll()
+        applyListFilters()
+      },
+      hasColumnFilters: () => filterController.getActiveCount() > 0,
+      signal: panelSignal,
+    })
+
+    function loadSavedFilters(): unknown {
+      try {
+        const saved = localStorage.getItem(filterStorageKey)
+        if (saved !== null) return JSON.parse(saved)
+        const oldType = localStorage.getItem('filaman-locations-type-filter')
+        const oldHideDriver = localStorage.getItem('filaman-locations-hide-driver-managed') === '1'
+        return {
+          type: oldType ? { type: 'multi', values: [oldType === TYPE_FILTER_NONE ? '' : (decodeTypeOption(oldType) ?? oldType).toLocaleLowerCase()] } : null,
+          driver_managed: oldHideDriver ? { type: 'multi', values: ['false'] } : null,
+        }
+      } catch { return {} }
+    }
+
     function visibleLocations(): LocationRecord[] {
-      return locations.filter(loc => {
-        if (hideDriver && isDriverManagedLocation(loc)) return false
-        return matchesTypeFilter(loc.location_type, currentFilter)
-      })
+      const filters = filterDefinitions.map(({ key, value }) => ({ value, filter: filterController.getValue(key) }))
+      return locations.filter(loc => filters.every(({ value, filter }) => matchesColumnFilter(value(loc), filter)))
     }
 
     function applyListFilters() {
       const shown = new Set(visibleLocations().map(loc => loc.id))
       for (const id of selectedIds) if (!shown.has(id)) selectedIds.delete(id)
+      try {
+        const applied = Object.fromEntries(filterDefinitions.map(({ key }) => [key, filterController.getValue(key)]))
+        localStorage.setItem(filterStorageKey, JSON.stringify(applied))
+      } catch { /* storage blocked */ }
+      updateFilterReset()
       renderLocations()
     }
 
-    function renderTypeFilter() {
-      const types = knownTypes()
-      // A saved filter whose type no longer exists would hide every row.
-      if (currentFilter !== TYPE_FILTER_ALL && currentFilter !== TYPE_FILTER_NONE) {
-        const raw = decodeTypeOption(currentFilter) ?? currentFilter
-        const resolved = resolveKnownType(types, raw)
-        currentFilter = resolved ? encodeTypeOption(resolved) : TYPE_FILTER_ALL
+    function refreshTypeOptions() {
+      const options = [
+        ...knownTypes().map(type => ({ value: type.toLocaleLowerCase(), label: type })),
+        { value: '', label: t('locations.typeNone') },
+      ]
+      filterController.setOptions('type', options)
+      const filter = filterController.getValue('type')
+      if (filter?.type === 'multi') {
+        const values = filter.values.filter(value => options.some(option => option.value === value))
+        if (values.length !== filter.values.length) filterController.setValue('type', { type: 'multi', values })
       }
-      typeFilter.innerHTML = [
-        `<option value="${TYPE_FILTER_ALL}">${escapeHtml(t('locations.filterAll'))}</option>`,
-        ...types.map(type => `<option value="${escapeHtml(encodeTypeOption(type))}">${escapeHtml(type)}</option>`),
-        `<option value="${TYPE_FILTER_NONE}">${escapeHtml(t('locations.typeNone'))}</option>`,
-      ].join('')
-      typeFilter.value = currentFilter
     }
-
-    typeFilter.addEventListener('change', () => {
-      currentFilter = typeFilter.value
-      try { localStorage.setItem(FILTER_KEY, currentFilter) } catch { /* storage blocked */ }
-      // Bulk actions only ever apply to rows you can see.
-      applyListFilters()
-    }, { signal: panelSignal })
-
-    hideDriverManaged.addEventListener('change', () => {
-      hideDriver = hideDriverManaged.checked
-      try { localStorage.setItem(HIDE_DRIVER_KEY, hideDriver ? '1' : '0') } catch { /* storage blocked */ }
-      applyListFilters()
-    }, { signal: panelSignal })
 
     let bulkTypeBusy = false
 
@@ -381,18 +390,14 @@ import Layout from '../../layouts/Layout.astro'
         const data = await cachedFetchAllPages<LocationRecord>(CACHE_KEYS.LOCATIONS, '/api/v1/locations')
         if (panelSignal.aborted) return
         locations = data.items
-        renderTypeFilter()
-        // A live reload can delete a selected location or move it out of the
-        // current filter; bulk actions must only ever cover rows on screen.
-        const shown = new Set(visibleLocations().map(loc => loc.id))
-        for (const id of selectedIds) if (!shown.has(id)) selectedIds.delete(id)
-        renderLocations()
+        refreshTypeOptions()
+        applyListFilters()
       } catch (error) {
         if (panelSignal.aborted || isAbortError(error)) return
         console.error('Failed to load locations:', error)
         document.getElementById('locations-table')!.innerHTML = `
           <tr>
-            <td colspan="7" style="text-align: center; color: var(--error-text);">${t('locations.failedLoad')}</td>
+            <td colspan="8" style="text-align: center; color: var(--error-text);">${t('locations.failedLoad')}</td>
           </tr>
         `
       }
@@ -402,10 +407,14 @@ import Layout from '../../layouts/Layout.astro'
       const tbody = document.getElementById('locations-table')!
       
       const shown = visibleLocations()
+      const count = document.querySelector<HTMLElement>('[data-inventory-count]')!
+      count.textContent = shown.length === locations.length
+        ? t('locations.locationCount', { count: shown.length })
+        : `${shown.length} ${t('common.of')} ${t('locations.locationCount', { count: locations.length })}`
       if (shown.length === 0) {
         tbody.innerHTML = `
           <tr>
-            <td colspan="7" style="text-align: center; color: var(--text-muted);">
+            <td colspan="8" style="text-align: center; color: var(--text-muted);">
               ${t(locations.length === 0 ? 'locations.noLocations' : 'locations.noMatches')}
             </td>
           </tr>
@@ -440,6 +449,7 @@ import Layout from '../../layouts/Layout.astro'
           </td>
           <td class="col-name" style="padding: 12px; font-weight: 500;">${escapeHtml(loc.name)}</td>
           <td class="col-type" style="padding: 12px; color: var(--text-muted);">${escapeHtml(loc.location_type || '-')}</td>
+          <td class="col-driver_managed" style="padding: 12px; color: var(--text-muted);">${t(managed ? 'common.yes' : 'common.no')}</td>
           <td class="col-identifier" style="padding: 12px; color: var(--text-muted); font-family: monospace; font-size: 0.85rem;">${escapeHtml(loc.identifier || '-')}</td>
           <td class="col-spools" style="padding: 12px; text-align: right; color: var(--text-muted);">${loc.spool_count || 0}</td>
           <td style="padding: 12px; text-align: right;" onclick="event.stopPropagation()">
@@ -448,7 +458,8 @@ import Layout from '../../layouts/Layout.astro'
           ${rfidIcon}
         </tr>
       `}).join('')
-      
+      reorder.applyOrder()
+
       translatePage()
       updateBulkBar()
 
@@ -522,11 +533,11 @@ import Layout from '../../layouts/Layout.astro'
       idInput.value = location ? String(location.id) : ''
       nameInput.value = location?.name ?? ''
       identifierInput.value = location?.identifier ?? ''
-      // New locations start out as whatever the list is filtered to.
-      const filterRaw = currentFilter === TYPE_FILTER_ALL || currentFilter === TYPE_FILTER_NONE
-        ? null
-        : decodeTypeOption(currentFilter) ?? currentFilter
-      const filterType = resolveKnownType(knownTypes(), filterRaw)
+      // A single selected type is the default for a new location.
+      const filter = filterController.getValue('type')
+      const filterType = filter?.type === 'multi' && filter.values.length === 1
+        ? resolveKnownType(knownTypes(), filter.values[0])
+        : null
       const managed = Boolean(location && isDriverManagedLocation(location))
       fillTypePicker('location', location ? location.location_type : filterType, !managed, managed)
       const typeHint = document.getElementById('location-type-hint')!
@@ -941,25 +952,28 @@ import Layout from '../../layouts/Layout.astro'
         columns: [
           { key: 'name', label: t('locations.name') },
           { key: 'type', label: t('locations.type') },
+          { key: 'driver_managed', label: t('locations.driverManaged') },
           { key: 'identifier', label: t('locations.identifier') },
           { key: 'spools', label: t('locations.spools') },
         ],
       },
     ]
+    const orderStorageKey = 'filaman-column-order-locations'
+    const reorder = initColumnReorder({ tableSelector: '#locations-list', storageKey: orderStorageKey, signal: panelSignal })
     initColumnPicker({
       signal: panelSignal,
-      // New key so the Type column shows up for people with saved column prefs.
       storageKey: 'filaman-columns-locations-v2',
-      defaultVisible: ['name', 'type', 'identifier', 'spools'],
+      newDefaultColumn: 'driver_managed',
+      defaultVisible: ['name', 'type', 'driver_managed', 'identifier', 'spools'],
       groups: locColumnGroups,
       btnId: 'btn-columns',
       dropdownId: 'columns-dropdown',
       widthsStorageKey: 'filaman-column-widths-locations',
-      resetLabel: t('common.columnsReset'),
+      resetLabel: t('common.columnsReset'), orderStorageKey, onReset: reorder.resetOrder,
       onResetWidths: () => locResize.resetWidths(),
     })
     const locResize = initColumnResize({
-      tableSelector: '.fm-table',
+      tableSelector: '#locations-list',
       storageKey: 'filaman-column-widths-locations',
     })
     // ── End Column Picker & Resize ────────────────────────────────────

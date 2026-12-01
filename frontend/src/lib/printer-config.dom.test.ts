@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { initColumnReorder } from './column-reorder'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { bootAstroPage } from '../../tests/helpers/astro-page'
 import * as driver from './driver-config-form'
@@ -48,7 +49,7 @@ afterEach(() => {
 })
 
 it.each(['index', '[id]'])('preserves schema controls, stored false/zero and defaults in printers/%s', async page => {
-  await bootAstroPage(`printers/${page}`, { ...printerModels, ...driver, ...state, ...dialog, ...i18n, ...abort, escapeHtml, tableAction, copyText, initI18n: async () => {} })
+  await bootAstroPage(`printers/${page}`, { initColumnReorder, ...printerModels, ...driver, ...state, ...dialog, ...i18n, ...abort, escapeHtml, tableAction, copyText, initI18n: async () => {} })
   const editSelector = page === 'index' ? '.btn-edit' : '#btn-edit-config'
   await vi.waitFor(() => expect(document.querySelector(editSelector)).not.toBeNull())
   document.querySelector<HTMLButtonElement>(editSelector)!.click()

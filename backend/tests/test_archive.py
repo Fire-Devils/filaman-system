@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, timezone
 
 import pytest
@@ -149,6 +150,100 @@ async def test_date_bounds_inclusive_and_undated(auth_client, db_session):
 
 
 @pytest.mark.asyncio
+async def test_typed_archive_filters_cover_rows_groups_and_summary(auth_client, db_session):
+    client, _ = auth_client
+    basic = await _filament(db_session, designation="Standard")
+    silk = await _filament(db_session, designation="Silk PLA")
+    await _spool(db_session, basic, archived_at=_dt(2026, 2, 3), consumed=[10])
+    await _spool(db_session, silk, archived_at=_dt(2026, 2, 3), consumed=[10])
+    await _spool(db_session, silk, archived_at=_dt(2026, 2, 3), consumed=[20])
+    await _spool(db_session, silk, archived_at=_dt(2026, 3, 3), consumed=[100])
+    dated = {
+        "filament": {"type": "text", "operator": "startsWith", "value": "silk"},
+        "archived_at": {"type": "date", "operator": "on", "value": "2026-02-03"},
+    }
+    await db_session.commit()
+
+    data = await _get(client, page_size=1, filters=json.dumps(dated), group_by="filament")
+    assert len(data["items"]) == 1 and data["total"] == 2
+    assert data["summary"]["consumed_weight_g"] == 30
+    assert [(group["key"], group["spool_count"]) for group in data["groups"]] == [(str(silk.id), 2)]
+
+
+@pytest.mark.asyncio
+async def test_consumed_filter_matches_reported_precision(auth_client, db_session):
+    client, _ = auth_client
+    filament = await _filament(db_session)
+    measured = await _spool(db_session, filament, consumed=[100.1, 200.2])
+    tie = await _spool(db_session, filament, consumed=[0.03125])
+    unknown = await _spool(db_session, filament)
+    await db_session.commit()
+
+    def filters(operator, value=""):
+        return json.dumps({"consumed_weight_g": {"type": "number", "operator": operator, "value": value}})
+
+    data = await _get(client, filters=filters("eq", "300.3"))
+    assert [(item["id"], item["consumed_weight_g"]) for item in data["items"]] == [(measured.id, 300.3)]
+    for operator, expected in [("eq", {tie.id}), ("neq", {measured.id}), ("lte", {tie.id}), ("gt", {measured.id})]:
+        data = await _get(client, filters=filters(operator, "0.0312"))
+        assert {item["id"] for item in data["items"]} == expected
+        if operator == "eq":
+            assert data["items"][0]["consumed_weight_g"] == data["summary"]["consumed_weight_g"] == 0.0312
+    data = await _get(client, filters=filters("isEmpty"))
+    assert [item["id"] for item in data["items"]] == [unknown.id]
+
+
+@pytest.mark.asyncio
+async def test_typed_archive_between_allows_either_inclusive_bound(auth_client, db_session):
+    client, _ = auth_client
+    filament = await _filament(db_session)
+    before = await _spool(db_session, filament, archived_at=_dt(2026, 2, 2))
+    on_day = await _spool(db_session, filament, archived_at=_dt(2026, 2, 3))
+    after = await _spool(db_session, filament, archived_at=_dt(2026, 2, 4))
+    await _spool(db_session, filament)
+    await db_session.commit()
+
+    def filters(start, end):
+        return json.dumps({"archived_at": {"type": "date", "operator": "between", "value": start, "valueTo": end}})
+
+    for start, end, expected in [("2026-02-03", "", {on_day.id, after.id}), ("", "2026-02-03", {before.id, on_day.id})]:
+        data = await _get(client, filters=filters(start, end))
+        assert {item["id"] for item in data["items"]} == expected
+
+    invalid = await client.get(URL, params={"filters": filters("2026-02-04", "2026-02-03")})
+    assert invalid.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_filament_filter_accepts_full_designation(auth_client, db_session):
+    client, _ = auth_client
+    designation = "Filament " + "X" * 246
+    filament = await _filament(db_session, designation=designation)
+    spool = await _spool(db_session, filament)
+    await db_session.commit()
+
+    filters = json.dumps({"filament": {"type": "text", "operator": "equals", "value": designation}})
+    data = await _get(client, filters=filters)
+    assert [item["id"] for item in data["items"]] == [spool.id]
+
+
+@pytest.mark.asyncio
+async def test_archive_date_filters_at_maximum_supported_day(auth_client, db_session):
+    client, _ = auth_client
+    filament = await _filament(db_session)
+    ordinary = await _spool(db_session, filament, archived_at=_dt(2026, 2, 3))
+    maximum = await _spool(db_session, filament, archived_at=_dt(9999, 12, 31))
+    await _spool(db_session, filament)
+    await db_session.commit()
+
+    for operator, expected in [("before", [ordinary.id]), ("on", [maximum.id]), ("after", []), ("between", [maximum.id])]:
+        filters = json.dumps({"archived_at": {
+            "type": "date", "operator": operator, "value": "9999-12-31", "valueTo": "9999-12-31",
+        }})
+        assert [item["id"] for item in (await _get(client, filters=filters))["items"]] == expected
+
+
+@pytest.mark.asyncio
 async def test_year_filter_and_year_groups(auth_client, db_session):
     client, _ = auth_client
     f = await _filament(db_session)
@@ -160,6 +255,9 @@ async def test_year_filter_and_year_groups(auth_client, db_session):
 
     assert {i["id"] for i in (await _get(client, year=2026))["items"]} == {b.id, c.id}
     assert {i["id"] for i in (await _get(client, year=2025))["items"]} == {a.id}
+    local_date = json.dumps({"archived_at": {"type": "date", "operator": "on", "value": "2025-12-31"}})
+    local = await _get(client, filters=local_date, timezone_name="America/Chicago")
+    assert {i["id"] for i in local["items"]} == {a.id, b.id}
     assert [i["id"] for i in (await _get(client, year="unknown"))["items"]] == [u.id]
     assert (await client.get(URL, params={"year": "abc"})).status_code == 422
 

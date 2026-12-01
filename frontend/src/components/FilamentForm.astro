@@ -510,7 +510,7 @@ type InputAttributes = HTMLAttributes<'input'>
     font-size: .78rem;
   }
   :global(#filament-color-dialog .fm-header-color-modes button) { gap: 3px; padding-inline: 2px; font-size: .62rem; }
-  :global(#filament-color-dialog .fm-header-color-neutral-swatch) { flex: 0 0 12px; width: 12px; height: 12px; }
+  :global(#filament-color-dialog) { --color-preset-dot: 12px; }
 
   @media (min-width: 900px) {
     .filament-color-dialog-overlay .filament-color-dialog { transform: translateX(150px); }

@@ -219,6 +219,8 @@ describe('Color range table filters', () => {
     } satisfies ColorFilterValue
 
     expect(matchesColumnFilter(['#262626'], { ...base, mode: 'black' })).toBe(true)
+    expect(matchesColumnFilter(['#2D2424'], { ...base, mode: 'black' })).toBe(true)
+    expect(matchesColumnFilter(['#DCC6C6'], { ...base, mode: 'white' })).toBe(true)
     expect(matchesColumnFilter(['#FFF5E6'], { ...base, mode: 'black' })).toBe(false)
     expect(matchesColumnFilter(['#FFF5E6'], { ...base, mode: 'white' })).toBe(true)
     expect(matchesColumnFilter(['#808080'], { ...base, mode: 'white' })).toBe(false)

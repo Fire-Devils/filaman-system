@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
-import { buildReelSegments, formatGrams, formatSpoolMetrics, reelColorAt, renderSpoolReel, spoolRemainingWeight, sumRemainingWeight } from './spool-reel'
+import { buildReelSegments, formatGrams, formatSpoolMetrics, reelColorAt, renderSpoolReel, spoolRemainingWeight, summarizeRemainingWeight } from './spool-reel'
 import { buildFilamentHeroStyle, buildFilamentSwatchStyle, getFilamentColors, renderFilamentHeaderColors } from './filament-detail'
 
 describe('read-only spool metric presentation', () => {
@@ -137,11 +137,14 @@ it('bounds SVG nodes and markup for a transparent gradient gallery', () => {
 })
 
 describe('remaining weight totals', () => {
-  it('sums known weights, ignores unknown ones and returns null when none is known', () => {
-    expect(sumRemainingWeight([{ remaining_weight_g: 100.4 }, { remaining_weight_g: null }, { remaining_weight_g: 250 }])).toBe(350.4)
-    expect(sumRemainingWeight([{ remaining_weight_g: null }, { remaining_weight_g: 0 }])).toBe(0)
-    expect(sumRemainingWeight([{ remaining_weight_g: null }])).toBeNull()
-    expect(sumRemainingWeight([])).toBeNull()
+  it('tracks unknown weights separately from the known subtotal', () => {
+    expect(summarizeRemainingWeight([
+      { remaining_weight_g: 100.4 }, { remaining_weight_g: null }, { remaining_weight_g: 250 },
+    ])).toEqual({ total: 350.4, unknownCount: 1 })
+    expect(summarizeRemainingWeight([{ remaining_weight_g: null }, { remaining_weight_g: 0 }]))
+      .toEqual({ total: 0, unknownCount: 1 })
+    expect(summarizeRemainingWeight([{ remaining_weight_g: null }])).toEqual({ total: null, unknownCount: 1 })
+    expect(summarizeRemainingWeight([])).toEqual({ total: 0, unknownCount: 0 })
   })
 
   it('formats rounded, locale-aware grams and a dash for null', () => {

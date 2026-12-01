@@ -1,27 +1,29 @@
 import type { ColumnFilterValue } from './table-column-filters'
 
-type Translate = (key: string, params?: Record<string, string | number>) => string
-
-/** Usage cell of the Color Library: plain text for unused colors, links to the filtered lists otherwise. */
-export function colorUsageHtml(id: number, usageCount: number, t: Translate): string {
-  if (!(usageCount > 0)) return t('colors.usedIn', { count: usageCount })
-  const color = encodeURIComponent(String(id))
-  return `<a href="/filaments?color_id=${color}" class="color-usage-link">${t('colors.usedInFilaments', { count: usageCount })}</a>`
-    + ` &middot; <a href="/spools?color_id=${color}" class="color-usage-link">${t('colors.showSpools')}</a>`
-}
-
 type ColorOption = { value: string; colorStops?: { id: number }[]; color_stops?: { id: number }[] }
 
-/** Builds the colors column filter for URL `color_id` values; unknown ids are ignored. */
+/** Retain URL color IDs even when no facet supplies their display label. */
 export function colorFilterFromIds(rawIds: string[], options: ColorOption[]): ColumnFilterValue | null {
-  const wanted = new Set(rawIds.map(Number).filter(Number.isInteger))
-  const values: string[] = []
-  const colorStopIds: [string, number[]][] = []
+  const wanted = new Set(rawIds.filter(value => /^\d+$/.test(value)).map(Number).filter(id => Number.isSafeInteger(id) && id > 0))
+  const matched = new Set<number>()
+  const stopsByName = new Map<string, Set<number>>()
   for (const option of options) {
-    const ids = [...new Set((option.colorStops || option.color_stops || []).map(stop => stop.id).filter(id => wanted.has(id)))]
-    if (!ids.length || !option.value) continue
-    values.push(option.value)
-    colorStopIds.push([option.value, ids])
+    if (!option.value) continue
+    for (const { id } of option.colorStops ?? option.color_stops ?? []) {
+      if (!wanted.has(id)) continue
+      const ids = stopsByName.get(option.value) ?? new Set<number>()
+      ids.add(id)
+      stopsByName.set(option.value, ids)
+      matched.add(id)
+    }
   }
-  return values.length ? { type: 'multi', values, colorStopIds } : null
+  // IDs without a facet must fit PostgreSQL's signed integer column.
+  const unlisted = [...wanted].filter(id => id <= 2 ** 31 - 1 && !matched.has(id))
+  if (unlisted.length) stopsByName.set('#color', new Set([...(stopsByName.get('#color') ?? []), ...unlisted]))
+  if (!stopsByName.size) return null
+  return {
+    type: 'multi',
+    values: [...stopsByName.keys()],
+    colorStopIds: [...stopsByName].map(([name, ids]) => [name, [...ids]]),
+  }
 }

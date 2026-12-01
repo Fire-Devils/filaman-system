@@ -4,35 +4,36 @@ import Layout from '../../layouts/Layout.astro'
 ---
 
 <Layout panel="printers" title="FilaMan - Printers">
+  <div class="fm-list-contained">
   <div class="fm-list-toolbar">
     <div class="fm-help-row" data-mobile-help-slot><h1 data-i18n="printers.title">Printers</h1></div>
     <div class="fm-list-controls" data-help-slot>
       <button
         id="btn-check-all"
-        class="fm-btn fm-btn-outline"
-        data-i18n="printers.checkAll"
+        class="fm-btn fm-btn-outline fm-btn-with-icon"
       >
-        Check All Printers
+        <svg width="18" height="18" aria-hidden="true"><use href="/icons.svg?v=6#icon-reset" /></svg>
+        <span data-i18n="printers.checkAll">Check All Printers</span>
       </button>
       <button
         id="btn-new"
-        class="fm-btn fm-btn-primary"
-        data-i18n="printers.addPrinter"
+        class="fm-btn fm-btn-primary fm-btn-with-icon"
       >
-        Add Printer
+        <svg width="18" height="18" aria-hidden="true"><use href="/icons.svg?v=6#icon-plus" /></svg>
+        <span data-i18n="printers.addPrinter">Add Printer</span>
       </button>
     </div>
   </div>
   
   <div class="fm-card" style="padding: 0;">
-    <table class="fm-table fm-admin-table">
+    <table id="printers-list" class="fm-table fm-admin-table" style="min-width: 36rem;">
       <thead>
         <tr>
-          <th data-i18n="printers.name">Name</th>
-          <th data-i18n="printers.driver">Driver</th>
-          <th data-i18n="common.status">Status</th>
-          <th data-i18n="common.online">Online</th>
-          <th data-i18n="printers.slotsHeader">Slots</th>
+          <th class="col-name" style="min-width: 8rem;" data-i18n="printers.name">Name</th>
+          <th class="col-driver" data-i18n="printers.driver">Driver</th>
+          <th class="col-status" data-i18n="common.status">Status</th>
+          <th class="col-online" data-i18n="common.online">Online</th>
+          <th class="col-slots" data-i18n="printers.slotsHeader">Slots</th>
           <th style="text-align: right;" data-i18n="common.actions">Actions</th>
         </tr>
       </thead>
@@ -42,6 +43,7 @@ import Layout from '../../layouts/Layout.astro'
         </tr>
       </tbody>
     </table>
+  </div>
   </div>
   
   <FormDialog id="modal-container" handbook="printerAdd" titleId="modal-title" titleKey="printers.addPrinter" title="Add Printer" >
@@ -120,10 +122,13 @@ import Layout from '../../layouts/Layout.astro'
     import { tableAction } from '../../lib/table-actions'
     import { bindFormDialog } from '../../lib/form-dialog'
     import { bindFormState } from '../../lib/form-state'
+    import { initColumnReorder } from '../../lib/column-reorder'
     import { mountPanel } from '../../lib/panel-navigation'
     import { createPrinterModelPicker } from '../../lib/printer-model-picker'
 
     mountPanel('printers', async (panelSignal) => {
+    const orderStorageKey = 'filaman-column-order-printers'
+    const reorder = initColumnReorder({ tableSelector: '#printers-list', storageKey: orderStorageKey, signal: panelSignal })
     await initI18n()
 
     const modalForm = document.getElementById('modal-form') as HTMLFormElement
@@ -255,19 +260,19 @@ import Layout from '../../layouts/Layout.astro'
       
       tbody.innerHTML = printers.map(p => `
         <tr style="cursor: pointer;" onclick="window.location='/printers/${p.id}'">
-          <td style="padding: 12px; font-weight: 500;">${escapeHtml(p.name)}</td>
-          <td style="padding: 12px;">
-            <span style="padding: 2px 8px; font-size: 0.75rem; border-radius: 999px; background: var(--bg-soft); color: var(--text-muted);">${escapeHtml(p.driver_key)}</span>
+          <td class="col-name" style="padding: 12px; font-weight: 500;">${escapeHtml(p.name)}</td>
+          <td class="col-driver" style="padding: 12px;">
+            <span style="padding: 2px 8px; font-size: 0.75rem; white-space: nowrap; border-radius: 999px; background: var(--bg-soft); color: var(--text-muted);">${escapeHtml(p.driver_key)}</span>
           </td>
-          <td style="padding: 12px;">
-            <span style="padding: 2px 8px; font-size: 0.75rem; border-radius: 999px; background: var(--bg-soft); color: ${p.is_active ? 'var(--accent-2)' : 'var(--error-text)'};">
+          <td class="col-status" style="padding: 12px;">
+            <span style="padding: 2px 8px; font-size: 0.75rem; white-space: nowrap; border-radius: 999px; background: var(--bg-soft); color: ${p.is_active ? 'var(--accent-2)' : 'var(--error-text)'};">
               ${p.is_active ? t('common.active') : t('common.inactive')}
             </span>
           </td>
-          <td style="padding: 12px;">
-            <span id="online-badge-${p.id}" style="padding: 2px 8px; font-size: 0.75rem; border-radius: 999px; background: var(--bg-soft); color: var(--text-muted);">—</span>
+          <td class="col-online" style="padding: 12px;">
+            <span id="online-badge-${p.id}" style="padding: 2px 8px; font-size: 0.75rem; white-space: nowrap; border-radius: 999px; background: var(--bg-soft); color: var(--text-muted);">—</span>
           </td>
-          <td style="padding: 12px;">
+          <td class="col-slots" style="padding: 12px;">
             <span id="slots-info-${p.id}" style="font-size: 0.8rem;">${renderSlotTags(p.custom_fields?.slot_summary)}</span>
           </td>
           <td style="padding: 12px; text-align: right;" onclick="event.stopPropagation()">
@@ -275,6 +280,7 @@ import Layout from '../../layouts/Layout.astro'
           </td>
         </tr>
       `).join('')
+      reorder.applyOrder()
       
       document.querySelectorAll('.btn-edit').forEach(btn => {
         btn.addEventListener('click', async (e) => {
@@ -492,8 +498,9 @@ import Layout from '../../layouts/Layout.astro'
 
     document.getElementById('btn-check-all')?.addEventListener('click', async () => {
       const btn = document.getElementById('btn-check-all') as HTMLButtonElement
+      const label = btn.querySelector('span')!
       btn.disabled = true
-      btn.textContent = '...'
+      label.textContent = '...'
       // Reset all online badges to '—' before reconnecting
       printers.forEach(p => {
         const badge = document.getElementById(`online-badge-${p.id}`)
@@ -519,7 +526,7 @@ import Layout from '../../layouts/Layout.astro'
         if (!panelSignal.aborted) {
           await fetchHealthForAll()
           btn.disabled = false
-          btn.textContent = t('printers.checkAll')
+          label.textContent = t('printers.checkAll')
         }
       }
     })

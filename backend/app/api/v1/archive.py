@@ -1,11 +1,12 @@
 """Archive overview: archived spools with consumption, price and grouping (read-only)."""
 
 from datetime import date, datetime, time, timedelta, timezone
+from struct import pack, unpack
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import and_, case, false, func, or_, select
 
 from app.api.deps import DBSession, PrincipalDep
 from app.api.v1.analytics import CONSUMPTION_EVENT_TYPES
@@ -20,6 +21,10 @@ from app.models import (
     SpoolStatus,
 )
 from app.services.color_search import filament_color_filter, filament_has_named_color
+from app.services.spool_event_filters import (
+    spool_event_filter_conditions,
+    spool_event_text_normalizer,
+)
 
 router = APIRouter(prefix="/archive", tags=["archive"])
 
@@ -29,6 +34,7 @@ MAX_YEAR = date.max.year
 # Newest archive years offered as filter and group; bounds the number of queries.
 MAX_YEARS = 50
 ARCHIVED_KEY = "archived"
+ARCHIVE_PRECISION = 4
 
 
 class ArchiveColor(BaseModel):
@@ -116,7 +122,32 @@ class ArchiveResponse(BaseModel):
 
 
 def _round(value: float | None) -> float:
-    return round(float(value or 0.0), 4)
+    return round(float(value or 0.0), ARCHIVE_PRECISION)
+
+
+def _consumed_weight_filter(column, operator, number, upper=None):
+    def at_least(target, *, strict=False):
+        # Positive binary64 bit patterns sort by value. Find the first raw weight
+        # satisfying Python's rounding so SQL and the response agree even at ties.
+        infinity_bits = 0x7FF0000000000000
+        lo, hi = 0, infinity_bits
+        while lo < hi:
+            mid = (lo + hi) // 2
+            rounded = _round(unpack(">d", pack(">Q", mid))[0])
+            if rounded > target or (rounded == target and not strict):
+                hi = mid
+            else:
+                lo = mid + 1
+        if lo == infinity_bits:
+            return false()
+        return column >= unpack(">d", pack(">Q", lo))[0]
+
+    if operator in ("eq", "neq", "between"):
+        end = number if upper is None else upper
+        matching = and_(at_least(number), ~at_least(end, strict=True))
+        return and_(column.is_not(None), ~matching) if operator == "neq" else matching
+    bound = at_least(number, strict=operator in ("gt", "lte"))
+    return bound if operator in ("gt", "gte") else and_(column.is_not(None), ~bound)
 
 
 def _year_bounds(year: int) -> tuple[datetime, datetime]:
@@ -253,6 +284,8 @@ async def get_archive(
     color_id: Annotated[list[int] | None, Query()] = None,
     color_unassigned: bool = False,
     include_color_options: bool = False,
+    filters: str | None = Query(None, max_length=10000),
+    timezone_name: str = Query("UTC", max_length=100),
     year: str | None = Query(None, max_length=10),
     search: str | None = Query(None, max_length=200),
     sort_by: Literal[
@@ -269,6 +302,7 @@ async def get_archive(
 
     consumption = _consumption_subquery()
     consumed = func.coalesce(consumption.c.consumed, 0.0)
+    dialect = db.get_bind().dialect.name
     source = _from_clause(consumption)
     conditions = _conditions(
         date_from=date_from,
@@ -280,9 +314,24 @@ async def get_archive(
         search=search,
     )
 
-    color_condition = filament_color_filter(color_name, color_unassigned, db.get_bind().dialect.name, color_ids=color_id)
+    color_condition = filament_color_filter(color_name, color_unassigned, dialect, color_ids=color_id)
     if color_condition is not None:
         conditions.append(color_condition)
+    if filters:
+        columns = {
+            "filament": (Filament.designation, "text"),
+            "lot": (Spool.lot_number, "text"),
+            "archived_at": (Spool.archived_at, "date"),
+            "purchase_price": (Spool.purchase_price, "number"),
+            "consumed_weight_g": (consumption.c.consumed, "number"),
+        }
+        conditions.extend(spool_event_filter_conditions(
+            filters, columns, timezone_name, await spool_event_text_normalizer(db),
+            detail="Invalid Archive column filters",
+            max_value_length=255,
+            number_filters={"consumed_weight_g": _consumed_weight_filter},
+            allow_open_date_range=True,
+        ))
 
     # --- summary over ALL filtered spools ---
     summary_row = (

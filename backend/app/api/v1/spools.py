@@ -54,7 +54,7 @@ from app.services.custom_field_values import (
     validate_custom_field_values,
 )
 from app.services.spool_deletion import SPOOL_DELETED_EVENT, preserve_spool_statistics
-from app.services.color_search import filament_color_filter, filament_has_named_color
+from app.services.color_search import filament_color_filter, filament_color_range_filter, filament_has_named_color
 from app.models import (
     Color,
     Filament,
@@ -1196,6 +1196,7 @@ async def list_all_spool_events(
     ),
     sort_order: str = Query("desc", pattern="^(asc|desc)$"),
     filters: str | None = Query(None, max_length=10000),
+    color_filter: str | None = Query(None, max_length=1000),
     timezone_name: str = Query("UTC", max_length=100),
     include_filament_name: bool = False,
 ):
@@ -1222,7 +1223,7 @@ async def list_all_spool_events(
     if include_filament_name:
         columns["filament"] = (Filament.designation, "text")
     query = select(SpoolEvent)
-    if search or filters or sort_by in {"manufacturer", "material", "mfr_color", "location", "filament"}:
+    if search or filters or color_filter or sort_by in {"manufacturer", "material", "mfr_color", "location", "filament"}:
         query = (
             query.outerjoin(Spool, SpoolEvent.spool_id == Spool.id)
             .outerjoin(
@@ -1234,6 +1235,10 @@ async def list_all_spool_events(
         )
     lower = await spool_event_text_normalizer(db) if search or filters else func.lower
     query = query.where(*spool_event_filter_conditions(filters, columns, timezone_name, lower))
+    if color_filter:
+        color_condition = await filament_color_range_filter(db, color_filter)
+        if color_condition is not None:
+            query = query.where(color_condition)
     if search and search.strip():
         term = search.strip().lower()
         query = query.where(

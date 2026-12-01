@@ -548,6 +548,11 @@ export interface ContributeDialogOptions {
   onDone?: (entry: ContribRef) => void
 }
 
+export async function isContributionSendable(type: ContribType, localId: number, signal?: AbortSignal): Promise<boolean | undefined> {
+  const result = await api.post<{ sendable?: boolean }>('/filamentdb/contributions/sendable', { type, local_id: localId }, { signal })
+  return result?.sendable
+}
+
 /** Vorschau öffnen, Treffer zum Verknüpfen zeigen und das Einreichen auslösen. */
 export async function openContributeDialog(options: ContributeDialogOptions): Promise<void> {
   const dialog = createDialog()
@@ -616,9 +621,11 @@ export async function openContributeDialog(options: ContributeDialogOptions): Pr
  * Knopf + Status an einem Objekt. Der Knopf erscheint nur, wenn Plugin, Token
  * und Recht passen; fehlt nur der Token, kommt die Hinweisbox.
  */
-export async function mountContributeControl(host: HTMLElement, type: ContribType, localId: number, options: { showNotice?: boolean; linkIssue?: LinkIssue | null; linked?: boolean; protected?: boolean } = {}): Promise<void> {
+export async function mountContributeControl(host: HTMLElement, type: ContribType, localId: number, options: { showNotice?: boolean; showIcon?: boolean; linkIssue?: LinkIssue | null; linked?: boolean; protected?: boolean; statusHost?: HTMLElement } = {}): Promise<void> {
   const context = await loadContribContext()
+  const { statusHost } = options
   host.innerHTML = ''
+  statusHost?.replaceChildren()
   if (context.needsToken && options.showNotice) {
     host.innerHTML = noTokenNoticeHtml()
     return
@@ -634,7 +641,10 @@ export async function mountContributeControl(host: HTMLElement, type: ContribTyp
   mountSeq.tokens.set(host, token)
   const stale = () => mountSeq.tokens.get(host) !== token || !host.isConnected
   const render = (withButton: boolean) => {
-    host.innerHTML = `${entry ? statusBadge(entry) : ''}${withButton && mode ? `<button type="button" class="fm-btn fm-btn-fdb fm-btn-sm" data-fdb-send>${escapeHtml(sendButtonLabel(mode))}</button>` : ''}`
+    const status = entry ? statusBadge(entry) : ''
+    if (statusHost) statusHost.innerHTML = status
+    const icon = options.showIcon ? '<svg aria-hidden="true"><use href="/icons.svg?v=6#icon-database-upload" /></svg>' : ''
+    host.innerHTML = `${statusHost ? '' : status}${withButton && mode ? `<button type="button" class="fm-btn fm-btn-fdb fm-btn-sm" data-fdb-send>${icon}${escapeHtml(sendButtonLabel(mode))}</button>` : ''}`
     host.querySelector('[data-fdb-send]')?.addEventListener('click', () => {
       void openContributeDialog({ type, localId, onDone: () => void mountContributeControl(host, type, localId, options) })
     })
@@ -643,10 +653,7 @@ export async function mountContributeControl(host: HTMLElement, type: ContribTyp
     // Statuspille sofort, Knopf erst nach der Sendbar-Pruefung (Fehler: Knopf wie bisher).
     render(false)
     let sendable = true
-    try {
-      const res = await api.post<{ sendable?: boolean }>('/filamentdb/contributions/sendable', { type, local_id: localId })
-      if (res?.sendable === false) sendable = false
-    } catch { /* Knopf wie bisher */ }
+    try { sendable = await isContributionSendable(type, localId) !== false } catch { /* Knopf wie bisher */ }
     if (stale()) return
     if (sendable) render(true)
     return

@@ -13,13 +13,15 @@ export function spoolRemainingWeight(spool: { remaining_weight_g?: number | null
   return valid(weight) ? weight : null
 }
 
-export function sumRemainingWeight(spools: Array<{ remaining_weight_g?: number | null; metrics?: SpoolMetrics | null }>): number | null {
-  let total: number | null = null
+export function summarizeRemainingWeight(spools: Array<{ remaining_weight_g?: number | null; metrics?: SpoolMetrics | null }>) {
+  let total = 0
+  let unknownCount = 0
   for (const spool of spools) {
     const weight = spoolRemainingWeight(spool)
-    if (weight !== null) total = (total ?? 0) + weight
+    if (weight === null) unknownCount++
+    else total += weight
   }
-  return total
+  return { total: unknownCount > 0 && unknownCount === spools.length ? null : total, unknownCount }
 }
 
 export function formatGrams(value: number | null | undefined, locale = 'en'): string {

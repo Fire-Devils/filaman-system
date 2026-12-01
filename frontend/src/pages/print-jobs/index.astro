@@ -1,5 +1,6 @@
 ---
 import FormDialog from '../../components/FormDialog.astro'
+import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
 import Layout from '../../layouts/Layout.astro'
 ---
 
@@ -18,37 +19,38 @@ import Layout from '../../layouts/Layout.astro'
   </div>
 
   <section id="jobs-panel">
-    <div class="filter-bar">
-      <select id="filter-status" class="fm-select" aria-label="Status" data-i18n-aria-label="common.status">
-        <option value="" data-i18n="printJobs.allStatuses">All statuses</option>
-        <option value="pending" data-i18n="printJobs.status.pending">Open</option>
-        <option value="completed" data-i18n="printJobs.status.completed">Completed</option>
-        <option value="failed" data-i18n="printJobs.status.failed">Failed</option>
-        <option value="cancelled" data-i18n="printJobs.status.cancelled">Discarded</option>
-      </select>
-      <select id="filter-project" class="fm-select" aria-label="Project" data-i18n-aria-label="printJobs.project"></select>
-      <select id="filter-printer" class="fm-select" aria-label="Printer" data-i18n-aria-label="printJobs.printer"></select>
-      <label class="fm-label" style="display: flex; align-items: center; gap: 6px; margin: 0;">
-        <span data-i18n="printJobs.from">From</span>
-        <input id="filter-from" type="date" class="fm-input" />
-      </label>
-      <label class="fm-label" style="display: flex; align-items: center; gap: 6px; margin: 0;">
-        <span data-i18n="printJobs.to">To</span>
-        <input id="filter-to" type="date" class="fm-input" />
-      </label>
-      <button id="filter-clear" class="fm-btn fm-btn-outline" type="button" data-i18n="common.clearAllFilters">Clear all filters</button>
-    </div>
+    <InventoryTableToolbar showColumns={false}>
+      <div class="fm-inventory-query fm-print-job-filters">
+        <select id="filter-status" class="fm-select" aria-label="Status" data-i18n-aria-label="common.status">
+          <option value="" data-i18n="printJobs.allStatuses">All statuses</option>
+          <option value="pending" data-i18n="printJobs.status.pending">Open</option>
+          <option value="completed" data-i18n="printJobs.status.completed">Completed</option>
+          <option value="failed" data-i18n="printJobs.status.failed">Failed</option>
+          <option value="cancelled" data-i18n="printJobs.status.cancelled">Discarded</option>
+        </select>
+        <select id="filter-project" class="fm-select" aria-label="Project" data-i18n-aria-label="printJobs.project"></select>
+        <select id="filter-printer" class="fm-select" aria-label="Printer" data-i18n-aria-label="printJobs.printer"></select>
+        <label class="fm-label" style="display: flex; align-items: center; gap: 6px; margin: 0;">
+          <span data-i18n="printJobs.from">From</span>
+          <input id="filter-from" type="date" class="fm-input" />
+        </label>
+        <label class="fm-label" style="display: flex; align-items: center; gap: 6px; margin: 0;">
+          <span data-i18n="printJobs.to">To</span>
+          <input id="filter-to" type="date" class="fm-input" />
+        </label>
+      </div>
+    </InventoryTableToolbar>
     <div class="fm-card fm-table-scroll" style="padding: 0;">
-      <table class="fm-table fm-admin-table">
+      <table id="print-jobs-list" class="fm-table fm-admin-table">
         <thead>
           <tr>
-            <th data-i18n="common.name">Name</th>
-            <th data-i18n="printJobs.project">Project</th>
-            <th data-i18n="printJobs.printer">Printer</th>
-            <th data-i18n="common.status">Status</th>
-            <th data-i18n="printJobs.date">Date</th>
-            <th data-i18n="printJobs.weight">Weight</th>
-            <th data-i18n="printJobs.cost">Cost</th>
+            <th class="col-name" data-i18n="common.name">Name</th>
+            <th class="col-project" data-i18n="printJobs.project">Project</th>
+            <th class="col-printer" data-i18n="printJobs.printer">Printer</th>
+            <th class="col-status" data-i18n="common.status">Status</th>
+            <th class="col-date" data-i18n="printJobs.date">Date</th>
+            <th class="col-weight" data-i18n="printJobs.weight">Weight</th>
+            <th class="col-cost" data-i18n="printJobs.cost">Cost</th>
             <th style="text-align: right;" data-i18n="common.actions">Actions</th>
           </tr>
         </thead>
@@ -62,13 +64,13 @@ import Layout from '../../layouts/Layout.astro'
 
   <section id="projects-panel" class="hidden">
     <div class="fm-card fm-table-scroll" style="padding: 0;">
-      <table class="fm-table fm-admin-table">
+      <table id="print-projects-list" class="fm-table fm-admin-table">
         <thead>
           <tr>
-            <th data-i18n="common.name">Name</th>
-            <th data-i18n="printJobs.jobCount">Prints</th>
-            <th data-i18n="printJobs.weight">Weight</th>
-            <th data-i18n="printJobs.cost">Cost</th>
+            <th class="col-name" data-i18n="common.name">Name</th>
+            <th class="col-count" data-i18n="printJobs.jobCount">Prints</th>
+            <th class="col-weight" data-i18n="printJobs.weight">Weight</th>
+            <th class="col-cost" data-i18n="printJobs.cost">Cost</th>
             <th style="text-align: right;" data-i18n="common.actions">Actions</th>
           </tr>
         </thead>
@@ -162,6 +164,9 @@ import Layout from '../../layouts/Layout.astro'
     </form>
   </FormDialog>
 
+  <style>
+    .fm-print-job-filters { flex-wrap: wrap; }
+  </style>
   <script>
     import type { AppDialogs } from '../../lib/form-dialog'
     import { bindFormDialog } from '../../lib/form-dialog'
@@ -170,6 +175,7 @@ import Layout from '../../layouts/Layout.astro'
     import { api, request } from '../../lib/api'
     import { escapeHtml } from '../../lib/extra-fields'
     import { formatPrice, getCurrency, initCurrency } from '../../lib/format'
+    import { initColumnReorder } from '../../lib/column-reorder'
     import { mountPanel } from '../../lib/panel-navigation'
     import {
       buildCompletePayload, buildCreatePayload, formatGrams, statusPillStyle,
@@ -179,6 +185,9 @@ import Layout from '../../layouts/Layout.astro'
     mountPanel('print-jobs', async (panelSignal) => {
     await initI18n()
     await initCurrency()
+    if (panelSignal.aborted) return
+    const jobOrder = initColumnReorder({ tableSelector: '#print-jobs-list', storageKey: 'filaman-column-order-print-jobs', signal: panelSignal })
+    const projectOrder = initColumnReorder({ tableSelector: '#print-projects-list', storageKey: 'filaman-column-order-print-projects', signal: panelSignal })
 
     interface SpoolOption { id: number; remaining_weight_g: number | null; filament?: { designation?: string; manufacturer?: { name?: string } | null } | null }
     interface Paginated<T> { items: T[]; total: number; page: number; page_size: number }
@@ -242,23 +251,25 @@ import Layout from '../../layouts/Layout.astro'
              <button class="fm-btn fm-btn-outline" type="button" data-action="discard" data-id="${job.id}">${t('printJobs.discard')}</button>`
           : ''
         return `<tr>
-          <td><a href="/print-jobs/${job.id}">${escapeHtml(job.name)}</a></td>
-          <td>${escapeHtml(job.project_name || '–')}</td>
-          <td>${escapeHtml(job.printer_name || '–')}</td>
-          <td><span class="fm-pill" style="${statusPillStyle(job.status)}">${t(`printJobs.status.${job.status}`)}</span></td>
-          <td style="font-size: .85rem; color: var(--text-muted);">${new Date(when).toLocaleString()}</td>
-          <td style="font-family: monospace;">${formatGrams(job.total_weight_g)}</td>
-          <td>${money(job.total_cost)}</td>
+          <td class="col-name"><a href="/print-jobs/${job.id}">${escapeHtml(job.name)}</a></td>
+          <td class="col-project">${escapeHtml(job.project_name || '–')}</td>
+          <td class="col-printer">${escapeHtml(job.printer_name || '–')}</td>
+          <td class="col-status"><span class="fm-pill" style="${statusPillStyle(job.status)}">${t(`printJobs.status.${job.status}`)}</span></td>
+          <td class="col-date" style="font-size: .85rem; color: var(--text-muted);">${new Date(when).toLocaleString()}</td>
+          <td class="col-weight" style="font-family: monospace;">${formatGrams(job.total_weight_g)}</td>
+          <td class="col-cost">${money(job.total_cost)}</td>
           <td style="text-align: right; white-space: nowrap;">${actions}</td>
         </tr>`
       }).join('')
+      jobOrder.applyOrder()
     }
 
     function renderPagination(total: number) {
+      document.querySelector<HTMLElement>('[data-inventory-count]')!.textContent = t('printJobs.printCount', { count: total })
       const pages = Math.max(1, Math.ceil(total / pageSize))
       $('jobs-pagination').innerHTML = `
         <button class="fm-btn fm-btn-outline" type="button" id="page-prev" ${page <= 1 ? 'disabled' : ''}>&larr;</button>
-        <span>${page} / ${pages} (${total})</span>
+        <span>${page} / ${pages}</span>
         <button class="fm-btn fm-btn-outline" type="button" id="page-next" ${page >= pages ? 'disabled' : ''}>&rarr;</button>`
       $('page-prev').addEventListener('click', () => { page -= 1; void loadJobs() })
       $('page-next').addEventListener('click', () => { page += 1; void loadJobs() })
@@ -275,6 +286,7 @@ import Layout from '../../layouts/Layout.astro'
       const to = $<HTMLInputElement>('filter-to').value
       if (from) params.set('from', new Date(`${from}T00:00:00`).toISOString())
       if (to) params.set('to', new Date(`${to}T23:59:59`).toISOString())
+      $<HTMLButtonElement>('filter-clear').hidden = params.size === 2
       try {
         const data = await api.get<Paginated<PrintJob>>(`/print-jobs?${params}`, { signal: panelSignal })
         if (panelSignal.aborted || request !== jobRequest) return
@@ -295,6 +307,7 @@ import Layout from '../../layouts/Layout.astro'
       for (const id of ['filter-status', 'filter-project', 'filter-printer', 'filter-from', 'filter-to']) {
         ($(id) as HTMLInputElement | HTMLSelectElement).value = ''
       }
+      $('filter-status').focus()
       applyFilters()
     })
 
@@ -462,16 +475,17 @@ import Layout from '../../layouts/Layout.astro'
         return
       }
       tbody.innerHTML = projects.map(project => `<tr>
-        <td><strong>${escapeHtml(project.name)}</strong>${project.is_archived ? ` <span class="fm-pill" style="${statusPillStyle('cancelled')}">${t('printJobs.archived')}</span>` : ''}
+        <td class="col-name"><strong>${escapeHtml(project.name)}</strong>${project.is_archived ? ` <span class="fm-pill" style="${statusPillStyle('cancelled')}">${t('printJobs.archived')}</span>` : ''}
           ${project.description ? `<div style="color: var(--text-muted); font-size: .85rem;">${escapeHtml(project.description)}</div>` : ''}</td>
-        <td>${project.job_count}</td>
-        <td style="font-family: monospace;">${formatGrams(project.total_weight_g)}</td>
-        <td>${money(project.total_cost)}</td>
+        <td class="col-count">${project.job_count}</td>
+        <td class="col-weight" style="font-family: monospace;">${formatGrams(project.total_weight_g)}</td>
+        <td class="col-cost">${money(project.total_cost)}</td>
         <td style="text-align: right; white-space: nowrap;">
           <button class="fm-btn fm-btn-outline" type="button" data-action="show-jobs" data-id="${project.id}">${t('printJobs.showPrints')}</button>
           <button class="fm-btn fm-btn-outline" type="button" data-action="edit-project" data-id="${project.id}">${t('common.edit')}</button>
           <button class="fm-btn fm-btn-outline" type="button" data-action="delete-project" data-id="${project.id}">${t('common.delete')}</button>
         </td></tr>`).join('')
+      projectOrder.applyOrder()
     }
 
     function openProjectDialog(project: PrintProject | null) {

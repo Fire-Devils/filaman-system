@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import HTTPException
-from sqlalchemy import and_, func, or_
+from sqlalchemy import and_, false, func, or_
 
 
 async def spool_event_text_normalizer(db):
@@ -25,7 +25,17 @@ async def spool_event_text_normalizer(db):
     return func.filaman_lower
 
 
-def spool_event_filter_conditions(raw, columns, timezone_name="UTC", lower=func.lower):
+def spool_event_filter_conditions(
+    raw,
+    columns,
+    timezone_name="UTC",
+    lower=func.lower,
+    *,
+    detail="Invalid Spool Log column filters",
+    max_value_length=200,
+    number_filters=None,
+    allow_open_date_range=False,
+):
     if not raw:
         return []
     try:
@@ -45,8 +55,8 @@ def spool_event_filter_conditions(raw, columns, timezone_name="UTC", lower=func.
             if (
                 not isinstance(first, str)
                 or not isinstance(second, str)
-                or len(first) > 200
-                or len(second) > 200
+                or len(first) > max_value_length
+                or len(second) > max_value_length
             ):
                 raise ValueError
             if op in ("isEmpty", "isNotEmpty"):
@@ -74,19 +84,21 @@ def spool_event_filter_conditions(raw, columns, timezone_name="UTC", lower=func.
                 number = float(first)
                 if not math.isfinite(number):
                     raise ValueError
+                compare = (number_filters or {}).get(key)
                 if op == "between":
                     upper = float(second)
                     if not math.isfinite(upper):
                         raise ValueError
+                    lo, hi = sorted((number, upper))
                     conditions.append(
-                        or_(
-                            *(
-                                item.between(min(number, upper), max(number, upper))
-                                for item in values
-                            )
-                        )
+                        compare(column, op, lo, hi)
+                        if compare
+                        else or_(*(item.between(lo, hi) for item in values))
                     )
                 elif op in ("eq", "neq", "gt", "gte", "lt", "lte"):
+                    if compare:
+                        conditions.append(compare(column, op, number))
+                        continue
                     comparisons = [
                         {
                             "eq": item == number,
@@ -114,22 +126,36 @@ def spool_event_filter_conditions(raw, columns, timezone_name="UTC", lower=func.
                 else:
                     raise ValueError
             else:
+                if op not in ("before", "after", "on", "between"):
+                    raise ValueError
                 zone = ZoneInfo(timezone_name)
+                if op == "between" and allow_open_date_range:
+                    start = date.fromisoformat(first) if first else None
+                    end = date.fromisoformat(second) if second else None
+                    if (start is None and end is None) or (start is not None and end is not None and start > end):
+                        raise ValueError
+                    if start is not None:
+                        conditions.append(column >= datetime.combine(start, time.min, zone).astimezone(UTC))
+                    if end is not None and end < date.max:
+                        conditions.append(column < datetime.combine(end + timedelta(days=1), time.min, zone).astimezone(UTC))
+                    elif start is None:
+                        conditions.append(column.is_not(None))
+                    continue
                 day = date.fromisoformat(first)
+                if op == "before":
+                    start = datetime.combine(day, time.min, zone).astimezone(UTC)
+                    conditions.append(column < start)
+                    continue
                 last_day = date.fromisoformat(second) if op == "between" else day
                 day, last_day = min(day, last_day), max(day, last_day)
-                start = datetime.combine(day, time.min, zone).astimezone(UTC)
-                next_day = datetime.combine(
-                    last_day + timedelta(days=1), time.min, zone
-                ).astimezone(UTC)
-                if op in ("on", "between"):
-                    condition = and_(column >= start, column < next_day)
-                elif op == "before":
-                    condition = column < start
-                elif op == "after":
-                    condition = column >= next_day
+                next_day = None
+                if last_day < date.max:
+                    next_day = datetime.combine(last_day + timedelta(days=1), time.min, zone).astimezone(UTC)
+                if op == "after":
+                    condition = false() if next_day is None else column >= next_day
                 else:
-                    raise ValueError
+                    start = datetime.combine(day, time.min, zone).astimezone(UTC)
+                    condition = column >= start if next_day is None else and_(column >= start, column < next_day)
                 conditions.append(condition)
         return conditions
     except (
@@ -139,6 +165,4 @@ def spool_event_filter_conditions(raw, columns, timezone_name="UTC", lower=func.
         RecursionError,
         ZoneInfoNotFoundError,
     ):
-        raise HTTPException(
-            status_code=422, detail="Invalid Spool Log column filters"
-        ) from None
+        raise HTTPException(status_code=422, detail=detail) from None

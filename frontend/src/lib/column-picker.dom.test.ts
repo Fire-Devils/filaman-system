@@ -10,6 +10,24 @@ afterEach(() => {
   localStorage.clear()
 })
 
+it('adds a new default Actions column to older layouts and remembers when users hide it', () => {
+  document.body.innerHTML = '<button id="columns"></button><div id="column-options"></div>'
+  localStorage.setItem('columns', '["location"]')
+  const options = {
+    storageKey: 'columns',
+    defaultVisible: ['name', 'actions'],
+    newDefaultColumn: 'actions',
+    groups: [{ columns: [{ key: 'actions', label: 'Actions' }] }],
+    btnId: 'columns',
+    dropdownId: 'column-options',
+  }
+  const picker = initColumnPicker(options)
+  expect(picker.getVisibleKeys()).toEqual(new Set(['location', 'actions']))
+  document.querySelector<HTMLButtonElement>('#columns')!.click()
+  document.querySelector<HTMLInputElement>('[data-col="actions"]')!.click()
+  expect(initColumnPicker(options).getVisibleKeys()).toEqual(new Set(['location']))
+})
+
 it('resets narrow column choices without clearing the desktop layout', () => {
   document.body.innerHTML = `
     <main class="fm-main">

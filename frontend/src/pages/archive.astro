@@ -8,35 +8,14 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
   <div class="ar-page">
     <div class="fm-list-toolbar">
       <h1 data-i18n="archive.title">Archive</h1>
-      <button id="ar-refresh" type="button" class="fm-btn fm-btn-outline">
-        <svg width="18" height="18" aria-hidden="true"><use href="/icons.svg?v=4#icon-reset" /></svg>
-        <span data-i18n="archive.refresh">Refresh</span>
-      </button>
+      <div class="fm-list-controls" data-help-slot>
+        <button id="ar-refresh" type="button" class="fm-btn fm-btn-outline">
+          <svg width="18" height="18" aria-hidden="true"><use href="/icons.svg?v=4#icon-reset" /></svg>
+          <span data-i18n="archive.refresh">Refresh</span>
+        </button>
+      </div>
     </div>
 
-    <div class="filter-bar ar-filters">
-      <div class="fm-filter-search-wrap">
-        <input type="search" id="filter-search" class="fm-input fm-input-search" data-i18n-placeholder="archive.searchPlaceholder" data-i18n-aria-label="archive.searchPlaceholder" aria-label="Search archive" placeholder="Search filament, manufacturer, colour or lot…" maxlength="200" />
-        <button id="filter-search-clear" class="fm-filter-search-clear" type="button" aria-label="Clear search" title="Clear search" data-i18n-aria-label="common.clearSearch" data-i18n-title="common.clearSearch">&times;</button>
-      </div>
-      <select id="ar-period" class="fm-select" data-i18n-aria-label="archive.period" aria-label="Period">
-        <option value="all" data-i18n="archive.periodAll">All time</option>
-        <option value="this_year" data-i18n="archive.periodThisYear">This year</option>
-        <option value="custom" data-i18n="archive.periodCustom">Custom range</option>
-      </select>
-      <span id="ar-custom-range" class="ar-custom-range hidden">
-        <input type="date" id="ar-from" class="fm-input" data-i18n-aria-label="archive.from" aria-label="From" />
-        <input type="date" id="ar-to" class="fm-input" data-i18n-aria-label="archive.to" aria-label="To" />
-      </span>
-      <select id="ar-group" class="fm-select" data-i18n-aria-label="archive.groupBy" aria-label="Group by">
-        <option value="" data-i18n="archive.groupNone">No grouping</option>
-        <option value="manufacturer" data-i18n="archive.groupManufacturer">Group by manufacturer</option>
-        <option value="material" data-i18n="archive.groupMaterial">Group by material</option>
-        <option value="year" data-i18n="archive.groupYear">Group by year</option>
-        <option value="filament" data-i18n="archive.groupFilament">Group by filament</option>
-      </select>
-    </div>
-    <div id="ar-range-error" class="fm-alert-error hidden" role="alert"></div>
     <div id="ar-error" class="fm-alert-error hidden" role="alert"></div>
 
     <div class="ar-kpis">
@@ -56,7 +35,21 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
       <button id="ar-bulk-delete" type="button" class="fm-btn fm-btn-danger hidden"><svg width="18" height="18" aria-hidden="true"><use href="/icons.svg?v=4#icon-trash" /></svg><span data-i18n="archive.deleteSelected">Delete selected</span></button>
     </div>
 
-    <InventoryTableToolbar />
+    <InventoryTableToolbar>
+      <div class="fm-inventory-query">
+        <div class="fm-filter-search-wrap">
+          <input type="search" id="filter-search" class="fm-input fm-input-search" data-i18n-placeholder="archive.searchPlaceholder" data-i18n-aria-label="archive.searchPlaceholder" aria-label="Search archive" placeholder="Search filament, manufacturer, colour or lot…" maxlength="200" />
+          <button id="filter-search-clear" class="fm-filter-search-clear" type="button" aria-label="Clear search" title="Clear search" data-i18n-aria-label="common.clearSearch" data-i18n-title="common.clearSearch">&times;</button>
+        </div>
+        <select id="ar-group" class="fm-select" data-i18n-aria-label="archive.groupBy" aria-label="Group by">
+          <option value="" data-i18n="archive.groupNone">No grouping</option>
+          <option value="manufacturer" data-i18n="archive.groupManufacturer">Group by manufacturer</option>
+          <option value="material" data-i18n="archive.groupMaterial">Group by material</option>
+          <option value="year" data-i18n="archive.groupYear">Group by year</option>
+          <option value="filament" data-i18n="archive.groupFilament">Group by filament</option>
+        </select>
+      </div>
+    </InventoryTableToolbar>
     <div id="ar-flat">
       <div class="fm-card fm-table-scroll fm-inventory-table">
         <table id="archive-table" class="fm-table fm-admin-table">
@@ -87,19 +80,15 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
 
   <style is:global>
     .ar-page { display: flex; flex-direction: column; gap: 16px; }
+    .ar-page .fm-list-toolbar, .ar-page .fm-list-controls { flex-wrap: nowrap; }
+    .ar-page .fm-list-controls { margin-inline-start: auto; }
     .ar-page .hidden { display: none; }
     .ar-page :is(.fm-list-toolbar, .fm-inventory-toolbar) { margin-bottom: 0; }
     #ar-refresh { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-    .ar-page .fm-filter-search-wrap { flex: 1 1 20rem; }
     .ar-page .fm-inventory-table, .ar-page .ar-group-body { min-width: 0; }
-    #archive-table th { border-inline-end: 1px solid var(--border); }
-    #archive-table th:last-child { border-inline-end: 0; }
     .ar-page td[data-column-actions] { width: 1%; text-align: right; }
     .ar-page .col-archived { white-space: nowrap; }
     .ar-page .col-filament { min-width: 5rem; }
-    .ar-filters { margin-bottom: 0; flex-wrap: wrap; }
-    .ar-filters .fm-select, .ar-filters .fm-input[type="date"] { width: auto; min-width: 0; max-width: 100%; }
-    .ar-custom-range { display: inline-flex; gap: 6px; flex-wrap: wrap; }
     .ar-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
     .ar-kpi { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; }
     .ar-kpi span { color: var(--text-muted); font-size: 0.85rem; }
@@ -151,8 +140,7 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
       .ar-bar-track { grid-column: 1 / -1; order: 3; }
       .ar-group-head { display: flex; flex-wrap: wrap; gap: 4px 12px; }
       .ar-group-label { flex: 1 0 calc(100% - 40px); }
-      .ar-page .fm-filter-search-wrap { flex-basis: 100%; max-width: none; }
-      .ar-filters .fm-select, .ar-filters .fm-input[type="date"] { flex: 1 1 140px; }
+      .ar-filters .fm-select { flex: 1 1 140px; }
     }
   </style>
 
@@ -164,15 +152,16 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
     import { escapeHtml } from '../lib/extra-fields'
     import { formatPrice, getCurrency, initCurrency } from '../lib/format'
     import { toColorSwatchBackground } from '../lib/colors'
+    import { initColumnReorder } from '../lib/column-reorder'
     import { mountPanel } from '../lib/panel-navigation'
     import { initColumnPicker } from '../lib/column-picker'
     import { initInventoryScroll } from '../lib/inventory-scroll'
-    import { bindTableFilterControls, initHeaderColumnFilters, multiColumnFilter, preserveTranslatedHeading, syncHeaderSortButtons, type HeaderFilterDefinition, type HeaderFilterOption } from '../lib/table-column-filters'
+    import { bindTableFilterControls, initHeaderColumnFilters, multiColumnFilter, syncHeaderSortButtons, type ColumnFilterValue, type HeaderFilterDefinition, type HeaderFilterOption } from '../lib/table-column-filters'
     import { tableAction } from '../lib/table-actions'
     import type { AppDialogs } from '../lib/form-dialog'
     import {
       barWidths, buildArchiveParams, buildDuplicatePayload, defaultArchiveFilters, hasActiveArchiveFilters,
-      duplicateStorageKey, formatGrams, groupByAllowed, groupDrilldownParams, isInvalidRange, nextSort,
+      duplicateStorageKey, formatGrams, groupDrilldownParams, isActiveArchiveColumnFilter, isInvalidRange, nextSort,
       normalizeHex,
       type ArchiveColor, type ArchiveFilters, type ArchiveGroup, type ArchiveGroupBy, type ArchiveItem, type ArchiveResponse,
       type ArchiveSortKey,
@@ -198,9 +187,12 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
       let loadController: AbortController | null = null
       let baseParams = new URLSearchParams()
       let latestPage: ArchiveResponse | undefined
+      let dateOptions: ArchiveResponse['filter_options'] | undefined
       const selected = new Set<number>()
       const table = $<HTMLTableElement>('archive-table')
       const archiveBody = $('archive-body')
+      const orderStorageKey = 'filaman-column-order-archive'
+      const reorder = initColumnReorder({ tableSelector: '#archive-table', storageKey: orderStorageKey, signal: panelSignal })
       const refresh = $<HTMLButtonElement>('ar-refresh')
       const search = $<HTMLInputElement>('filter-search')
       $<HTMLDetailsElement>('ar-top').open = !matchMedia('(max-width: 640px)').matches
@@ -209,20 +201,18 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
         for (const id of selected) if (!flatList.get(id)) selected.delete(id)
         if (latestPage) syncArchiveData(latestPage)
         syncSelectionUi()
-        table.dispatchEvent(new Event('filaman:columns-changed'))
+        reorder.applyOrder()
       }, panelSignal, () => ({ filters, sort }))
       if (flatList.view) {
         Object.assign(filters, flatList.view.filters)
         sort = flatList.view.sort
         $<HTMLSelectElement>('ar-group').value = filters.groupBy
-        $<HTMLInputElement>('ar-from').value = filters.from
-        $<HTMLInputElement>('ar-to').value = filters.to
       }
       filters.search = search.value
       const batchSize = 50
       panelSignal.addEventListener('abort', () => loadController?.abort(), { once: true })
 
-      const money = (value: number | null | undefined) => value == null ? '–' : formatPrice(value, getCurrency())
+      const money = (value: number | null | undefined, exact = false) => formatPrice(value, getCurrency(), exact)
       const unknownLabel = () => t('archive.unknown')
       const formatDate = (value: string | null) => value ? new Date(value).toLocaleDateString() : unknownLabel()
 
@@ -255,8 +245,8 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
           <td class="col-material ar-muted">${escapeHtml(s.material_type) || '-'}</td>
           <td class="col-lot ar-muted">${escapeHtml(s.lot_number) || '-'}</td>
           <td class="col-archived ar-muted">${escapeHtml(formatDate(s.archived_at))}</td>
-          <td class="col-price">${escapeHtml(money(s.purchase_price))}</td>
-          <td class="col-consumed">${s.consumed_unknown ? '–' : escapeHtml(formatGrams(s.consumed_weight_g))}</td>
+          <td class="col-price">${escapeHtml(money(s.purchase_price, true))}</td>
+          <td class="col-consumed"${s.consumed_unknown ? '' : ` title="${escapeHtml(String(s.consumed_weight_g))} g"`}>${s.consumed_unknown ? '–' : escapeHtml(formatGrams(s.consumed_weight_g))}</td>
           <td data-column-actions><div class="fm-row-actions">${actions}</div></td>
         </tr>`
       }
@@ -357,6 +347,7 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
             body.querySelector('tbody')!.insertAdjacentHTML('beforeend', rows)
           }
           const shown = body.querySelectorAll('tbody tr').length
+          reorder.applyOrder(body)
           const note = body.querySelector<HTMLElement>('[data-note]')!
           note.innerHTML = `<span>${escapeHtml(t('common.showing'))} ${shown} ${escapeHtml(t('common.of'))} ${data.total}</span>`
             + (data.items.length > 0 && shown < data.total ? `<button type="button" class="fm-btn fm-btn-outline" data-more>${escapeHtml(t('archive.loadMore'))}</button>` : '')
@@ -398,6 +389,7 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
       // ── Loading ──────────────────────────────────────────────────────────
       function fillOptions(data: ArchiveResponse) {
         const opts = data.filter_options
+        dateOptions = opts
         const colors = new Map<string, HeaderFilterOption & { colorStops: { id: number; hex: string }[]; colorHexes: string[] }>()
         for (const { id, name, hex } of opts.color_options?.stops ?? []) {
           const option = colors.get(name) ?? { value: name, label: name, colorStops: [], colorHexes: [] }
@@ -422,21 +414,7 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
         }
         filters.manufacturerIds = reconcile('manufacturer', filters.manufacturerIds, opts.manufacturers.map(({ id, name }) => ({ value: String(id), label: name })))
         filters.materials = reconcile('material', filters.materials, opts.materials.map(material => ({ value: material, label: material })))
-        const period = $<HTMLSelectElement>('ar-period')
-        const keep = filters.period
-        Array.from(period.querySelectorAll('option[data-dynamic]')).forEach(o => o.remove())
-        const custom = period.querySelector('option[value="custom"]')!
-        for (const year of opts.years) {
-          custom.before(Object.assign(document.createElement('option'), { value: `year:${year}`, textContent: String(year) }))
-          period.querySelector(`option[value="year:${year}"]`)!.setAttribute('data-dynamic', '')
-        }
-        if (opts.has_undated) {
-          custom.after(Object.assign(document.createElement('option'), { value: 'unknown', textContent: t('archive.periodUnknown') }))
-          period.querySelector('option[value="unknown"]')!.setAttribute('data-dynamic', '')
-        }
-        period.value = Array.from(period.options).some(o => o.value === keep) ? keep : 'all'
-        filters.period = period.value
-        return changed || period.value !== keep
+        return changed
       }
 
       function syncArchiveData(data: ArchiveResponse) {
@@ -453,9 +431,9 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
       function syncGroupOptions() {
         const select = $<HTMLSelectElement>('ar-group')
         const yearOption = select.querySelector<HTMLOptionElement>('option[value="year"]')!
-        yearOption.disabled = !groupByAllowed('year', filters.period)
+        const date = filters.columns?.archived_at
+        yearOption.disabled = filters.period === 'unknown' || (date?.type === 'date' && date.operator === 'isEmpty')
         if (yearOption.disabled && select.value === 'year') { select.value = ''; filters.groupBy = '' }
-        $('ar-custom-range').classList.toggle('hidden', filters.period !== 'custom')
       }
 
       async function load(reset = false) {
@@ -464,7 +442,6 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
         const { signal } = controller
         loadController = controller
         latestPage = undefined
-        const rangeError = $('ar-range-error')
         const errorBox = $('ar-error')
         const grouped = !!filters.groupBy
         archiveBody.hidden = grouped
@@ -474,23 +451,15 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
         if (reset) archiveBody.innerHTML = `<tr><td colspan="10" class="ar-muted-cell">${escapeHtml(t('common.loading'))}</td></tr>`
         syncSelectionUi()
         errorBox.classList.add('hidden')
-        if (filters.period === 'custom' && isInvalidRange(filters.from, filters.to)) {
-          flatList.pause()
-          archiveBody.replaceChildren()
-          $('ar-flat').removeAttribute('aria-busy')
-          archiveBody.inert = false
-          syncSelectionUi()
-          rangeError.textContent = t('archive.invalidRange')
-          rangeError.classList.remove('hidden')
-          refresh.disabled = false
-          return
-        }
-        rangeError.classList.add('hidden')
         refresh.disabled = true
         archiveBody.inert = true
         syncSelectionUi()
         $('ar-flat').setAttribute('aria-busy', 'true')
-        const params = buildArchiveParams(filters, { page: 1, pageSize: grouped ? 1 : batchSize, sortKey: sort.key, sortOrder: sort.order })
+        const { archived_at, ...otherColumns } = filters.columns ?? {}
+        const year = archivePresetYear(archived_at)
+        const requestFilters = year ? { ...filters, columns: otherColumns } : filters
+        const params = buildArchiveParams(requestFilters, { page: 1, pageSize: grouped ? 1 : batchSize, sortKey: sort.key, sortOrder: sort.order })
+        if (year) params.set('year', year)
         baseParams = new URLSearchParams(params)
         try {
           const readPage = async (page: number) => {
@@ -530,14 +499,32 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
         void load(true)
       }
 
-      const bindSelect = (id: string, apply: (value: string) => void) => {
-        const el = $<HTMLSelectElement | HTMLInputElement>(id)
-        el.addEventListener('change', () => { apply(el.value); applyFilters() }, { signal: panelSignal })
+      const groupSelect = $<HTMLSelectElement>('ar-group')
+      groupSelect.addEventListener('change', () => {
+        filters.groupBy = groupSelect.value as ArchiveGroupBy
+        applyFilters()
+      }, { signal: panelSignal })
+
+      function yearPreset(year: number, label: string) {
+        const archiveYear = String(year).padStart(4, '0')
+        return { label, value: { type: 'date', operator: 'between', value: `${archiveYear}-01-01`, valueTo: `${archiveYear}-12-31`, archiveYear } } as const
       }
-      bindSelect('ar-period', v => { filters.period = v })
-      bindSelect('ar-from', v => { filters.from = v })
-      bindSelect('ar-to', v => { filters.to = v })
-      bindSelect('ar-group', v => { filters.groupBy = v as ArchiveGroupBy })
+
+      function archivePresetYear(value?: ColumnFilterValue) {
+        if (value?.type !== 'date' || value.operator !== 'between' || !('archiveYear' in value)) return
+        const year = value.archiveYear
+        // Year groups use UTC. Editing a preset's range returns to local dates.
+        if (typeof year === 'string' && value.value === `${year}-01-01` && value.valueTo === `${year}-12-31`) return year
+      }
+
+      function datePresets() {
+        return [
+          { label: t('archive.periodAll'), value: { type: 'date', operator: 'on', value: '', valueTo: '' } } as const,
+          yearPreset(new Date().getUTCFullYear(), t('archive.periodThisYear')),
+          ...(dateOptions?.years ?? []).map(year => yearPreset(year, String(year))),
+          ...(dateOptions?.has_undated ? [{ label: t('archive.periodUnknown'), value: { type: 'date', operator: 'isEmpty', value: '', valueTo: '' } } as const] : []),
+        ]
+      }
 
       const columns = ['color', 'manufacturer', 'material', 'lot', 'archived', 'price', 'consumed'].map(key => ({
         key, label: t(table.querySelector<HTMLElement>(`th.col-${key}`)!.dataset.i18n!),
@@ -564,19 +551,39 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
           else filters.materials = value.values
           applyFilters()
         },
+      })), ...([
+        { key: 'filament', label: t('archive.colFilament'), columnSelector: 'th.col-filament', type: 'text' },
+        { key: 'lot', label: t('archive.colLot'), columnSelector: 'th.col-lot', type: 'text' },
+        { key: 'archived_at', label: t('archive.colArchived'), columnSelector: 'th.col-archived', type: 'date', presets: datePresets, isActive: isActiveArchiveColumnFilter },
+        { key: 'purchase_price', label: t('archive.colPrice'), columnSelector: 'th.col-price', type: 'number' },
+        { key: 'consumed_weight_g', label: t('archive.colConsumed'), columnSelector: 'th.col-consumed', type: 'number' },
+      ] satisfies Omit<HeaderFilterDefinition, 'onApply'>[]).map(definition => ({
+        ...definition,
+        initialValue: filters.columns?.[definition.key],
+        onApply(value: ColumnFilterValue) {
+          const columns = filters.columns ??= {}
+          if (value.type === 'date' && value.operator === 'between' && isInvalidRange(value.value, value.valueTo)) {
+            headerFilters.setValue(definition.key, columns[definition.key] ?? { type: 'date', operator: 'on', value: '', valueTo: '' })
+            void dialogWindow.__fmAlert(t('archive.invalidRange'))
+            return
+          }
+          if (isActiveArchiveColumnFilter(value)) columns[definition.key] = value
+          else delete columns[definition.key]
+          if (definition.key === 'archived_at') filters.period = 'all'
+          applyFilters()
+        },
       }))], panelSignal)
-      table.querySelectorAll<HTMLTableCellElement>('th[data-sort][data-i18n]').forEach(cell => {
-        preserveTranslatedHeading(cell, t(cell.dataset.i18n!))
-      })
       initColumnPicker({
         signal: panelSignal, storageKey: 'filaman-columns-archive',
         defaultVisible: columns.map(({ key }) => key), compactVisible: ['archived'],
-        groups: [{ columns }], btnId: 'btn-columns', dropdownId: 'columns-dropdown', resetLabel: t('common.columnsReset'),
+        groups: [{ columns }], btnId: 'btn-columns', dropdownId: 'columns-dropdown', resetLabel: t('common.columnsReset'), orderStorageKey, onReset: reorder.resetOrder,
       })
       function clearColumns() {
         filters.manufacturerIds = []
         filters.materials = []
         filters.colors = undefined
+        filters.columns = {}
+        filters.period = 'all'
         headerFilters.resetAll()
         applyFilters()
       }
@@ -585,8 +592,7 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
         onApply: applyFilters, onClearColumns: clearColumns,
         onClearAll() {
           Object.assign(filters, defaultArchiveFilters())
-          for (const id of ['ar-group', 'ar-from', 'ar-to']) $<HTMLSelectElement>(id).value = ''
-          $<HTMLSelectElement>('ar-period').value = 'all'
+          groupSelect.value = ''
           clearColumns()
         },
       })
