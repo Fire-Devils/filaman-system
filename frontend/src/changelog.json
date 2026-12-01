@@ -6,11 +6,13 @@
       "changes": {
         "de": [
           { "type": "fix", "text": "Plugins: Nach einer Installation oder einem Update lädt die Plugin-Liste automatisch neu, wenn der Server gerade neu startet, statt einen Fehler anzuzeigen." },
-          { "type": "feature", "text": "Spulen: Die Spalte „Untergruppe“ lässt sich jetzt auch in der Spulen-Liste einblenden, sortieren und filtern." }
+          { "type": "feature", "text": "Spulen: Die Spalte „Untergruppe“ lässt sich jetzt auch in der Spulen-Liste einblenden, sortieren und filtern." },
+          { "type": "fix", "text": "Support: „Jetzt abgleichen“ zeigt neue Nachrichten im geöffneten Ticket sofort an. Eine angefangene Antwort bleibt dabei erhalten." }
         ],
         "en": [
           { "type": "fix", "text": "Plugins: after an install or update, the plugin list reloads automatically while the server is restarting instead of showing an error." },
-          { "type": "feature", "text": "Spools: the \"Subgroup\" column can now also be shown, sorted and filtered in the spool list." }
+          { "type": "feature", "text": "Spools: the \"Subgroup\" column can now also be shown, sorted and filtered in the spool list." },
+          { "type": "fix", "text": "Support: \"Sync now\" shows new messages in the open ticket right away and keeps a reply you have started typing." }
         ]
       }
     },

@@ -222,6 +222,7 @@ export async function initSupportPage(deps: SupportDeps, signal: AbortSignal): P
       if (wait > 0) state.syncUntil = deps.now() + wait * 1000
       showNotice(t('support.sync.done'), 'success')
       await reload()
+      await refreshOpenTicket()
     } catch (error) {
       if (signal.aborted) return
       const info = describeSupportError(error)
@@ -665,6 +666,10 @@ export async function initSupportPage(deps: SupportDeps, signal: AbortSignal): P
     createView.replaceChildren()
     state.detail = detail
     renderDetail(true)
+    markDetailRead(detail)
+  }
+
+  function markDetailRead(detail: TicketDetail) {
     if (detail.unread) {
       const status = state.status
       if (status && status.unread_count > 0) status.unread_count -= 1
@@ -674,6 +679,18 @@ export async function initSupportPage(deps: SupportDeps, signal: AbortSignal): P
     }
     // Always mark as read; a failure here must not disturb reading.
     void api.markRead(detail.id).catch(() => undefined)
+  }
+
+  /** After a sync: fetch the open ticket again so new messages show up, keeping a started reply. */
+  async function refreshOpenTicket() {
+    const before = state.detail
+    if (!before || detailView.hidden || replySending) return
+    const fresh = await guarded(null, () => api.ticket(before.id))
+    if (!fresh || signal.aborted || state.detail !== before || detailView.hidden || replySending) return
+    state.detail = fresh
+    renderDetail(false, true)
+    markDetailRead(fresh)
+    renderList()
   }
 
   function attachmentList(attachments: Attachment[] | undefined): HTMLElement | null {
@@ -712,10 +729,16 @@ export async function initSupportPage(deps: SupportDeps, signal: AbortSignal): P
     return article
   }
 
-  function renderDetail(focus = false) {
+  function renderDetail(focus = false, keepReply = false) {
     const ticket = state.detail
     if (!ticket) return
-    state.dirty = null
+    const oldForm = keepReply ? detailView.querySelector<HTMLElement>('form.support-reply') : null
+    const oldDirty = state.dirty
+    const keep = oldForm && (canReply(ticket) || oldDirty?.()) ? oldForm : null
+    const active = document.activeElement
+    const refocus = keep && active instanceof HTMLElement && keep.contains(active) ? active : null
+    const selection = refocus instanceof HTMLTextAreaElement ? [refocus.selectionStart, refocus.selectionEnd, refocus.selectionDirection] as const : null
+    state.dirty = keep ? oldDirty : null
     if (isKeyErrorCode(ticket.send_error?.code) || ticket.messages?.some(m => isKeyErrorCode(m.send_error?.code))) {
       state.keyProblem = true
       updateAdminBox()
@@ -762,12 +785,17 @@ export async function initSupportPage(deps: SupportDeps, signal: AbortSignal): P
       ticket.messages?.length ? el('div', {}, ...ticket.messages.map(message => messageView(ticket, message))) : el('p', { class: 'fm-field-hint' }, t('support.detail.noMessages')))
 
     const parts: Child[] = [header, facts, ...notes, thread]
-    if (canReply(ticket)) parts.push(replyForm(ticket))
+    if (keep) parts.push(keep)
+    else if (canReply(ticket)) parts.push(replyForm(ticket))
     else if (ticket.connected && !ticket.is_draft) parts.push(el('p', { class: 'fm-field-hint' }, t('support.detail.noReply')))
-    runCleanups()
+    if (!keep) runCleanups()
     detailView.replaceChildren(...parts.filter((part): part is Node | string => Boolean(part)))
     setView('detail')
     if (focus) heading.focus()
+    if (refocus) {
+      refocus.focus({ preventScroll: true })
+      if (selection && refocus instanceof HTMLTextAreaElement && selection[0] !== null && selection[1] !== null) refocus.setSelectionRange(selection[0], selection[1], selection[2] ?? undefined)
+    }
   }
 
   function closeButton(): HTMLButtonElement {

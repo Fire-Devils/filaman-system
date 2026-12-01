@@ -538,6 +538,60 @@ describe('sync', () => {
   })
 })
 
+describe('sync with an open ticket', () => {
+  const supportMessage = { id: 20, author: 'support' as const, body: 'Neue Antwort vom Team', state: 'sent' as const, attach_log: false, send_error: null, created_at: '2026-11-30T11:30:00Z', attachments: [] }
+  beforeEach(() => { tickets = [summary({ id: 7, unread: true })]; currentStatus = status({ unread_count: 1 }) })
+  const openSeven = async () => {
+    await start()
+    click($('.support-row'))
+    await vi.waitFor(() => expect($('#support-detail-view').hidden).toBe(false))
+    await vi.waitFor(() => expect(api.markRead).toHaveBeenCalledTimes(1))
+  }
+
+  it('shows new messages of the open ticket after Sync now and marks them read', async () => {
+    await openSeven()
+    api.ticket.mockResolvedValue(detail({ id: 7, unread: true, messages: [supportMessage] }))
+    tickets = [summary({ id: 7, unread: true })]
+    currentStatus = status({ unread_count: 1 })
+    click($('#support-sync'))
+    await vi.waitFor(() => expect($('#support-detail-view').textContent).toContain('Neue Antwort vom Team'))
+    await vi.waitFor(() => expect(api.markRead).toHaveBeenCalledTimes(2))
+    expect(deps.setBadge).toHaveBeenLastCalledWith(0)
+    expect($('#support-detail-view').hidden).toBe(false)
+  })
+
+  it('keeps a typed reply and still asks before leaving', async () => {
+    await openSeven()
+    const area = $<HTMLTextAreaElement>('#support-detail-view textarea')
+    type(area, 'Meine halbe Antwort')
+    api.ticket.mockResolvedValue(detail({ id: 7, messages: [supportMessage] }))
+    click($('#support-sync'))
+    await vi.waitFor(() => expect($('#support-detail-view').textContent).toContain('Neue Antwort vom Team'))
+    expect($('#support-detail-view textarea')).toBe(area)
+    expect(area.value).toBe('Meine halbe Antwort')
+    confirmAnswer = false
+    click($('#support-detail-view .support-back'))
+    await settle()
+    expect(deps.confirm).toHaveBeenCalled()
+    expect($('#support-detail-view').hidden).toBe(false)
+  })
+
+  it('does not pull the user back into the ticket after going to the list meanwhile', async () => {
+    await openSeven()
+    let release!: (value: TicketDetail) => void
+    api.ticket.mockImplementation(() => new Promise<TicketDetail>(resolve => { release = resolve }))
+    click($('#support-sync'))
+    await vi.waitFor(() => expect(api.ticket).toHaveBeenCalledTimes(2))
+    click($('#support-detail-view .support-back'))
+    await vi.waitFor(() => expect($('#support-list-view').hidden).toBe(false))
+    release(detail({ id: 7, messages: [supportMessage] }))
+    await settle()
+    await settle()
+    expect($('#support-list-view').hidden).toBe(false)
+    expect($('#support-detail-view').hidden).toBe(true)
+  })
+})
+
 describe('admin connection reset', () => {
   it('hides the reset button for normal users', async () => {
     await start()
