@@ -319,6 +319,7 @@ import FormDialog from '../../components/FormDialog.astro'
     let plugins: Plugin[] = []
     let installedListRequest = 0
     let pendingInstalledList: number | null = null
+    let installedListRetries = 0
     const pendingStatus = new Map<string, boolean>()
     const appliedStatus = new Map<string, number>()
     let selectedFile: File | null = null
@@ -366,18 +367,32 @@ import FormDialog from '../../components/FormDialog.astro'
     //  Plugin-Liste laden und rendern
     // ----------------------------------------------------------------
     
-    async function loadPlugins() {
-      if (panelSignal.aborted) return
+    async function loadPlugins(retryAfterInstall = false) {
+      const signal = AbortSignal.any([panelSignal, getAbortSignal()])
+      if (signal.aborted) return
+      // Keep the worker-reload retry budget when another list read takes over.
+      if (retryAfterInstall) installedListRetries = 3
       const currentRequest = ++installedListRequest
       pendingInstalledList = currentRequest
       try {
-        const installed = await api.get<Plugin[]>('/admin/system/plugins')
-        if (panelSignal.aborted || currentRequest !== installedListRequest) return
-        plugins = installed
+        for (;;) {
+          try {
+            const installed = await api.get<Plugin[]>('/admin/system/plugins', { signal })
+            if (signal.aborted || currentRequest !== installedListRequest) return
+            plugins = installed
+            break
+          } catch (error) {
+            const unavailable = error instanceof TypeError || (error instanceof ApiError && [502, 503, 504].includes(error.status))
+            if (!installedListRetries || !unavailable || signal.aborted || currentRequest !== installedListRequest) throw error
+            await new Promise(resolve => setTimeout(resolve, 1000))
+            if (signal.aborted || currentRequest !== installedListRequest) return
+            installedListRetries--
+          }
+        }
         renderPlugins()
         return true
       } catch (error) {
-        if (panelSignal.aborted || currentRequest !== installedListRequest || isAbortError(error)) return
+        if (signal.aborted || currentRequest !== installedListRequest || isAbortError(error)) return
         console.error('Failed to load plugins:', error)
         const message = t('admin.pluginFailedLoad')
         if (plugins.length) {
@@ -388,7 +403,10 @@ import FormDialog from '../../components/FormDialog.astro'
         }
         return false
       } finally {
-        if (pendingInstalledList === currentRequest) pendingInstalledList = null
+        if (pendingInstalledList === currentRequest) {
+          pendingInstalledList = null
+          installedListRetries = 0
+        }
       }
     }
 
@@ -703,7 +721,7 @@ import FormDialog from '../../components/FormDialog.astro'
           void loadAvailablePlugins(true)
         }
         if (installedAny || stale) {
-          const refresh = refreshAfterUpdates(stale)
+          const refresh = refreshAfterUpdates(stale, installedAny)
           if (!fromCatalog) await refresh
         }
       } finally {
@@ -728,8 +746,8 @@ import FormDialog from '../../components/FormDialog.astro'
       }
     }
 
-    async function refreshAfterUpdates(stale: boolean) {
-      await loadPlugins()
+    async function refreshAfterUpdates(stale: boolean, installedAny: boolean) {
+      await loadPlugins(installedAny)
       if (!stale) return
       try {
         await refreshUpdateActions()
@@ -972,7 +990,7 @@ import FormDialog from '../../components/FormDialog.astro'
           focusAfterInstall = desktopInstaller.matches ? catalogSearch : installClose
         }
         showMessage(message)
-        void loadPlugins()
+        void loadPlugins(true)
       } catch (err) {
         if (panelSignal.aborted || isAbortError(err)) return
         if (release && (pluginWasUninstalled(err) || releaseIsStale(err))) {
