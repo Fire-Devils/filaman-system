@@ -8,13 +8,23 @@
           { "type": "fix", "text": "Plugins: Nach einer Installation oder einem Update lädt die Plugin-Liste automatisch neu, wenn der Server gerade neu startet, statt einen Fehler anzuzeigen." },
           { "type": "feature", "text": "Spulen: Die Spalte „Untergruppe“ lässt sich jetzt auch in der Spulen-Liste einblenden, sortieren und filtern." },
           { "type": "fix", "text": "Support: „Jetzt abgleichen“ zeigt neue Nachrichten im geöffneten Ticket sofort an. Eine angefangene Antwort bleibt dabei erhalten." },
-          { "type": "fix", "text": "Dashboard: Neue Spulen ohne gespeichertes Restgewicht zählen jetzt wie in der Spulen-Liste mit dem Nenngewicht des Filaments (Filament-Statistik, Verteilung, Hersteller, Lagerorte, Bestandsverlauf)." }
+          { "type": "fix", "text": "Dashboard: Neue Spulen ohne gespeichertes Restgewicht zählen jetzt wie in der Spulen-Liste mit dem Nenngewicht des Filaments (Filament-Statistik, Verteilung, Hersteller, Lagerorte, Bestandsverlauf)." },
+          { "type": "improved", "text": "Listen: Filamente und Spulen haben jetzt eine Spalte „Aktionen“ (Bearbeiten, Löschen, RFID, Senden an die FilaMan-DB), die sich ausblenden lässt. Trefferzahl, Filter-Reset, Spaltentrenner und das Verschieben der Spalten sind in den Listen einheitlich." },
+          { "type": "improved", "text": "Archiv, Lagerorte und Spulen-Protokoll: Filter sitzen jetzt in den Spaltenköpfen. Im Archiv lässt sich auch nach Filament, Charge, Datum, Preis und Verbrauch filtern, im Protokoll nach Farbbereich." },
+          { "type": "improved", "text": "Farbbibliothek: Filamente und aktive Spulen werden getrennt gezählt, Symbole öffnen die passende gefilterte Liste." },
+          { "type": "improved", "text": "Restgewicht: Summen zeigen bekannte und unbekannte Gewichte getrennt, leere Spulen zählen in Gruppensummen nicht mehr mit." },
+          { "type": "fix", "text": "Leere Spule wiederverwenden: Der Dialog bleibt bei einem Fehler offen und sagt vorher, dass der ursprüngliche Eintrag archiviert wird." }
         ],
         "en": [
           { "type": "fix", "text": "Plugins: after an install or update, the plugin list reloads automatically while the server is restarting instead of showing an error." },
           { "type": "feature", "text": "Spools: the \"Subgroup\" column can now also be shown, sorted and filtered in the spool list." },
           { "type": "fix", "text": "Support: \"Sync now\" shows new messages in the open ticket right away and keeps a reply you have started typing." },
-          { "type": "fix", "text": "Dashboard: new spools without a stored remaining weight now count with the filament's nominal weight, as in the spool list (filament statistics, distribution, manufacturers, locations, stock history)." }
+          { "type": "fix", "text": "Dashboard: new spools without a stored remaining weight now count with the filament's nominal weight, as in the spool list (filament statistics, distribution, manufacturers, locations, stock history)." },
+          { "type": "improved", "text": "Lists: filaments and spools now have an \"Actions\" column (edit, delete, RFID, send to the FilaMan-DB) that can be hidden. Result count, filter reset, column dividers and column reordering are consistent across the lists." },
+          { "type": "improved", "text": "Archive, locations and spool log: filters now sit in the column headers. The archive can also be filtered by filament, lot, date, price and consumption, the log by color range." },
+          { "type": "improved", "text": "Color library: filaments and active spools are counted separately, and icons open the matching filtered list." },
+          { "type": "improved", "text": "Remaining weight: totals show known and unknown weights separately, and empty spools no longer count in group totals." },
+          { "type": "fix", "text": "Reuse empty spool: the dialog stays open on an error and tells you beforehand that the original record will be archived." }
         ]
       }
     },
