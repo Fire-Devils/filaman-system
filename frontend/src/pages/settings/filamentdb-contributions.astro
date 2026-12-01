@@ -41,7 +41,6 @@ import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
     .fdb-list-scope { color: var(--text-muted); }
     .fdb-submissions .fm-table th:not(:last-child) { border-inline-end: 1px solid var(--border); }
     .fdb-submissions .fdb-submission-actions { text-align: end; width: 1%; }
-    .fdb-submissions [data-withdraw] { display: inline-grid; place-items: center; padding: 6px; }
     .fdb-submissions .fm-table :is(th, td) { vertical-align: top; overflow-wrap: anywhere; }
     .fdb-submissions .fm-table th { white-space: nowrap; }
     .fdb-submissions [data-fdb-target] { font-weight: 600; }
@@ -102,7 +101,7 @@ import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
       if (!context.canContribute || context.userId === null || item.created_by !== context.userId || !WITHDRAWABLE.includes(item.status)) return ''
       const label = item.label ?? `#${item.local_id}`
       const action = escapeHtml(t('fdbContrib.list.withdraw'))
-      return `<button type="button" class="fm-btn fm-btn-fdb" data-withdraw="${item.id}" title="${action}" aria-label="${escapeHtml(t('fdbContrib.list.withdrawLabel', { label }))}"><svg width="16" height="16" aria-hidden="true"><use href="/icons.svg?v=6#icon-undo"/></svg></button>`
+      return `<button type="button" class="fm-row-action fm-row-action-danger" data-withdraw="${item.id}" title="${action}" aria-label="${escapeHtml(t('fdbContrib.list.withdrawLabel', { label }))}"><svg width="16" height="16" aria-hidden="true"><use href="/icons.svg?v=6#icon-undo"/></svg></button>`
     }
 
     function targetHref(item: ContribRef): string | null {
