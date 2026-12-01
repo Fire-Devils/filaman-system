@@ -412,6 +412,15 @@ async def test_reply_draft_retry_close_delete(auth_client, fake, db_session):
 
 
 @pytest.mark.asyncio
+async def test_create_feedback_ticket(auth_client, fake):
+    client, csrf = auth_client
+    resp = await _create(client, csrf, {"type": "feedback", "steps": None, "logs_confirmed": False, "browser_errors": []})
+    assert resp.status_code in (200, 201)
+    assert resp.json()["type"] == "feedback"
+    assert not fake.payloads()[0].get("log")
+
+
+@pytest.mark.asyncio
 async def test_reply_log_only_for_bugs_and_draft_discard(auth_client, fake):
     client, csrf = auth_client
     ticket = (await _create(client, csrf, {"type": "feature", "steps": None})).json()

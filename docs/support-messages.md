@@ -35,7 +35,7 @@ dazu einmalig einen zufälligen Schlüssel (32 Byte), ohne Zutun des Users.
 
 | Feld | Werte |
 |---|---|
-| `type` | `bug`, `feature`, `question` |
+| `type` | `bug`, `feature`, `question`, `feedback` |
 | `status` | `new`, `waiting_for_user`, `todo`, `in_progress`, `done`, `rejected` |
 | `title` | 5–120 Zeichen |
 | `body` | 20–10.000 Zeichen |
@@ -45,7 +45,8 @@ dazu einmalig einen zufälligen Schlüssel (32 Byte), ohne Zutun des Users.
 | `log` | Pflicht bei `bug`, sonst nicht erlaubt; FilaMan sendet höchstens 200 KB, die DB lehnt über 256 KB ab |
 
 Bei `bug` sind zusätzlich Schritte zum Nachstellen Pflicht. Bei `question` wird das
-gewählte Handbuchkapitel mitgesendet (`handbook_key`).
+gewählte Handbuchkapitel mitgesendet (`handbook_key`). `feedback` verhält sich wie
+`feature`: kein Log, keine Schritte, kein Handbuchkapitel.
 
 Antwortet der User auf `waiting_for_user` oder `done`, wird der Status wieder `new`.
 `rejected` ist endgültig. Interne Notizen der Admins werden nie ausgeliefert.

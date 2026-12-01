@@ -169,6 +169,8 @@ export async function initSupportPage(deps: SupportDeps, signal: AbortSignal): P
     return error.retry_after ? `${base} ${t('support.retryIn', { wait: formatWait(error.retry_after) })}` : base
   }
 
+  let replySending = false
+
   async function guarded<T>(button: HTMLButtonElement | null, action: () => Promise<T>): Promise<T | undefined> {
     button?.setAttribute('aria-busy', 'true')
     if (button) button.disabled = true
@@ -724,9 +726,7 @@ export async function initSupportPage(deps: SupportDeps, signal: AbortSignal): P
     const heading = el('h2', { tabindex: -1 }, ticket.title)
     const actions = el('div', { class: 'support-actions' })
     if (canClose(ticket)) {
-      const close = el('button', { type: 'button', class: 'fm-btn fm-btn-outline' }, t('support.detail.close'))
-      close.addEventListener('click', () => void closeTicket(close))
-      actions.append(close)
+      actions.append(closeButton())
     }
     const del = el('button', { type: 'button', class: 'fm-btn fm-btn-danger' }, t('common.delete'))
     del.addEventListener('click', () => void deleteTicket(del))
@@ -770,6 +770,12 @@ export async function initSupportPage(deps: SupportDeps, signal: AbortSignal): P
     if (focus) heading.focus()
   }
 
+  function closeButton(): HTMLButtonElement {
+    const close = el('button', { type: 'button', class: 'fm-btn fm-btn-warning' }, t('support.detail.close'))
+    close.addEventListener('click', () => void closeTicket(close))
+    return close
+  }
+
   function replyForm(ticket: TicketDetail): HTMLElement {
     const picker = screenshotPicker()
     const id = nextId('support-reply')
@@ -786,7 +792,7 @@ export async function initSupportPage(deps: SupportDeps, signal: AbortSignal): P
       el('h3', {}, t('support.reply.heading')),
       el('div', { class: 'support-field' }, el('label', { class: 'fm-label', for: id }, t('support.reply.label')), textarea, problem), picker.root,
       ticket.type === 'bug' ? el('div', { class: 'support-field' }, el('label', { class: 'support-check', for: attachId }, attach, el('span', {}, t('support.reply.attachLog'))), logBox) : null,
-      summary, el('div', { class: 'support-actions' }, submit))
+      summary, el('div', { class: 'support-actions' }, submit, closeButton()))
     state.dirty = () => Boolean(textarea.value.trim() || picker.files().length)
     let sending = false
     form.addEventListener('submit', event => {
@@ -803,6 +809,7 @@ export async function initSupportPage(deps: SupportDeps, signal: AbortSignal): P
       }
       summary.textContent = ''
       sending = true
+      replySending = true
       void (async () => {
         submit.disabled = true
         submit.setAttribute('aria-busy', 'true')
@@ -817,6 +824,7 @@ export async function initSupportPage(deps: SupportDeps, signal: AbortSignal): P
           if (!signal.aborted) showError(error, summary)
         } finally {
           sending = false
+          replySending = false
           if (submit.isConnected) { submit.disabled = false; submit.removeAttribute('aria-busy') }
         }
       })()
@@ -840,7 +848,8 @@ export async function initSupportPage(deps: SupportDeps, signal: AbortSignal): P
 
   async function closeTicket(button: HTMLButtonElement) {
     const ticket = state.detail
-    if (!ticket) return
+    if (!ticket || replySending) return
+    if (!(await confirmLeave())) return
     clearMessages()
     const detail = await guarded(button, () => api.close(ticket.id))
     if (detail && !signal.aborted) {

@@ -3551,16 +3551,18 @@
     },
     "list": {
       "heading": "Deine Tickets",
-      "empty": "Du hast noch keine Tickets. Mit „Neues Ticket“ kannst du einen Fehler melden, einen Wunsch äußern oder eine Frage stellen.",
+      "empty": "Du hast noch keine Tickets. Mit „Neues Ticket“ kannst du einen Fehler melden, einen Wunsch äußern, eine Frage stellen oder Feedback geben.",
       "updated": "Aktualisiert: {date}"
     },
     "type": {
       "bug": "Fehler",
       "feature": "Wunsch",
       "question": "Frage",
+      "feedback": "Feedback",
       "bugHint": "Etwas funktioniert nicht wie erwartet. Das Log wird mitgesendet.",
       "featureHint": "Du wünschst dir eine neue Funktion oder Verbesserung.",
-      "questionHint": "Du brauchst Hilfe. Wir schauen zuerst gemeinsam ins Handbuch."
+      "questionHint": "Du brauchst Hilfe. Wir schauen zuerst gemeinsam ins Handbuch.",
+      "feedbackHint": "Lob, Kritik oder eine Idee: Sag uns, wie dir FilaMan gefällt."
     },
     "status": {
       "draft": "Entwurf",

@@ -3550,16 +3550,18 @@
     },
     "list": {
       "heading": "Your tickets",
-      "empty": "You have no tickets yet. Use \"New ticket\" to report a bug, request a feature or ask a question.",
+      "empty": "You have no tickets yet. Use \"New ticket\" to report a bug, request a feature, ask a question or give feedback.",
       "updated": "Updated: {date}"
     },
     "type": {
       "bug": "Bug",
       "feature": "Feature request",
       "question": "Question",
+      "feedback": "Feedback",
       "bugHint": "Something does not work as expected. The log is sent along.",
       "featureHint": "You would like a new feature or an improvement.",
-      "questionHint": "You need help. We look at the manual together first."
+      "questionHint": "You need help. We look at the manual together first.",
+      "feedbackHint": "Praise, criticism or an idea: tell us how you like FilaMan."
     },
     "status": {
       "draft": "Draft",

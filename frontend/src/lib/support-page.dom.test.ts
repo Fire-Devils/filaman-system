@@ -204,6 +204,32 @@ describe('detail', () => {
     await vi.waitFor(() => expect($('#support-detail-view').textContent).toContain(t('support.detail.noReply')))
   })
 
+  it('offers a yellow close button above and below, and closes without sending a reply', async () => {
+    api.close.mockResolvedValue(detail({ id: 7, closed_at: '2026-11-30T11:00:00Z' }))
+    await start()
+    click($('.support-row'))
+    await vi.waitFor(() => expect($('#support-detail-view').hidden).toBe(false))
+    const closes = Array.from(document.querySelectorAll<HTMLButtonElement>('#support-detail-view button.fm-btn-warning')).filter(b => b.textContent === t('support.detail.close'))
+    expect(closes).toHaveLength(2)
+    expect(closes[1].closest('.support-reply')).not.toBeNull()
+    click(closes[1])
+    await vi.waitFor(() => expect(api.close).toHaveBeenCalledWith(7))
+    expect(api.reply).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect($('#support-detail-view').textContent).toContain(t('support.detail.noReply')))
+    expect(Array.from(document.querySelectorAll('#support-detail-view button')).some(b => b.textContent === t('support.detail.close'))).toBe(false)
+  })
+
+  it('asks before closing over a typed reply and keeps the ticket open when declined', async () => {
+    await start()
+    click($('.support-row'))
+    await vi.waitFor(() => expect($('.support-reply')).not.toBeNull())
+    type($('.support-reply textarea') as HTMLTextAreaElement, 'unsent text')
+    confirmAnswer = false
+    click(byText('.support-reply button', t('support.detail.close')))
+    await settle()
+    expect(api.close).not.toHaveBeenCalled()
+  })
+
   it('shows a ticket draft with its send error and resends or discards it', async () => {
     api.ticket.mockResolvedValue(detail({ id: 7, status: 'draft', is_draft: true, send_error: { code: 'support_rate_limited', message: 'Zu viele <b>Anfragen</b>', retry_after: 90 } }))
     await start()
@@ -263,7 +289,7 @@ describe('new ticket', () => {
   it('asks for the type first and keeps the form hidden until one is chosen', async () => {
     await start()
     click($('#support-new'))
-    expect(Array.from(document.querySelectorAll('#support-create-view input[name="support-type"]')).map(n => (n as HTMLInputElement).value)).toEqual(['bug', 'feature', 'question'])
+    expect(Array.from(document.querySelectorAll('#support-create-view input[name="support-type"]')).map(n => (n as HTMLInputElement).value)).toEqual(['bug', 'feature', 'question', 'feedback'])
     expect($('#support-create-view form').hidden).toBe(true)
     expect(document.activeElement).toBe($('#support-create-view h2'))
   })

@@ -6,9 +6,9 @@ import { ApiError } from './api'
 import { isValidRequestId } from './support-report'
 import type { ClientError } from './client-errors'
 
-export type TicketType = 'bug' | 'feature' | 'question'
+export type TicketType = 'bug' | 'feature' | 'question' | 'feedback'
 export type TicketStatus = 'draft' | 'new' | 'waiting_for_user' | 'todo' | 'in_progress' | 'done' | 'rejected'
-export const TICKET_TYPES: readonly TicketType[] = ['bug', 'feature', 'question']
+export const TICKET_TYPES: readonly TicketType[] = ['bug', 'feature', 'question', 'feedback']
 export const TICKET_STATUSES: readonly TicketStatus[] = ['draft', 'new', 'waiting_for_user', 'todo', 'in_progress', 'done', 'rejected']
 
 export const TITLE_MIN = 5

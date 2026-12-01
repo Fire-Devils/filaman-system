@@ -3550,16 +3550,18 @@
     },
     "list": {
       "heading": "Vos tickets",
-      "empty": "Vous n'avez pas encore de ticket. Avec « Nouveau ticket », vous pouvez signaler un bogue, proposer une fonction ou poser une question.",
+      "empty": "Vous n'avez pas encore de ticket. Avec « Nouveau ticket », vous pouvez signaler un bogue, proposer une fonction, poser une question ou donner votre avis.",
       "updated": "Mis à jour : {date}"
     },
     "type": {
       "bug": "Bogue",
       "feature": "Suggestion",
       "question": "Question",
+      "feedback": "Retour",
       "bugHint": "Quelque chose ne fonctionne pas comme prévu. Le journal est envoyé avec le ticket.",
       "featureHint": "Vous souhaitez une nouvelle fonction ou une amélioration.",
-      "questionHint": "Vous avez besoin d'aide. Nous consultons d'abord le manuel ensemble."
+      "questionHint": "Vous avez besoin d'aide. Nous consultons d'abord le manuel ensemble.",
+      "feedbackHint": "Éloge, critique ou idée : dites-nous ce que vous pensez de FilaMan."
     },
     "status": {
       "draft": "Brouillon",

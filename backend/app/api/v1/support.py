@@ -53,7 +53,7 @@ AdminSupportUser = Annotated[User, Depends(_admin_check)]
 
 
 class TicketIn(BaseModel):
-    type: Literal["bug", "feature", "question"]
+    type: Literal["bug", "feature", "question", "feedback"]
     title: str = Field(..., min_length=1, max_length=400)
     body: str = Field(..., min_length=1, max_length=20_000)
     steps: str | None = Field(None, max_length=10_000)
@@ -149,7 +149,7 @@ def _ticket_data(model: TicketIn, user: User) -> dict[str, Any]:
     if model.type != "question":
         handbook_key = None
     if model.type != "bug":
-        steps = steps if model.type == "feature" else None
+        steps = steps if model.type in ("feature", "feedback") else None
     extra: dict[str, Any] = {}
     if page := svc.sanitize_page(model.page):
         extra["page"] = page

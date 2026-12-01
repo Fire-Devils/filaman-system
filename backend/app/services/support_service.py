@@ -53,7 +53,7 @@ from app.services.support_log_service import collect_support_context, collect_su
 logger = logging.getLogger(__name__)
 
 CLOSED_STATUSES = ("done", "rejected")
-TICKET_TYPES = ("bug", "feature", "question")
+TICKET_TYPES = ("bug", "feature", "question", "feedback")
 MAX_SCREENSHOTS = 3
 MAX_SCREENSHOT_BYTES = 2 * 1024 * 1024
 MAX_IMAGE_PIXELS = 12_000_000
