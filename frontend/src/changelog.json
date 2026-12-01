@@ -1,6 +1,20 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "feature", "text": "Etiketten: Unter Admin → App-Einstellungen lässt sich eine Basis-URL für QR-Codes festlegen, die dein Handy erreicht. Ohne Eingabe gilt PUBLIC_URL, falls gesetzt, sonst wie bisher die Standardadresse. Die Basis-URL hat Vorrang vor eigenen URLs in Etikettendesigns. Bereits gedruckte Etiketten ändern sich nicht." },
+          { "type": "improved", "text": "Etiketten-Designer: Bei einem ausgewählten QR-Code steht jetzt die vollständige codierte URL." }
+        ],
+        "en": [
+          { "type": "feature", "text": "Labels: under Admin → App Settings you can set a base URL for QR codes that your phone can reach. Without it, PUBLIC_URL is used if set, otherwise the default address as before. The base URL takes precedence over custom URLs in label designs. Labels already printed do not change." },
+          { "type": "improved", "text": "Label designer: selecting a QR code now shows the full encoded URL." }
+        ]
+      }
+    },
+    {
       "version": "3.0.0",
       "date": "",
       "changes": {
