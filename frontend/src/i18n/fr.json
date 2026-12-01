@@ -3662,6 +3662,7 @@
     },
     "list": {
       "title": "Mes soumissions",
+      "details": "Détails",
       "subtitle": "Tout ce que tu as envoyé à FilaMan-DB.",
       "refresh": "Actualiser",
       "empty": "Rien de soumis pour l'instant.",
