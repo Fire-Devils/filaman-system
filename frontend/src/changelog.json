@@ -7,12 +7,14 @@
         "de": [
           { "type": "fix", "text": "Plugins: Nach einer Installation oder einem Update lädt die Plugin-Liste automatisch neu, wenn der Server gerade neu startet, statt einen Fehler anzuzeigen." },
           { "type": "feature", "text": "Spulen: Die Spalte „Untergruppe“ lässt sich jetzt auch in der Spulen-Liste einblenden, sortieren und filtern." },
-          { "type": "fix", "text": "Support: „Jetzt abgleichen“ zeigt neue Nachrichten im geöffneten Ticket sofort an. Eine angefangene Antwort bleibt dabei erhalten." }
+          { "type": "fix", "text": "Support: „Jetzt abgleichen“ zeigt neue Nachrichten im geöffneten Ticket sofort an. Eine angefangene Antwort bleibt dabei erhalten." },
+          { "type": "fix", "text": "Dashboard: Neue Spulen ohne gespeichertes Restgewicht zählen jetzt wie in der Spulen-Liste mit dem Nenngewicht des Filaments (Filament-Statistik, Verteilung, Hersteller, Lagerorte, Bestandsverlauf)." }
         ],
         "en": [
           { "type": "fix", "text": "Plugins: after an install or update, the plugin list reloads automatically while the server is restarting instead of showing an error." },
           { "type": "feature", "text": "Spools: the \"Subgroup\" column can now also be shown, sorted and filtered in the spool list." },
-          { "type": "fix", "text": "Support: \"Sync now\" shows new messages in the open ticket right away and keeps a reply you have started typing." }
+          { "type": "fix", "text": "Support: \"Sync now\" shows new messages in the open ticket right away and keeps a reply you have started typing." },
+          { "type": "fix", "text": "Dashboard: new spools without a stored remaining weight now count with the filament's nominal weight, as in the spool list (filament statistics, distribution, manufacturers, locations, stock history)." }
         ]
       }
     },

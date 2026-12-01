@@ -2,7 +2,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import and_, case, func, literal_column, or_, select
 
 from app.api.deps import DBSession, PrincipalDep
 from app.api.v1.analytics import _add_months, _month_key, _month_start, get_analytics_summary
@@ -23,7 +23,11 @@ from app.models import (
 )
 from app.services.inventory_snapshots import current_inventory
 from app.services.material_presets import load_presets, match_preset
-from app.services.spool_metrics import remaining_value_expression, spool_metric_expressions
+from app.services.spool_metrics import (
+    remaining_value_expression,
+    spool_metric_expressions,
+    stock_weight_expression,
+)
 from app.services.spool_moisture import EXCLUDED_STATUS_KEYS, compute_moisture
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
@@ -165,7 +169,7 @@ async def get_dashboard_locations(db: DBSession, principal: PrincipalDep):
             Location.id.label("location_id"),
             Location.name.label("location_name"),
             func.count(Spool.id).label("spool_count"),
-            func.coalesce(func.sum(Spool.remaining_weight_g), 0).label("total_weight"),
+            func.coalesce(func.sum(stock_weight_expression(db.get_bind().dialect.name)), 0).label("total_weight"),
         )
         .outerjoin(
             Spool,
@@ -177,6 +181,7 @@ async def get_dashboard_locations(db: DBSession, principal: PrincipalDep):
                 .scalar_subquery()
             ),
         )
+        .outerjoin(Filament, Spool.filament_id == Filament.id)
         .where(Location.name.isnot(None))
         .group_by(Location.id, Location.name)
         .order_by(func.count(Spool.id).desc())
@@ -200,20 +205,23 @@ async def get_dashboard_stats(
     include_totals: bool = False,
     include_valuation: bool = False,
 ):
+    # Effective weight: NULL on a new spool counts as the filament's nominal weight.
+    w = stock_weight_expression(db.get_bind().dialect.name)
     # Spulen-Verteilung berechnen (Optimiert: DB-seitige Aggregation)
     spool_distribution_stmt = (
         select(
-            func.sum(case((Spool.remaining_weight_g <= 0, 1), else_=0)).label("empty"),
+            func.sum(case((w <= 0, 1), else_=0)).label("empty"),
             func.sum(
                 case(
                     (
-                        (Spool.remaining_weight_g > 0)
-                        & (Spool.remaining_weight_g > Spool.low_weight_threshold_g)
-                        & (Spool.initial_total_weight_g > 0)
+                        (w > 0)
+                        & (w > Spool.low_weight_threshold_g)
                         & (
-                            (Spool.remaining_weight_g / Spool.initial_total_weight_g)
-                            * 100
-                            > 75
+                            (
+                                (Spool.initial_total_weight_g > 0)
+                                & ((w / Spool.initial_total_weight_g) * 100 > 75)
+                            )
+                            | Spool.remaining_weight_g.is_(None)
                         ),
                         1,
                     ),
@@ -223,14 +231,15 @@ async def get_dashboard_stats(
             func.sum(
                 case(
                     (
-                        (Spool.remaining_weight_g > 0)
-                        & (Spool.remaining_weight_g > Spool.low_weight_threshold_g)
+                        (w > 0)
+                        & (w > Spool.low_weight_threshold_g)
+                        & Spool.remaining_weight_g.isnot(None)
                         & (
                             (Spool.initial_total_weight_g.is_(None))
                             | (Spool.initial_total_weight_g <= 0)
                             | (
                                 (
-                                    Spool.remaining_weight_g
+                                    w
                                     / Spool.initial_total_weight_g
                                 )
                                 * 100
@@ -245,9 +254,9 @@ async def get_dashboard_stats(
             func.sum(
                 case(
                     (
-                        (Spool.remaining_weight_g > 0)
-                        & (Spool.remaining_weight_g <= Spool.low_weight_threshold_g)
-                        & (Spool.remaining_weight_g > Spool.low_weight_threshold_g / 2),
+                        (w > 0)
+                        & (w <= Spool.low_weight_threshold_g)
+                        & (w > Spool.low_weight_threshold_g / 2),
                         1,
                     ),
                     else_=0,
@@ -256,9 +265,9 @@ async def get_dashboard_stats(
             func.sum(
                 case(
                     (
-                        (Spool.remaining_weight_g > 0)
+                        (w > 0)
                         & (
-                            Spool.remaining_weight_g <= Spool.low_weight_threshold_g / 2
+                            w <= Spool.low_weight_threshold_g / 2
                         ),
                         1,
                     ),
@@ -266,9 +275,11 @@ async def get_dashboard_stats(
                 )
             ).label("critical"),
         )
-        .join(SpoolStatus)
+        .select_from(Spool)
+        .join(SpoolStatus, Spool.status_id == SpoolStatus.id)
+        .outerjoin(Filament, Spool.filament_id == Filament.id)
         .where(SpoolStatus.key != "archived")
-        .where(Spool.remaining_weight_g.isnot(None))
+        .where(w.isnot(None))
     )
 
     # Filament-Statistik nach Typ
@@ -276,17 +287,17 @@ async def get_dashboard_stats(
         select(
             Filament.material_type,
             func.count(Spool.id).label("spool_count"),
-            func.coalesce(func.sum(Spool.remaining_weight_g), 0).label("total_weight"),
+            func.coalesce(func.sum(w), 0).label("total_weight"),
         )
         .join(Spool, Spool.filament_id == Filament.id)
         .join(SpoolStatus, Spool.status_id == SpoolStatus.id)
         .where(SpoolStatus.key != "archived")
-        .where(Spool.remaining_weight_g.isnot(None))
-        .where(Spool.remaining_weight_g > 0)
+        .where(w.isnot(None))
+        .where(w > 0)
         .where(Filament.material_type.isnot(None))
         .where(Filament.material_type != "")
         .group_by(Filament.material_type)
-        .order_by(func.sum(Spool.remaining_weight_g).desc())
+        .order_by(literal_column("total_weight").desc())
     )
 
     # Hersteller mit nicht-leeren Spulen (remaining_weight_g > 0)
@@ -300,8 +311,8 @@ async def get_dashboard_stats(
         .join(Spool, Spool.filament_id == Filament.id)
         .join(SpoolStatus, Spool.status_id == SpoolStatus.id)
         .where(SpoolStatus.key != "archived")
-        .where(Spool.remaining_weight_g.isnot(None))
-        .where(Spool.remaining_weight_g > 0)
+        .where(w.isnot(None))
+        .where(w > 0)
         .group_by(Manufacturer.id, Manufacturer.name)
         .order_by(func.count(Spool.id).desc())
         .limit(limit)
@@ -314,17 +325,17 @@ async def get_dashboard_stats(
             Filament.designation.label("filament_designation"),
             Filament.material_type.label("filament_type"),
             Manufacturer.name.label("manufacturer_name"),
-            Spool.remaining_weight_g,
+            w.label("remaining_weight_g"),
             Spool.low_weight_threshold_g,
         )
         .join(Filament, Spool.filament_id == Filament.id)
         .join(Manufacturer, Filament.manufacturer_id == Manufacturer.id)
         .join(SpoolStatus, Spool.status_id == SpoolStatus.id)
         .where(SpoolStatus.key != "archived")
-        .where(Spool.remaining_weight_g.isnot(None))
-        .where(Spool.remaining_weight_g > 0)
-        .where(Spool.remaining_weight_g <= Spool.low_weight_threshold_g)
-        .order_by(Spool.remaining_weight_g.asc())
+        .where(w.isnot(None))
+        .where(w > 0)
+        .where(w <= Spool.low_weight_threshold_g)
+        .order_by(w.asc())
         .limit(limit)
     )
 
@@ -333,10 +344,11 @@ async def get_dashboard_stats(
     counted_spools = (
         select(
             Spool.filament_id.label("filament_id"),
-            func.coalesce(func.sum(func.coalesce(Spool.remaining_weight_g, 0)), 0).label("total"),
+            func.coalesce(func.sum(func.coalesce(w, 0)), 0).label("total"),
             func.count(Spool.id).label("spool_count"),
         )
         .join(SpoolStatus, Spool.status_id == SpoolStatus.id)
+        .outerjoin(Filament, Spool.filament_id == Filament.id)
         .where(SpoolStatus.key.notin_(("archived", "empty")))
         .group_by(Spool.filament_id)
         .subquery()
@@ -373,9 +385,9 @@ async def get_dashboard_stats(
         .join(Manufacturer, Filament.manufacturer_id == Manufacturer.id)
         .join(SpoolStatus, Spool.status_id == SpoolStatus.id)
         .where(SpoolStatus.key != "archived")
-        .where(Spool.remaining_weight_g.isnot(None))
-        .where(Spool.remaining_weight_g <= 0)
-        .order_by(Spool.remaining_weight_g.asc())
+        .where(w.isnot(None))
+        .where(w <= 0)
+        .order_by(w.asc())
         .limit(limit)
     )
 

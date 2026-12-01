@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Filament, InventorySnapshot, Spool, SpoolStatus
-from app.services.spool_metrics import remaining_value_expression
+from app.services.spool_metrics import remaining_value_expression, stock_weight_expression
 
 
 @dataclass(frozen=True)
@@ -28,10 +28,12 @@ async def current_inventory(db: AsyncSession) -> InventoryTotals:
         await db.execute(
             select(
                 func.count(Spool.id),
-                func.coalesce(func.sum(func.coalesce(Spool.remaining_weight_g, 0)), 0),
+                func.coalesce(func.sum(stock_weight_expression(dialect)), 0),
                 func.coalesce(func.sum(Spool.purchase_price), 0),
             )
+            .select_from(Spool)
             .join(SpoolStatus, Spool.status_id == SpoolStatus.id)
+            .outerjoin(Filament, Spool.filament_id == Filament.id)
             .where(SpoolStatus.key != "archived")
         )
     ).one()
