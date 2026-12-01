@@ -13,7 +13,8 @@
           { "type": "improved", "text": "Archiv, Lagerorte und Spulen-Protokoll: Filter sitzen jetzt in den Spaltenköpfen. Im Archiv lässt sich auch nach Filament, Charge, Datum, Preis und Verbrauch filtern, im Protokoll nach Farbbereich." },
           { "type": "improved", "text": "Farbbibliothek: Filamente und aktive Spulen werden getrennt gezählt, Symbole öffnen die passende gefilterte Liste." },
           { "type": "improved", "text": "Restgewicht: Summen zeigen bekannte und unbekannte Gewichte getrennt, leere Spulen zählen in Gruppensummen nicht mehr mit." },
-          { "type": "fix", "text": "Leere Spule wiederverwenden: Der Dialog bleibt bei einem Fehler offen und sagt vorher, dass der ursprüngliche Eintrag archiviert wird." }
+          { "type": "fix", "text": "Leere Spule wiederverwenden: Der Dialog bleibt bei einem Fehler offen und sagt vorher, dass der ursprüngliche Eintrag archiviert wird." },
+          { "type": "fix", "text": "Filament-Formular und Drucker-Einrichtung: Bei ungültigen Werten erscheint jetzt ein verständlicher Hinweis statt eines internen Textschlüssels." }
         ],
         "en": [
           { "type": "fix", "text": "Plugins: after an install or update, the plugin list reloads automatically while the server is restarting instead of showing an error." },
@@ -24,7 +25,8 @@
           { "type": "improved", "text": "Archive, locations and spool log: filters now sit in the column headers. The archive can also be filtered by filament, lot, date, price and consumption, the log by color range." },
           { "type": "improved", "text": "Color library: filaments and active spools are counted separately, and icons open the matching filtered list." },
           { "type": "improved", "text": "Remaining weight: totals show known and unknown weights separately, and empty spools no longer count in group totals." },
-          { "type": "fix", "text": "Reuse empty spool: the dialog stays open on an error and tells you beforehand that the original record will be archived." }
+          { "type": "fix", "text": "Reuse empty spool: the dialog stays open on an error and tells you beforehand that the original record will be archived." },
+          { "type": "fix", "text": "Filament form and printer setup: invalid values now show a readable message instead of an internal text key." }
         ]
       }
     },

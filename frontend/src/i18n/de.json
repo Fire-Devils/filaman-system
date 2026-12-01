@@ -43,6 +43,7 @@
   },
   "common": {
     "clearSelection": "Auswahl aufheben",
+    "invalidValue": "Bitte prüfe deine Eingaben. Mindestens ein Wert ist ungültig.",
     "default": "Standard",
     "save": "Speichern",
     "select": "Auswählen...",

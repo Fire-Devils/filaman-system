@@ -43,6 +43,7 @@
   },
   "common": {
     "clearSelection": "Désélectionner",
+    "invalidValue": "Veuillez vérifier vos saisies. Au moins une valeur n'est pas valide.",
     "default": "Par défaut",
     "save": "Enregistrer",
     "select": "Sélectionner…",

@@ -43,6 +43,7 @@
   },
   "common": {
     "clearSelection": "Clear selection",
+    "invalidValue": "Please check your entries. At least one value is invalid.",
     "default": "Default",
     "save": "Save",
     "select": "Select...",
