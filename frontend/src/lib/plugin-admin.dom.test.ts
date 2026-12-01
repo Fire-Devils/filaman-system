@@ -104,7 +104,7 @@ beforeEach(() => {
       const response = nextInstalledList
       nextInstalledList = undefined
       if (response) return response
-      if (failInstalledList) return new Response(null, { status: 503 })
+      if (failInstalledList) return new Response(null, { status: 500 })
     }
     return Response.json(installed)
   }))
@@ -323,6 +323,67 @@ it.each(['batch', 'uninstall'])('blocks the other mutation while %s is pending',
     await vi.waitFor(() => expect(remove()).toBeNull())
     expect(all.hidden).toBe(false)
     expect(mutations().map(call => call.init?.method)).toEqual(['DELETE'])
+  }
+})
+
+it.each([
+  ['without overlap', null],
+  ['when a check takes over the first retry', 0],
+  ['when a check takes over the last retry', 2],
+])('recovers the installed list %s after a successful update', async (_scenario, retriesBeforeCheck) => {
+  stageTwoUpdates()
+  await boot()
+  const update = await checkForUpdateAction('.btn-update[data-key="example"]')
+  const upgraded = { ...plugin, version: '2.0.0' }
+  installError = Response.json({ plugin: upgraded })
+  installed = [upgraded, { ...installed[1], name: 'Reloaded plugin' }]
+  updates = updates.slice(1)
+
+  vi.useFakeTimers()
+  try {
+    nextInstalledList = Promise.resolve(new Response(null, { status: 502 }))
+    update.click()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(document.querySelector('[data-update-message="example"]')?.textContent).toContain('v2.0.0')
+    expect(document.querySelector('#plugin-message')?.textContent).toBe('')
+    if (retriesBeforeCheck !== null) {
+      for (let retry = 0; retry < retriesBeforeCheck; retry++) {
+        nextInstalledList = Promise.resolve(new Response(null, { status: 502 }))
+        await vi.advanceTimersByTimeAsync(1000)
+      }
+      nextInstalledList = Promise.resolve(new Response(null, { status: 502 }))
+      document.querySelector<HTMLButtonElement>('#btn-check-updates')!.click()
+    }
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(document.querySelector('#plugins-table')?.textContent).toContain('Reloaded plugin')
+    expect(document.querySelector('#plugin-message[role="alert"]')).toBeNull()
+    expect(calls.filter(call => call.init?.method === 'POST')).toHaveLength(1)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('cancels the pending list retry when the page is hidden', async () => {
+  stageTwoUpdates()
+  await boot()
+  const update = await checkForUpdateAction('.btn-update[data-key="example"]')
+  installError = Response.json({ plugin: { ...plugin, version: '2.0.0' } })
+  nextInstalledList = Promise.resolve(new Response(null, { status: 502 }))
+  const listCalls = () => calls.filter(call => call.path.endsWith('/system/plugins'))
+
+  vi.useFakeTimers()
+  try {
+    update.click()
+    await vi.advanceTimersByTimeAsync(0)
+    const sent = listCalls()
+    expect(sent).toHaveLength(3)
+    window.dispatchEvent(new Event('pagehide'))
+    expect(sent.at(-1)?.init?.signal?.aborted).toBe(true)
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(listCalls()).toHaveLength(sent.length)
+    expect(document.querySelector('#plugin-message[role="alert"]')).toBeNull()
+  } finally {
+    vi.useRealTimers()
   }
 })
 
