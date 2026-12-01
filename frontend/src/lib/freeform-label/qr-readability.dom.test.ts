@@ -36,6 +36,7 @@ async function renderEditor(moduleCounts: number[], options: Partial<BindFreefor
         qr.dataset.labelElementId = renderedDesign.elements[0].id
         qr.dataset.labelElementType = 'qr'
         qr.dataset.qrModuleCount = String(moduleCount)
+        qr.dataset.qrUrl = 'http://192.168.1.50:8080/fila/spools/42'
         preview.append(qr)
       }
       host.replaceChildren(preview)
@@ -96,6 +97,8 @@ describe('QR readability advisory', () => {
     expect(advisory.textContent).toBe('QR print guidance')
     expect(advisory.classList.contains('freeform-geometry-heading')).toBe(true)
     expect(advisory.nextElementSibling).toBe(recommendation)
+    expect(document.querySelector<HTMLElement>('#freeform-qr-destination')?.hidden).toBe(false)
+    expect(document.querySelector('#freeform-qr-url')?.textContent).toBe('http://192.168.1.50:8080/fila/spools/42')
     binding.destroy()
   })
 

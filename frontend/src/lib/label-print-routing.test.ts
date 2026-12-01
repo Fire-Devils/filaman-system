@@ -134,6 +134,7 @@ describe('single print page pending Defaults', () => {
         }
         if (entityRequest) return Response.json(entity === 'filament' ? filament : { id: 8, filament_id: 8, filament, remaining_weight_g: 123 })
         if (path === '/api/v1/locations') return Response.json({ items: [], total: 0 })
+        if (path.endsWith('/labels/qr-settings')) return Response.json({ base_url: '', effective_base_url: '' })
         if (path.endsWith('/public-info')) return Response.json({ currency: 'EUR' })
         return Response.json([])
       }))

@@ -2,6 +2,7 @@ import wasmUrl from '@resvg/resvg-wasm/index_bg.wasm?url'
 import { createSvgRuntime } from './runtime.mjs'
 import { countArtworkUses, renderSvgLabelLayout, renderSvgLabelPng } from './core.mjs'
 import type { SvgInput, SvgOutput, SvgLayoutOutput, SvgRuntime, SvgBox } from './types'
+import { loadLabelQrSettings } from '../label-qr-settings'
 import { loadPreparedImage, clearPreparedImages } from './images'
 import type { RenderDesignerLabelOptions } from '../label-designer'
 import type { LabelDesignV2 } from '../freeform-label/types'
@@ -35,6 +36,7 @@ export function clearSvgDesignerLabel(root: HTMLElement) {
     root.style.padding = ''
     root.style.overflow = ''
     root.removeAttribute('data-label-svg')
+    root.removeAttribute('data-label-qr-base-url')
     root.removeAttribute('data-label-interactive')
     root.removeAttribute('data-label-output-error')
   }
@@ -111,7 +113,7 @@ function showElementWarning(node: HTMLElement, error?: string) {
   warning.dataset.labelFitWarning = ''
   warning.setAttribute('role', 'alert')
   warning.textContent = error
-  warning.style.cssText = 'position:absolute;bottom:0;left:0;max-width:100%;background:#fff;color:#b91c1c;font:10px/1.2 sans-serif;pointer-events:none'
+  warning.style.cssText = 'position:absolute;bottom:0;left:0;max-width:100%;background:#fff;color:#b91c1c;font:10px/1.2 var(--font-sans);pointer-events:none'
   node.append(warning)
 }
 
@@ -157,8 +159,11 @@ function hitTargets(options: RenderDesignerLabelOptions, input: SvgInput, output
       showElementWarning(node, text?.error)
     }
     const qr = output?.qrs.find((row: { id: string }) => row.id === element.id)
-    if (qr) node.dataset.qrModuleCount = String(qr.modules)
-    if (qr) showElementWarning(node, qr.error)
+    if (qr) {
+      node.dataset.qrModuleCount = String(qr.modules)
+      node.dataset.qrUrl = qr.url
+      showElementWarning(node, qr.error)
+    }
     nodes.push(node)
   }
   const guide = document.createElement('div')
@@ -193,6 +198,10 @@ export async function renderSvgDesignerLabel(options: RenderDesignerLabelOptions
     let output: SvgLayoutOutput | SvgOutput | undefined, image: HTMLImageElement | undefined, error: unknown
     let renderRuntime: SvgRuntime | undefined
     try {
+      if (design.elements.some(element => element.type === 'qr')) {
+        input.qrBaseUrl = (await loadLabelQrSettings()).effective_base_url
+      }
+      if (!current()) return
       const assetIds = [...new Set(design.elements.filter(e => e.type === 'image').map(e => e.assetId))]
       await Promise.all(assetIds.map(async id => {
         const url = await options.resolveAssetUrl?.(id)
@@ -223,6 +232,7 @@ export async function renderSvgDesignerLabel(options: RenderDesignerLabelOptions
     root.style.setProperty('--print-label-padding', '0mm')
     root.style.setProperty('--inner-border-style', 'none')
     root.dataset.labelSvg = ''
+    root.dataset.labelQrBaseUrl = input.qrBaseUrl ?? ''
     root.toggleAttribute('data-label-interactive', !!options.interactive)
     if (!output || !image) {
       releasePreviewUrl(root)
@@ -230,7 +240,7 @@ export async function renderSvgDesignerLabel(options: RenderDesignerLabelOptions
       const message = document.createElement('div')
       message.setAttribute('role', 'alert')
       message.textContent = root.dataset.labelOutputError
-      message.style.cssText = 'font:12px sans-serif;color:#b91c1c;pointer-events:none'
+      message.style.cssText = 'font:12px var(--font-sans);color:#b91c1c;pointer-events:none'
       root.replaceChildren(message, ...hitTargets(options, input))
       return
     }

@@ -442,7 +442,7 @@ function flowElements(source, data, assets, fonts, preview, reserveMissingTitle 
 }
 
 /** Same V2 preset, same fonts, same code; no DOM or browser text measurement. */
-export function renderLabel(preset, data, assets, fonts, dpi, baseUrl, { thermal = true, entityPath = 'spools', pixelWidth = undefined, pixelHeight = undefined, preview = false } = {}) {
+export function renderLabel(preset, data, assets, fonts, dpi, baseUrl, { thermal = true, entityPath = 'spools', pixelWidth = undefined, pixelHeight = undefined, preview = false, qrBaseUrl = '' } = {}) {
   if (preset?.version !== 2 || preset.design?.version !== 2 || !Array.isArray(preset.design.elements) || preset.design.elements.length > 100) throw new Error('Expected a V2 preset');
   const { label, elements } = preset.design;
   if (![label.widthMm, label.heightMm].every(v => Number.isFinite(v) && v > 0)) throw new Error('Invalid label dimensions');
@@ -480,9 +480,8 @@ export function renderLabel(preset, data, assets, fonts, dpi, baseUrl, { thermal
       if (element.type === 'manufacturerLogo' && !assets.logo) continue;
       parts.push(imageSvg(element, assets[element.type === 'image' ? element.assetId : 'logo'], imageRefs));
     } else if (element.type === 'qr') {
-      let base = new URL(baseUrl).origin;
-      try { const custom = new URL(element.urlTemplate); if (element.linkMode === 'url' && ['http:', 'https:'].includes(custom.protocol)) base = custom.href; } catch { /* Same origin fallback as the editor. */ }
-      const url = buildQrUrl('url', base, entityPath === 'filaments' ? data['filament.id'] ?? data.id : data.id, entityPath);
+      const entityId = entityPath === 'filaments' ? data['filament.id'] ?? data.id : data.id;
+      const url = buildQrUrl(element.linkMode, element.urlTemplate, entityId, entityPath, qrBaseUrl, new URL(baseUrl).origin);
       const result = qrSvg(element, url, sx, sy, thermal, assets, fonts, imageRefs);
       const printed = thermal && outputBox !== element ? qrSvg(outputBox, url, sx, sy, thermal, assets, fonts, imageRefs) : result;
       if (thermal && (printed.x + 4 * printed.dots < 0 || printed.y + 4 * printed.dots < 0

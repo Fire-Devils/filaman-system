@@ -1303,6 +1303,9 @@
     "colFdbContrib": "Submission"
   },
   "admin": {
+    "labelQrBaseUrl": "Label QR base URL",
+    "labelQrBaseUrlHint": "Enter the FilaMan address phones can reach. Leave blank to use PUBLIC_URL when configured or the default address.",
+    "labelQrBaseUrlLoadFailed": "Could not load the label QR base URL. Reload the page to try again.",
     "title": "Admin",
     "users": "Users",
     "usersDesc": "Manage user accounts",
@@ -2427,6 +2430,7 @@
     "spoolProfileLoaded": "Spool profile data loaded"
   },
   "labelDesigner": {
+    "qrEncodedUrl": "Encoded URL",
     "previewSelectedLabels": "Preview selected labels",
     "previousLabel": "Previous label",
     "nextLabel": "Next label",

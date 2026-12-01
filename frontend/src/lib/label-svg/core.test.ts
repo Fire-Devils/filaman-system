@@ -468,3 +468,27 @@ it('returns collapsed geometry for editor hit targets, including hidden rows', (
   expect(result.boxes.find((box: { id: string }) => box.id === 'title').hidden).toBe(true)
   expect(result.boxes.find((box: { id: string }) => box.id === 'info')).toMatchObject({ y: 1.5, hidden: false })
 })
+
+it('encodes the installation address and reports the exact per-item URL', () => {
+  const value = input()
+  value.preset.design.elements = [{
+    id: 'qr', type: 'qr', x: 4, y: 4, w: 20, h: 20, z: 0,
+    mode: 'simple', linkMode: 'url', urlTemplate: 'https://legacy.test',
+  }]
+  const encode = vi.spyOn(QRCode, 'create')
+  try {
+    const configured = {
+      ...value, qrBaseUrl: 'http://192.168.1.50:8080/fila',
+      data: { ...value.data, id: '42', 'filament.id': '7' },
+    } satisfies SvgInput
+    for (const [entityPath, id] of [['spools', 42], ['filaments', 7]] as const) {
+      const expected = `http://192.168.1.50:8080/fila/${entityPath}/${id}`
+      const result = render({ ...configured, entityPath })
+      expect(result.qrs[0].url).toBe(expected)
+      expect(encode).toHaveBeenLastCalledWith(expected, expect.anything())
+    }
+    expect(render({ ...configured, qrBaseUrl: undefined }).qrs[0].url).toBe('https://legacy.test/spools/42')
+  } finally {
+    encode.mockRestore()
+  }
+})

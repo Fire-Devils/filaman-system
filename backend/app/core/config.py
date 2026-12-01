@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from pydantic import field_validator
+from pydantic import HttpUrl, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Go up three levels from config.py -> core -> app -> .env
@@ -71,6 +71,22 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+
+def normalize_label_qr_base_url(value: str) -> str:
+    value = value.strip()
+    if not value:
+        return ""
+    if not value.lower().startswith(("http://", "https://")):
+        raise ValueError("Enter a complete HTTP or HTTPS base URL")
+    url = HttpUrl(value)
+    if any(part is not None for part in (url.username, url.password, url.query, url.fragment)):
+        raise ValueError("The base URL cannot include credentials, a query, or a fragment")
+    base_url = str(url).rstrip("/")
+    # QR version 40-H can hold 1,273 bytes. Reserve space for the entity path and ID.
+    if len(base_url.encode("utf-8")) > 1200:
+        raise ValueError("The base URL is too long for a label QR code")
+    return base_url
 
 
 def _resolve_data_dir() -> Path:

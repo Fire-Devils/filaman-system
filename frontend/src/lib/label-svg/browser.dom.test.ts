@@ -7,7 +7,12 @@ import { renderSvgElementOutput, redrawSvgGesture, bindSvgClone, prepareSvgPrint
 import type { LabelDesignV2 } from '../freeform-label/types'
 import { renderStandardLabel, API_DEFAULT_LABEL_SETTINGS } from '../label-standard'
 import { getTemplateSelectionRange } from '../freeform-label/template-selection'
+import { loadLabelQrSettings } from '../label-qr-settings'
 import { LabelOutputAssetError } from '../label-output-readiness'
+
+vi.mock('../label-qr-settings', () => ({
+  loadLabelQrSettings: vi.fn(async () => ({ base_url: '', effective_base_url: '' })),
+}))
 
 const readRasterizer = vi.hoisted(() => vi.fn<() => Promise<Uint8Array>>())
 vi.mock('./runtime.mjs', async importOriginal => {
@@ -49,11 +54,14 @@ it('keeps a rasterizer load failure out of preview and makes the whole output re
 })
 
 it.each([[40, 30], [300, 200]])('uses vector artwork for a %s × %s mm interactive preview without encoding a PNG', async (widthMm, heightMm) => {
+  vi.mocked(loadLabelQrSettings).mockResolvedValueOnce({ base_url: '', effective_base_url: 'http://192.168.1.50:8080/fila' })
   const element = root(), value = design()
   Object.assign(value.label, { widthMm, heightMm })
   const render = vi.spyOn(Resvg.prototype, 'render').mockImplementation(() => { throw new Error('Preview must not rasterize') })
   await renderDesignerLabel({ element, design: value, data, interactive: true })
   expect(element.dataset.labelOutputError).toBeUndefined()
+  expect(element.querySelector<HTMLElement>('[data-label-element-id="qr"]')?.dataset.qrUrl)
+    .toBe('http://192.168.1.50:8080/fila/spools/295')
   expect(element.querySelector<HTMLImageElement>('[data-label-svg-raster]')!.src).toMatch(/^blob:/)
   const blob = vi.mocked(URL.createObjectURL).mock.calls.at(-1)![0] as Blob
   expect(blob.type).toBe('image/svg+xml')

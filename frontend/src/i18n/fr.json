@@ -1303,6 +1303,9 @@
     "colFdbContrib": "Soumission"
   },
   "admin": {
+    "labelQrBaseUrl": "URL de base des codes QR des étiquettes",
+    "labelQrBaseUrlHint": "Saisissez l’adresse FilaMan accessible depuis les téléphones. Laissez vide pour utiliser PUBLIC_URL si elle est configurée, ou l’adresse par défaut.",
+    "labelQrBaseUrlLoadFailed": "Impossible de charger l’URL de base des codes QR des étiquettes. Rechargez la page pour réessayer.",
     "title": "Admin",
     "users": "Utilisateurs",
     "usersDesc": "Gérer les comptes utilisateurs",
@@ -2427,6 +2430,7 @@
     "spoolProfileLoaded": "Données du profil de bobine chargées"
   },
   "labelDesigner": {
+    "qrEncodedUrl": "URL encodée",
     "previewSelectedLabels": "Aperçu des étiquettes sélectionnées",
     "previousLabel": "Étiquette précédente",
     "nextLabel": "Étiquette suivante",

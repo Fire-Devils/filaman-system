@@ -13,6 +13,8 @@ import {
   renderDesignerLabel,
 } from './label-designer'
 import { API_DEFAULT_LABEL_SETTINGS, buildStandardLabelDataFromFlat, renderStandardLabel } from './label-standard'
+import { abortAllRequests } from './abort'
+import { waitForLabelOutputAssets } from './label-output-readiness'
 import type { LabelDesignV2 } from './freeform-label/types'
 
 const PAGE_STYLE_SENTINEL = '/* pre-existing page style */'
@@ -187,4 +189,33 @@ describe('label renderers', () => {
     expect(root.querySelector('[data-label-element-id="title"]')).toBeNull()
     expectNoBrowserPrintCss()
   })
+})
+
+it('blocks a Standard label after the address request fails and allows output after retry', async () => {
+  abortAllRequests()
+  const element = document.querySelector<HTMLElement>('#label')!
+  const fetchSettings = vi.fn()
+    .mockResolvedValueOnce(new Response('', { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ base_url: '', effective_base_url: '' }))
+  vi.stubGlobal('fetch', fetchSettings)
+  class TestQrCode {
+    static CorrectLevel = { H: 2 }
+    constructor(node: HTMLElement, options: { text: string }) { node.textContent = options.text }
+  }
+  Object.assign(window, { QRCode: TestQrCode })
+  const render = () => renderStandardLabel({
+    element,
+    settings: { ...API_DEFAULT_LABEL_SETTINGS, showLogo: false },
+    data: buildStandardLabelDataFromFlat({ id: 1, designation: 'PLA' }),
+  })
+  try {
+    await render().catch(() => undefined)
+    await expect(waitForLabelOutputAssets([element])).rejects.toThrow('Could not load the label QR address')
+    await render()
+    expect(element.querySelector('.label-qr')?.textContent).toContain('/spools/1')
+    await expect(waitForLabelOutputAssets([element])).resolves.toBeUndefined()
+  } finally {
+    abortAllRequests()
+    vi.unstubAllGlobals()
+  }
 })

@@ -39,7 +39,8 @@ try {
     }
     let json = []
     if (path.endsWith('/preview')) return route.fulfill({ status: 503, json: { detail: 'Preview unavailable in Edit smoke test' } })
-    if (path.endsWith('/pending')) json = pending
+    if (path === '/api/v1/labels/qr-settings') json = { base_url: '', effective_base_url: '' }
+    else if (path.endsWith('/pending')) json = pending
     else if (path.endsWith('/claim')) { pending = null; return route.fulfill({ status: 204 }) }
     else if (path.endsWith('/me')) json = { id: 1, username: 'Reviewer', display_name: 'Reviewer', email: 'review@example.test', language: 'en', roles: ['Admin'], is_superuser: true, is_superadmin: true, permissions: ['*'] }
     else if (path.endsWith('/auth/status')) json = { authenticated: true, setup_required: false }

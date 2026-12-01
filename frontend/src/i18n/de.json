@@ -1304,6 +1304,9 @@
     "colFdbContrib": "Einreichung"
   },
   "admin": {
+    "labelQrBaseUrl": "Basis-URL für Etiketten-QR-Codes",
+    "labelQrBaseUrlHint": "Gib die FilaMan-Adresse ein, die Mobilgeräte erreichen können. Ohne Eingabe wird PUBLIC_URL verwendet, falls konfiguriert, sonst die Standardadresse.",
+    "labelQrBaseUrlLoadFailed": "Die Basis-URL für Etiketten-QR-Codes konnte nicht geladen werden. Lade die Seite erneut.",
     "title": "Admin",
     "users": "Benutzer",
     "usersDesc": "Benutzerkonten verwalten",
@@ -2428,6 +2431,7 @@
     "spoolProfileLoaded": "Spulenprofil-Daten geladen"
   },
   "labelDesigner": {
+    "qrEncodedUrl": "Codierte URL",
     "previewSelectedLabels": "Ausgewählte Etiketten ansehen",
     "previousLabel": "Vorheriges Etikett",
     "nextLabel": "Nächstes Etikett",

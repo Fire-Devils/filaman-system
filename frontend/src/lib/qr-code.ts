@@ -13,17 +13,20 @@ export function buildQrUrl(
   templateBase: string,
   entityId: string | number,
   entityPath: 'spools' | 'filaments',
+  baseUrl = '',
+  fallbackOrigin = window.location.origin,
 ) {
-  if (linkMode === 'url' && templateBase.trim()) {
+  for (const candidate of [baseUrl, linkMode === 'url' ? templateBase : '']) {
+    if (!candidate?.trim()) continue
     try {
-      const url = new URL(templateBase.trim())
+      const url = new URL(candidate)
       if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('invalid protocol')
       return `${url.origin}${url.pathname.replace(/\/+$/, '')}/${entityPath}/${encodeURIComponent(String(entityId))}`
     } catch {
-      // Use the current FilaMan origin below.
+      // Continue to the next address or fall back to the current origin.
     }
   }
-  return `${window.location.origin}/${entityPath}/${encodeURIComponent(String(entityId))}`
+  return `${fallbackOrigin}/${entityPath}/${encodeURIComponent(String(entityId))}`
 }
 
 export async function ensureQrCodeLoaded() {

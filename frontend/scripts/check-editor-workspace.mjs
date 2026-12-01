@@ -25,6 +25,9 @@ try {
   await page.route('**/{api,auth}/**', route => {
     const path = new URL(route.request().url()).pathname
     const filament = { id: 10, manufacturer_id: 1, manufacturer: { id: 1, name: 'Logo maker' }, designation: 'Ocean Blue PLA', material: 'PLA', color_name: 'Ocean Blue', color_hex: '0088cc', extruder_temp_range_c: { min: 220, max: 260 }, bed_temp_range_c: { min: 60, max: 80 }, custom_fields: {} }
+    if (path.endsWith('/labels/qr-settings')) {
+      return route.fulfill({ json: { base_url: 'http://192.168.1.50:8080', effective_base_url: 'http://192.168.1.50:8080' } })
+    }
     let data = []
     if (path.endsWith('/me')) data = { id: 1, email: 'layout@example.test', display_name: 'Layout check', language: 'en', roles: ['user'], permissions: [] }
     if (/\/filaments\/\d+$/.test(path)) data = { ...filament, id: Number(path.split('/').at(-1)) }
@@ -63,6 +66,16 @@ try {
       assert.equal(await page.evaluate(() => typeof window.QRCode), 'undefined')
       await surface.locator('[data-label-element-id="logo"]').waitFor()
       await surface.locator('[data-label-element-id="qr"]').click()
+      const [kind, first, second] = path.startsWith('/spools') ? ['spools', 101, 102] : ['filaments', 10, 11]
+      const waitForEncodedUrl = id => page.waitForFunction(expected =>
+        document.querySelector('#freeform-qr-url')?.textContent === expected, `http://192.168.1.50:8080/${kind}/${id}`)
+      await waitForEncodedUrl(first)
+      assert.equal(await page.locator('#freeform-qr-url').evaluate(node => getComputedStyle(node).fontFamily),
+        await page.locator('body').evaluate(node => getComputedStyle(node).fontFamily))
+      await page.getByRole('button', { name: 'Next label' }).click()
+      await waitForEncodedUrl(second)
+      await page.getByRole('button', { name: 'Previous label' }).click()
+      await waitForEncodedUrl(first)
       await page.waitForFunction(() => document.querySelector('#freeform-qr-readability-recommendation')?.textContent.includes('200 DPI:'))
       assert.equal(await page.locator('#freeform-qr-readability-warning').isVisible(), true)
       console.log(`Direct Designer load with cached logo and QR guidance passed: ${path}`)

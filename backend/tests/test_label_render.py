@@ -30,17 +30,25 @@ from app.services.label_preset_v1 import convert_label_preset_data
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("currency", [None, "USD"])
-async def test_label_payload_includes_purchase_currency(auth_client, db_session, monkeypatch, currency):
+@pytest.mark.parametrize(("currency", "qr_base_url", "public_url", "expected_qr_base"), [
+    (None, None, "https://fila.example/proxy", "https://fila.example/proxy"),
+    (None, None, "https://fila.example/" + "a" * 1500, ""),
+    (None, None, "https://fila.example/base?query=value", ""),
+    ("USD", "http://192.168.1.50:8080/fila", "https://fila.example/" + "a" * 1500, "http://192.168.1.50:8080/fila"),
+])
+async def test_label_payload_includes_installation_settings(
+    auth_client, db_session, monkeypatch, currency, qr_base_url, public_url, expected_qr_base,
+):
     from app.api.v1 import labels
 
     client, _ = auth_client
+    monkeypatch.setattr(labels.settings, "public_url", public_url)
     settings = await db_session.get(AppSettings, 1)
     if settings:
         await db_session.delete(settings)
         await db_session.flush()
     if currency:
-        db_session.add(AppSettings(id=1, currency=currency))
+        db_session.add(AppSettings(id=1, currency=currency, label_qr_base_url=qr_base_url))
     manufacturer = Manufacturer(name="Currency")
     db_session.add(manufacturer)
     await db_session.flush()
@@ -59,6 +67,10 @@ async def test_label_payload_includes_purchase_currency(auth_client, db_session,
     assert response.status_code == 200
     payload = renderer.call_args.args[0]
     assert payload["purchaseCurrency"] == (currency or "EUR")
+    assert payload["qrBaseUrl"] == expected_qr_base
+    browser_settings = await client.get("/api/v1/labels/qr-settings")
+    assert browser_settings.json()["effective_base_url"] == expected_qr_base
+    assert payload["spool"]["web_url"] == f"{public_url}/spools/{spool.id}"
     assert payload["spool"]["purchase_price"] == 12.5
 
 

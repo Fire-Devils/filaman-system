@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { canvasToQrImage, ensureQrCodeLoaded, getQrCodeConstructor } from './qr-code'
+import { buildQrUrl, canvasToQrImage, ensureQrCodeLoaded, getQrCodeConstructor } from './qr-code'
+import { loadLabelQrSettings } from './label-qr-settings'
 import { LABEL_EXPORT_DPI } from './label-export'
 import { clearSvgDesignerLabel } from './label-svg/browser'
 import {
@@ -32,6 +33,7 @@ export interface StandardLabelData {
   extraFields: StandardExtraField[]
   /** Override the QR code URL. Defaults to /spools/{id} if omitted. */
   qrUrl?: string
+  entityPath?: 'spools' | 'filaments'
 }
 
 export interface StandardLabelSettings {
@@ -134,6 +136,7 @@ export function buildStandardLabelDataFromFlat(data: {
   multiColorStyle?: unknown
   extraFields?: StandardExtraField[]
   qrUrl?: string
+  entityPath?: 'spools' | 'filaments'
 }): StandardLabelData {
   return {
     id: toStringValue(data.id),
@@ -146,6 +149,7 @@ export function buildStandardLabelDataFromFlat(data: {
     multiColorStyle: toStringValue(data.multiColorStyle),
     extraFields: data.extraFields ?? [],
     qrUrl: data.qrUrl,
+    entityPath: data.entityPath,
   }
 }
 
@@ -275,27 +279,34 @@ export async function renderStandardLabel(options: RenderStandardLabelOptions) {
 
   const qrElement = requiredElement<HTMLElement>(container, '.label-qr')
   setHidden(qrElement, !settings.showQR)
+  delete qrElement.dataset.labelOutputError
   if (settings.showQR) {
-    await ensureQrCodeLoaded()
-    if (options.isStale?.()) return
-    qrElement.innerHTML = ''
-    const url = data.qrUrl ?? `${window.location.origin}/spools/${encodeURIComponent(String(data.id))}`
-    qrElement.style.width = `${qrSizeMm}mm`
-    qrElement.style.height = `${qrSizeMm}mm`
-    const QRCode = getQrCodeConstructor()
-    if (!QRCode) throw new Error('QRCode is not available')
-    new QRCode(qrElement, {
-      text: url,
-      width: getPrintQrPixelSize(qrSizeMm),
-      height: getPrintQrPixelSize(qrSizeMm),
-      colorDark: '#000',
-      colorLight: '#fff',
-      correctLevel: QRCode.CorrectLevel.H,
-    })
-    const canvas = qrElement.querySelector('canvas') as HTMLCanvasElement | null
-    if (canvas) {
-      qrElement.innerHTML = ''
-      qrElement.appendChild(canvasToQrImage(canvas))
+    qrElement.replaceChildren()
+    try {
+      const [{ effective_base_url: baseUrl }] = await Promise.all([loadLabelQrSettings(), ensureQrCodeLoaded()])
+      if (options.isStale?.()) return
+      const url = (!baseUrl && data.qrUrl) || buildQrUrl('spool', '', data.id, data.entityPath ?? 'spools', baseUrl)
+      qrElement.style.width = `${qrSizeMm}mm`
+      qrElement.style.height = `${qrSizeMm}mm`
+      const QRCode = getQrCodeConstructor()
+      if (!QRCode) throw new Error('QRCode is not available')
+      new QRCode(qrElement, {
+        text: url,
+        width: getPrintQrPixelSize(qrSizeMm),
+        height: getPrintQrPixelSize(qrSizeMm),
+        colorDark: '#000',
+        colorLight: '#fff',
+        correctLevel: QRCode.CorrectLevel.H,
+      })
+      const canvas = qrElement.querySelector('canvas') as HTMLCanvasElement | null
+      if (canvas) {
+        qrElement.innerHTML = ''
+        qrElement.appendChild(canvasToQrImage(canvas))
+      }
+    } catch (error) {
+      if (options.isStale?.()) return
+      qrElement.replaceChildren()
+      qrElement.dataset.labelOutputError = error instanceof Error ? error.message : 'Label QR code could not be rendered'
     }
   }
 
