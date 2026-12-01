@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "fix", "text": "Plugins: Nach einer Installation oder einem Update lädt die Plugin-Liste automatisch neu, wenn der Server gerade neu startet, statt einen Fehler anzuzeigen." }
+        ],
+        "en": [
+          { "type": "fix", "text": "Plugins: after an install or update, the plugin list reloads automatically while the server is restarting instead of showing an error." }
+        ]
+      }
+    },
+    {
       "version": "3.1.0",
       "date": "",
       "changes": {
