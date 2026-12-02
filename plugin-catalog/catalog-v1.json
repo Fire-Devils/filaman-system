@@ -108,5 +108,16 @@
     "min_filaman_version": "2.16.0",
     "github_release_url": "https://github.com/RainerBavaria/filaman-stock-alarm/releases/download/v1.5.1/stock_alarm-1.5.1.zip",
     "sha256": "0e55f71a3c4277ef104f3d95ff5e751b37d91cc7767c04bf3526a1318f779dfb"
+  },
+  {
+    "plugin_key": "octoprint_filaman",
+    "name": "OctoPrint",
+    "description": "Shows the tools of an OctoPrint printer and the spools selected for them in the slot view, and selects a spool in OctoPrint when you assign it in FilaMan. Setup also requires the FilaMan plugin in OctoPrint and an OctoPrint API key with the Status and Manage FilaMan permissions. Usage and spool locations are handled by the OctoPrint plugin.",
+    "publisher": "Fire-Devils",
+    "repository_url": "https://github.com/Fire-Devils/FilaMan-OctoPrint-Driver",
+    "version": "0.1.0",
+    "min_filaman_version": "2.14.1",
+    "github_release_url": "https://github.com/Fire-Devils/FilaMan-OctoPrint-Driver/releases/download/v0.1.0/octoprint_filaman-0.1.0.zip",
+    "sha256": "976f1a98dac1f3958f9adb4f336ad0f6ae4628432d43187a4e5732fb7972a471"
   }
 ]
