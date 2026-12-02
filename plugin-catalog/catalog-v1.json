@@ -60,10 +60,10 @@
     "description": "Development preview of source-backed filament and spool research in FilaMan. Connect an OpenAI-compatible model endpoint for model-assisted research and chat.",
     "publisher": "akira69",
     "repository_url": "https://github.com/akira69/filabrain",
-    "version": "0.1.29",
+    "version": "0.1.30",
     "min_filaman_version": "2.2.2",
-    "github_release_url": "https://github.com/akira69/filabrain/releases/download/v0.1.29-preview.1/filabrain-0.1.29.zip",
-    "sha256": "7f81666c6be3a7d2e6efd081f43cd93238d550f115998e3e4dd99d455df76c54"
+    "github_release_url": "https://github.com/akira69/filabrain/releases/download/v0.1.30-preview.1/filabrain-0.1.30.zip",
+    "sha256": "529f4243b4f6bf698362022661350f8614434ea47bf012612fd7ceb54962e1bb"
   },
   {
     "plugin_key": "spoolmanscale",
