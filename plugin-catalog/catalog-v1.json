@@ -82,10 +82,10 @@
     "description": "Deducts the filament of Bambu Lab prints from the matching FilaMan spools and keeps a print history with plate previews. Needs the Bambu Lab driver plugin with the printer set up, and one restart of FilaMan after the first install. Do not combine with Bambuddy's usage tracking on the same printer.",
     "publisher": "Niko11111",
     "repository_url": "https://github.com/Niko11111/FilaManBambuUsage",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "min_filaman_version": "2.0.6",
-    "github_release_url": "https://github.com/Niko11111/FilaManBambuUsage/releases/download/v1.0.0/bambu_usage-1.0.0.zip",
-    "sha256": "70db18b5c7be8e3f4059a1df47a1e531335b8dfa04bf601788ddcfee0313a1de"
+    "github_release_url": "https://github.com/Niko11111/FilaManBambuUsage/releases/download/v1.1.0/bambu_usage-1.1.0.zip",
+    "sha256": "4d4c359e4560e120dd783672ceb932f92362d524b0fc657636c387acb268be10"
   },
   {
     "plugin_key": "centauri_cc1",
