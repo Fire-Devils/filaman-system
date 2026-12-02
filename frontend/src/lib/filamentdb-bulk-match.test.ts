@@ -163,6 +163,8 @@ describe('bulk match logic', () => {
     expect(html).toContain('Blue')
     expect(html).toContain('1.75')
     expect(html).toContain('50 %')
+    expect(html).toContain('fdb-cmp-diff')
+    expect(html).toContain('≠')
   })
 
   it('shows an empty note when nothing is left to match', () => {

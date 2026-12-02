@@ -7,6 +7,7 @@ import { ApiError, api } from './api'
 import { getMe, hasPermission } from './auth'
 import { escapeHtml } from './extra-fields'
 import { FILAMENTDB_SITE_URL } from './filamentdb-lookup'
+import { bindCompare, renderCompareBox, renderMatchInfo } from './filamentdb-match-compare'
 import { bindFormDialog } from './form-dialog'
 import { t } from './i18n'
 
@@ -475,11 +476,26 @@ export function matchScoreBadge(score: number | undefined): string {
   return `<span class="fdb-score ${strong ? 'fdb-score-strong' : 'fdb-score-weak'}" data-fdb-score="${pct}">${escapeHtml(t('fdbContrib.matchScore', { score: pct }))}</span>`
 }
 
+/** Eigene Werte (Beitrags-Payload) nach Vergleichsfeld; der Hersteller-/Materialname kommt aus `display`. */
+export function localCompareValues(type: ContribType, payload: Record<string, unknown>, display?: Record<string, string>): Record<string, unknown> {
+  if (type === 'manufacturer') return { name: payload.name, website: payload.website }
+  return {
+    ...payload,
+    manufacturer: display?.manufacturer_id,
+    material: display?.material_id ?? display?.new_material,
+  }
+}
+
 /** Auffälliger Block „Ähnliche Einträge“: steht ganz oben, damit keine Duplikate gesendet werden. */
-function renderMatchesBlock(matches: ContribMatch[]): string {
+function renderMatchesBlock(matches: ContribMatch[], type: ContribType): string {
   const e = escapeHtml
-  const items = matches.map(m => `<li class="fdb-match"><span class="fdb-match-label">${e(m.label ?? `#${m.id}`)} ${matchScoreBadge(m.score)}</span>
-      <button type="button" class="fm-btn fm-btn-fdb fm-btn-sm" data-fdb-link="${Number(m.id)}">${e(t('fdbContrib.thisIsIt'))}</button></li>`).join('')
+  const comparable = type === 'filament' || type === 'manufacturer'
+  const items = matches.map(m => {
+    const link = `<button type="button" class="fm-btn fm-btn-fdb fm-btn-sm" data-fdb-link="${Number(m.id)}">${e(t('fdbContrib.thisIsIt'))}</button>`
+    const info = comparable ? renderMatchInfo(type, m) : ''
+    if (!comparable) return `<li class="fdb-match"><span class="fdb-match-label">${e(m.label ?? `#${m.id}`)} ${matchScoreBadge(m.score)}</span>${link}</li>`
+    return `<li class="fdb-match fdb-match-stack"><span class="fdb-match-label">${e(m.label ?? `#${m.id}`)} ${matchScoreBadge(m.score)}</span>${info}${renderCompareBox('data-fdb-cmp', `${type}:${Number(m.id)}`, link)}</li>`
+  }).join('')
   return `<div class="fdb-matches fdb-matches-alert" role="status"><div class="fdb-matches-head"><span class="fdb-matches-icon" aria-hidden="true">⚠</span><strong class="fdb-matches-title">${e(t('fdbContrib.matchesTitle'))}</strong></div><p class="fdb-matches-hint">${e(t('fdbContrib.matchesHint'))}</p><ul>${items}</ul></div>`
 }
 
@@ -503,7 +519,7 @@ export function renderPreviewBody(preview: ContribPreview): string {
     parts.push(`<div class="fm-alert-error" role="alert"><strong>${e(t('fdbContrib.blockersTitle'))}</strong><ul>${items}</ul></div>`)
   }
 
-  if (preview.matches.length) parts.push(renderMatchesBlock(preview.matches))
+  if (preview.matches.length) parts.push(renderMatchesBlock(preview.matches, preview.type))
 
   if (preview.dependencies.length) {
     const items = preview.dependencies.map(d => `<li>${e(t(`fdbContrib.types.${d.type}`))}: ${e(d.label)}</li>`).join('')
@@ -577,6 +593,14 @@ export async function openContributeDialog(options: ContributeDialogOptions): Pr
     return
   }
   body.innerHTML = renderPreviewBody(preview)
+  if (preview.type === 'filament' || preview.type === 'manufacturer') {
+    const compareType = preview.type
+    bindCompare(body, 'data-fdb-cmp', box => {
+      const id = Number((box.getAttribute('data-fdb-cmp') ?? '').split(':')[1])
+      const match = preview.matches.find(m => m.id === id)
+      return match ? { type: compareType, match, local: localCompareValues(compareType, preview.payload, preview.display) } : null
+    })
+  }
   submit.textContent = t(preview.matches.length ? 'fdbContrib.submitAnyway' : 'fdbContrib.submit')
   submit.classList.toggle('hidden', preview.blockers.length > 0)
   const hint = preview.matches.length && !preview.blockers.length

@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "improved", "text": "FilaMan-DB: Ähnliche Einträge im Sende-Dialog zeigen jetzt Hersteller, Material, Durchmesser, Farbe und Artikelnummer. Über „Vergleichen“ siehst du alle Felder neben deinem Eintrag, Abweichungen sind markiert, und erst dort wählst du „Das ist es“. Der Massenabgleich zeigt denselben vollständigen Vergleich." }
+        ],
+        "en": [
+          { "type": "improved", "text": "FilaMan-DB: similar entries in the send dialog now show manufacturer, material, diameter, color and SKU. \"Compare\" lists every field next to your entry with differences marked, and that is where you pick \"This is it\". Bulk matching shows the same full comparison." }
+        ]
+      }
+    },
+    {
       "version": "3.2.0",
       "date": "",
       "changes": {
