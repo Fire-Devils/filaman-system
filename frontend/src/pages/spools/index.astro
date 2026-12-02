@@ -37,7 +37,7 @@ import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
     </div>
   </div>
   
-  <InventoryTableToolbar>
+  <InventoryTableToolbar showGrouping>
     <div class="fm-inventory-query">
       <div class="fm-filter-search-wrap">
         <input
@@ -49,10 +49,6 @@ import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
         />
         <button id="filter-search-clear" class="fm-filter-search-clear" type="button" aria-label="Clear search" title="Clear search" data-i18n-aria-label="common.clearSearch" data-i18n-title="common.clearSearch">&times;</button>
       </div>
-      <label id="filter-group-control" class="fm-column-group-control">
-        <input type="checkbox" id="filter-group" class="fm-checkbox" />
-        <span data-i18n="spools.groupByFilament">Group by Filament</span>
-      </label>
       <label id="filter-hide-sealed-control" class="fm-column-group-control">
         <input type="checkbox" id="filter-hide-sealed" class="fm-checkbox" />
         <span data-i18n="spools.hideSealed">Hide sealed spools</span>
@@ -198,6 +194,7 @@ import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
     import {
       bindTableFilterControls,
       initHeaderColumnFilters,
+      inventoryColorGroup,
       isMissingExtraFieldSort,
       isColumnFilterActive,
       matchesColumnFilter,
@@ -215,6 +212,7 @@ import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
     import { getAbortSignal, isAbortError } from '../../lib/abort'
     import { initInventoryScroll, inventoryApiPages, inventoryLocalPages, inventoryUnfilteredTotal } from '../../lib/inventory-scroll'
     import { colorFilterParams, fetchAllPages } from '../../lib/api'
+    import { focusSearchIfGroupHeadingFocused, initTableGrouping, renderTableGroups, restoreGroupColumn } from '../../lib/table-grouping'
     import { colorFilterFromIds } from '../../lib/color-library-links'
     import type { AppDialogs } from '../../lib/form-dialog'
     import { mountPanel } from '../../lib/panel-navigation'
@@ -276,7 +274,7 @@ import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
     }
     const spoolList = initInventoryScroll<Spool>(
       document.getElementById('spools-table')!, 'spools.spoolCount', renderSpools, updateBulkBar, panelSignal,
-      () => ({ columns: columnFilters, sort: { key: sortKey, direction: sortDirection }, group: getFilterValues().groupBy }),
+      () => ({ columns: columnFilters, sort: { key: sortKey, direction: sortDirection }, group: grouping?.active ?? null }),
     )
     let activeDevices: { id: number; name: string; ip_address: string }[] = []
     let sortKey: string | null = null
@@ -302,7 +300,7 @@ import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
       manufacturer?: string | string[]
       material?: string | string[]
       columns?: Record<string, ColumnFilterValue>
-      group?: boolean
+      group?: string | boolean | null
     } | null = null
     try {
       const sf = localStorage.getItem('filaman-filters-spools')
@@ -458,7 +456,7 @@ import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
       const subgroups = getMultiFilterValues('subgroup')
       const refillValues = getMultiFilterValues('refill')
       const refill = refillValues.length === 1 ? refillValues[0] : null
-      const groupBy = (document.getElementById('filter-group') as HTMLInputElement).checked
+      const groupBy = grouping?.active ?? null
       return { search, statusIds, locationIds, manufacturerIds, materials, subgroups, refill, groupBy }
     }
 
@@ -735,9 +733,9 @@ import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
           ? inventoryLocalPages(async () => {
               const { items } = await fetchAllPages<Spool>(`/api/v1/spools?${params}`)
               return sortSpools(hasLocalColumnFilters() ? filterSpools(items) : items)
-            }, groupBy, () => inventoryUnfilteredTotal('/api/v1/spools'), !!search || hideSealedInput.checked || Object.values(columnFilters).some(isColumnFilterActive))
+            }, !!groupBy, () => inventoryUnfilteredTotal('/api/v1/spools'), !!search || hideSealedInput.checked || Object.values(columnFilters).some(isColumnFilterActive))
           : inventoryApiPages<Spool>('/api/v1/spools', params)
-        if (!await spoolList.load(source, reset, groupBy ? renderGroupedSpools : renderSpools)) return
+        if (!await spoolList.load(source, reset, groupBy ? items => renderGroupedSpools(items, groupBy) : renderSpools)) return
         localStorage.setItem('filaman-filters-spools', JSON.stringify({ columns: columnFilters, group: groupBy }))
       } catch (error) {
         console.error('Failed to load spools:', error)
@@ -773,7 +771,7 @@ import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
       return fil.colors.map((fc) => {
         const c = fc.color
         if (!c) return ''
-        return `<span title="${fc.display_name_override || c.name}" style="display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: ${toColorSwatchBackground(c.hex_code)}; border: 1px solid var(--border); vertical-align: middle; margin-right: 2px;"></span>`
+        return `<span title="${escapeHtml(fc.display_name_override || c.name)}" style="display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: ${toColorSwatchBackground(c.hex_code)}; border: 1px solid var(--border); vertical-align: middle; margin-right: 2px;"></span>`
       }).join('')
     }
 
@@ -890,91 +888,38 @@ import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
       splReorder.applyOrder()
     }
 
-    function renderGroupedSpools(spools: Spool[]) {
+    function renderGroupedSpools(spools: Spool[], column: keyof typeof groupColumns) {
       const tbody = document.getElementById('spools-table')!
-
-      if (spools.length === 0) {
-        const { search } = getFilterValues()
-        const hasFilters = search || Object.values(columnFilters).some(isColumnFilterActive)
-        tbody.innerHTML = `
-          <tr>
-            <td colspan="20" style="text-align: center; color: var(--text-muted);">
-              ${hasFilters ? t('spools.noResults') : `${t('spools.noSpools')} <a href="/spools/new" style="color: var(--accent);">${t('spools.addOne')}</a>.`}
-            </td>
-          </tr>
-        `
-        return
+      if (!spools.length) {
+        focusSearchIfGroupHeadingFocused(tbody)
+        return renderSpools(spools)
       }
-
-      // Group by filament_id + color combination (same filament = same color + material)
-      const groups = new Map<string, { label: string; colorDots: string; manufacturer: string; material: string; spools: Spool[] }>()
-
-      spools.forEach(s => {
-        const fil = getFilamentForSpool(s)
-        const groupKey = String(s.filament_id)
-        if (!groups.has(groupKey)) {
-          const colorDots = getColorDots(s)
-          groups.set(groupKey, {
-            label: fil ? `${fil.designation} (${fil.material_type})` : `#${s.filament_id}`,
-            colorDots,
-            manufacturer: getManufacturerName(s),
-            material: getMaterialType(s),
-            spools: [],
-          })
-        }
-        groups.get(groupKey)!.spools.push(s)
-      })
-
-      let html = ''
-      let groupIdx = 0
       const emptyStatusId = statuses.find(status => status.key === 'empty')?.id
-      groups.forEach(group => {
-        const gid = `group-${groupIdx}`
-        const { total, unknownCount } = summarizeRemainingWeight(group.spools.filter(spool => spool.status_id !== emptyStatusId))
+      renderTableGroups(tbody, spools, spool => {
+        switch (column) {
+          case 'filament': return { key: String(spool.filament_id), label: getFilamentName(spool) }
+          case 'manufacturer': return { key: String(spool.filament?.manufacturer_id ?? ''), label: getManufacturerName(spool) }
+          case 'material': {
+            const material = getMaterialType(spool)
+            return { key: material, label: material }
+          }
+          case 'colors': return inventoryColorGroup(filamentColorValues(getFilamentForSpool(spool), 'hex_code'))
+          case 'status': return { key: String(spool.status_id), label: getStatusLabel(spool.status_id) }
+          case 'location': return { key: String(spool.location_id ?? ''), label: getLocationName(spool.location_id) }
+        }
+      }, renderSpoolRow, group => {
+        const { total, unknownCount } = summarizeRemainingWeight(group.filter(spool => spool.status_id !== emptyStatusId))
         const weightText = formatRemainingWeight(total, unknownCount, true)
-        html += `
-          <tr data-group="${gid}" style="background: var(--group-header-bg); font-weight: 600; cursor: pointer; user-select: none; border-left: 3px solid var(--group-header-border);" onmouseenter="this.style.background='var(--group-header-bg-hover)'" onmouseleave="this.style.background='var(--group-header-bg)'">
-            <td colspan="20" style="padding: 10px 12px; color: var(--text);">
-              <div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px;">
-                <span data-toggle="${gid}">&#9660; ${group.colorDots} ${group.label}</span>
-                <span style="font-weight: 400; color: var(--text-muted); font-size: 0.85rem;">${group.manufacturer} &middot; ${group.material} &middot; ${t('spools.spoolsInGroup', { count: group.spools.length })}</span>
-                <span style="font-size: 0.85rem; font-variant-numeric: tabular-nums;" title="${escapeHtml(t('spools.groupRemaining'))}">${escapeHtml(weightText)}</span>
-              </div>
-            </td>
-          </tr>
-        `
-        group.spools.forEach(s => {
-          html += renderSpoolRow(s).replace('<tr ', `<tr data-group-row="${gid}" `)
-        })
-        groupIdx++
-      })
-
-      tbody.innerHTML = html
+        const filamentDetails = column === 'filament'
+          ? `${getColorDots(group[0])} ${escapeHtml(getManufacturerName(group[0]))} &middot; ${escapeHtml(getMaterialType(group[0]))} &middot; `
+          : ''
+        return `<span class="fm-table-group-count">${filamentDetails}${t(group.length === 1 ? 'spools.spoolsInGroupOne' : 'spools.spoolsInGroup', { count: group.length })}</span>
+          <span class="fm-table-group-weight" title="${escapeHtml(t('spools.groupRemaining'))}">${escapeHtml(weightText)}</span>`
+      }, updateBulkBar, column)
       translatePage()
       splReorder.applyOrder()
-
-      // Wire up group toggle
-      tbody.querySelectorAll('tr[data-group]').forEach(header => {
-        header.addEventListener('click', () => {
-          const gid = (header as HTMLElement).dataset.group!
-          const toggle = header.querySelector(`span[data-toggle]`) as HTMLElement
-          const rows = tbody.querySelectorAll(`tr[data-group-row="${gid}"]`)
-          const isCollapsed = toggle.dataset.collapsed === 'true'
-          
-          if (isCollapsed) {
-            toggle.dataset.collapsed = 'false'
-            toggle.innerHTML = toggle.innerHTML.replace('&#9654;', '&#9660;').replace('\u25B6', '\u25BC')
-            rows.forEach(r => (r as HTMLElement).hidden = false)
-          } else {
-            toggle.dataset.collapsed = 'true'
-            toggle.innerHTML = toggle.innerHTML.replace('&#9660;', '&#9654;').replace('\u25BC', '\u25B6')
-            rows.forEach(r => (r as HTMLElement).hidden = true)
-          }
-          updateBulkBar()
-        })
-      })
     }
-    
+
     function setupHeaderFilters() {
       const table = document.querySelector('.fm-table') as HTMLTableElement | null
       if (!table) return
@@ -1175,8 +1120,20 @@ import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
       if (changed) window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
     }
 
+    const groupColumns = {
+      filament: t('spools.filament'),
+      manufacturer: t('spools.manufacturer'),
+      material: t('spools.material'),
+      colors: t('filaments.colors'),
+      status: t('spools.status'),
+      location: t('spools.location'),
+    }
+    const clearGroup = document.querySelector<HTMLButtonElement>('[data-clear-group]')
+    let grouping: ReturnType<typeof initTableGrouping<keyof typeof groupColumns>> | null = null
+
     const updateFilterResets = bindTableFilterControls({
       signal: panelSignal,
+      grouping: { isActive: () => !!grouping?.active, clear: () => grouping?.clear() },
       hasColumnFilters: () => hideSealedInput.checked || (splHeaderFilters !== null && Object.values(columnFilters).some(isColumnFilterActive)),
       onApply: applyFiltersAndRender,
       onClearColumns: () => {
@@ -1295,15 +1252,18 @@ import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
     // ── End Column Visibility ──────────────────────────────────────────
 
     setupSortableHeaders()
-    // Restore group checkbox from saved state
-    if (spoolList.view?.group ?? savedFilterState?.group) {
-      (document.getElementById('filter-group') as HTMLInputElement).checked = true
-      updateFilterResets()
-    }
     Promise.all([initCurrency(), loadSpoolExtraFieldColumns(), loadActiveDevices()])
       .then(async () => {
         if (panelSignal.aborted) return
         setupHeaderFilters()
+        grouping = clearGroup && initTableGrouping(
+          document.querySelector<HTMLTableElement>('.fm-table')!,
+          clearGroup,
+          groupColumns,
+          restoreGroupColumn(spoolList.view ? spoolList.view.group : savedFilterState?.group, groupColumns, 'filament'),
+          applyFiltersAndRender,
+          panelSignal,
+        )
         await loadSpoolStatuses()
         if (!panelSignal.aborted) await loadFilters()
         if (!panelSignal.aborted) applyUrlColorFilter()

@@ -9,7 +9,7 @@ type Render<T> = (items: T[], append: boolean) => void
 type InventoryView = {
   columns: Record<string, ColumnFilterValue>
   sort: { key: string | null; direction: 'asc' | 'desc' | null }
-  group?: boolean
+  group?: string | boolean | null
 }
 type ListHistory<T> = { top: number; windowTop: number; search?: string; data: T }
 

@@ -74,6 +74,7 @@ export type TableFilterControlOptions = {
   onClearColumns: () => void
   onClearAll?: () => void
   hasColumnFilters?: () => boolean
+  grouping?: { isActive: () => boolean; clear: () => void }
   debounceMs?: number
   signal?: AbortSignal
 }
@@ -264,6 +265,45 @@ function colorDefaults(mode: 'none' | 'color' = 'none'): ColorFilterValue {
   return { type: 'color', mode, hueFrom: 10, hueTo: 45, saturationFrom: 10, saturationTo: 100, valueFrom: 16, valueTo: 100, valuePreview: 100, includeTransparent: false }
 }
 
+const chromaticPresetBounds = { saturationFrom: 10, saturationTo: 100, valueFrom: 16, valueTo: 100 }
+const colorGroupingBounds = { ...colorDefaults('color'), ...chromaticPresetBounds, includeTransparent: true }
+const neutralGroupSwatches = { black: '#000000', grey: '#808080', white: '#ffffff' } as const
+
+export function inventoryColorGroup(hexes: string[]) {
+  const families = new Set<string>()
+  let hasSwatch = false
+  let hasClear = false
+  for (const hex of hexes) {
+    const sample = parseColorSample(hex)
+    if (!sample) continue
+    if (sample.transparent && sample.hex.endsWith('00')) {
+      hasClear = true
+      continue
+    }
+    hasSwatch = true
+    const neutral = (Object.keys(neutralGroupSwatches) as ColorNeutral[]).find(mode =>
+      sampleMatches(sample, { ...colorGroupingBounds, mode }, 0))
+    if (neutral) {
+      families.add(neutral)
+      continue
+    }
+    const chromatic = COLOR_CHROMATIC_PRESETS.find(preset =>
+      sample.hue !== preset.hueTo && sampleMatches(sample, {
+        ...colorGroupingBounds, ...preset,
+      }, 0))
+    if (chromatic) families.add(chromatic.key)
+  }
+
+  const key = families.size > 1 ? 'multicolor' : [...families][0] ?? (hasSwatch ? 'other' : hasClear ? 'clear' : 'none')
+  const index = COLOR_CHROMATIC_PRESETS.findIndex(preset => preset.key === key)
+  if (index !== -1) {
+    const preset = COLOR_CHROMATIC_PRESETS[index]
+    return { key, order: index, swatch: preset.swatch, label: t(`filters.preset${key[0].toUpperCase()}${key.slice(1)}`) }
+  }
+  const order = ['black', 'white', 'grey', 'multicolor', 'other', 'clear', 'none'].indexOf(key) + COLOR_CHROMATIC_PRESETS.length
+  return { key, order, swatch: neutralGroupSwatches[key as ColorNeutral], label: t(`grouping.color.${key}`) }
+}
+
 function colorPresetFor(value: ColumnFilterValue): ColorPreset {
   if (value.type !== 'color' || value.mode === 'none') return 'color'
   if (value.mode !== 'color') return value.mode
@@ -449,6 +489,7 @@ export function bindTableFilterControls({
   onClearColumns,
   onClearAll = onClearColumns,
   hasColumnFilters,
+  grouping,
   debounceMs = 250,
   signal,
 }: TableFilterControlOptions): () => void {
@@ -472,7 +513,7 @@ export function bindTableFilterControls({
   function updateResets() {
     const columnsActive = hasColumnFilters?.() ?? false
     showReset(clearColumns, columnsActive, document.getElementById('btn-columns') ?? document.querySelector<HTMLElement>('.fm-header-filter-trigger'))
-    showReset(clearAll, columnsActive || !!search?.value.trim() || !!group?.checked, search)
+    showReset(clearAll, columnsActive || !!search?.value.trim() || !!group?.checked || !!grouping?.isActive(), search)
   }
 
   updateResets()
@@ -500,6 +541,7 @@ export function bindTableFilterControls({
     cancelSearchDebounce()
     if (search) search.value = ''
     if (group) group.checked = false
+    grouping?.clear()
     onClearAll()
     updateResets()
   })
@@ -1441,10 +1483,7 @@ function buildColorControls(state: FilterState, parent: HTMLElement = state.pane
         mode: 'color',
         hueFrom: preset.hueFrom,
         hueTo: preset.hueTo,
-        saturationFrom: 10,
-        saturationTo: 100,
-        valueFrom: 16,
-        valueTo: 100,
+        ...chromaticPresetBounds,
         valuePreview: 100,
       })
       state.colorPreset = preset.key

@@ -1,15 +1,22 @@
 ---
 import InventoryFilterReset from './InventoryFilterReset.astro'
 
-interface Props { scope?: 'all' | 'columns'; showColumns?: boolean }
-const { scope = 'all', showColumns = true } = Astro.props
+interface Props { scope?: 'all' | 'columns'; showColumns?: boolean; showGrouping?: boolean }
+const { scope = 'all', showColumns = true, showGrouping = false } = Astro.props
 ---
 
 <div class="fm-inventory-toolbar">
   <slot />
   <div class="fm-inventory-results">
     <div data-inventory-count role="status"></div>
-    <InventoryFilterReset scope={scope} />
+    {showGrouping ? (
+      <div class="fm-inventory-filter-controls">
+        <button type="button" class="fm-btn fm-btn-outline fm-clear-group" data-clear-group hidden>
+          <span></span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+        <InventoryFilterReset scope={scope} />
+      </div>
+    ) : <InventoryFilterReset scope={scope} />}
   </div>
   {showColumns && <div class="col-picker-wrap">
     <button id="btn-columns" type="button" class="fm-btn fm-btn-outline">

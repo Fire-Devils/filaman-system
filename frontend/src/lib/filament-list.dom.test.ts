@@ -10,10 +10,11 @@ import { formatRemainingWeight } from './remaining-weight'
 import { columnClassName } from './column-key'
 import { fdbContribCell, fdbLinkCell, isFdbLinked, protectionOf, rowSendMode, sendButtonLabel } from './filamentdb-contrib'
 import { tableAction } from './table-actions'
+import { renderTableGroups } from './table-grouping'
 
 const source = readFileSync('src/pages/filaments/index.astro', 'utf8')
 const script = source.slice(source.indexOf('    function renderColorDots'), source.indexOf('    function setupHeaderFilters'))
-const render = new Function('escapeHtml', 'formatNumericRange', 'toColorSwatchBackground', 'formatPrice', 'formatRemainingWeight', 'getExtraFieldColumnValue', 'renderExtraFieldColumn', 'columnClassName', 'fdbLinkCell', 'fdbContribCell', 'protectionOf', 'isFdbLinked', 'rowSendMode', 'sendButtonLabel', 'tableAction', `
+const render = new Function('escapeHtml', 'formatNumericRange', 'toColorSwatchBackground', 'formatPrice', 'formatRemainingWeight', 'getExtraFieldColumnValue', 'renderExtraFieldColumn', 'columnClassName', 'fdbLinkCell', 'fdbContribCell', 'protectionOf', 'isFdbLinked', 'rowSendMode', 'sendButtonLabel', 'tableAction', 'renderTableGroups', `
   const selectedFilamentIds = new Set(), filamentContribEntries = new Map(), filamentLinkIssues = new Map(), getCurrency = () => 'EUR', t = () => '', inStockActive = () => false;
   const compactPicker = false, selectForSpool = false, createFilamentHref = '/filaments/new', updateBulkBar = () => {};
   const showRowActions = true, filamentColumnCount = 36, canEditFilament = false, canDeleteFilament = false, filamentContribReady = true;
@@ -22,8 +23,8 @@ const render = new Function('escapeHtml', 'formatNumericRange', 'toColorSwatchBa
   const filReorder = { applyOrder() {} }, filResize = { refreshColumns() {} };
   ${transpileModule(script, {}).outputText}
   const setCanContribute = value => { fdbCanContribute = value };
-  return { renderFilaments, renderGroupedFilaments, filamentContribEntries, setCanContribute };
-`)(escapeHtml, formatNumericRange, toColorSwatchBackground, formatPrice, formatRemainingWeight, getExtraFieldColumnValue, renderExtraFieldColumn, columnClassName, fdbLinkCell, fdbContribCell, protectionOf, isFdbLinked, rowSendMode, sendButtonLabel, tableAction)
+  return { renderFilaments, renderGroupedFilaments: items => renderGroupedFilaments(items, 'manufacturer'), filamentContribEntries, setCanContribute };
+`)(escapeHtml, formatNumericRange, toColorSwatchBackground, formatPrice, formatRemainingWeight, getExtraFieldColumnValue, renderExtraFieldColumn, columnClassName, fdbLinkCell, fdbContribCell, protectionOf, isFdbLinked, rowSendMode, sendButtonLabel, tableAction, renderTableGroups)
 
 afterEach(() => {
   document.body.innerHTML = ''
@@ -48,9 +49,9 @@ it.each(['renderFilaments', 'renderGroupedFilaments'])('%s renders stored text w
   expect(document.querySelector('.col-ams')?.textContent).toBe(`${text}, AMS`)
   expect(document.querySelectorAll('img')).toHaveLength(1)
   expect(document.querySelector('img')?.getAttribute('src')).toBe(attribute)
-  expect(document.querySelectorAll('[onload], svg, script')).toHaveLength(0)
+  expect(document.querySelectorAll('[onload], svg:not([aria-hidden]), script')).toHaveLength(0)
   expect(document.querySelector('.col-colors span')?.getAttribute('title')).toBe(attribute)
-  const group = document.querySelector<HTMLElement>('tr[data-group]')
+  const group = document.querySelector<HTMLButtonElement>('tr[data-group] button')
   group?.click()
   group?.click()
   expect(document.querySelectorAll('img')).toHaveLength(1)
