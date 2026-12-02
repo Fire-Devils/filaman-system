@@ -15,9 +15,9 @@ export function getStaticPaths() {
 ---
 
 <Layout title="FilaMan - Filament">
-  <div class="detail-page-toolbar">
-    <div class="detail-toolbar-back"><a href="/filaments" class="detail-back-link" data-inventory-back>&larr; <span data-i18n="filaments.backToFilaments">Back to Filaments</span></a>
-      <span id="unsaved-changes-status" class="filament-change-pill hidden" role="status" aria-live="polite" data-i18n="filaments.changed">Changed</span></div>
+  <div class="detail-page-toolbar filament-detail-toolbar">
+    <div class="detail-toolbar-back"><a href="/filaments" class="detail-back-link" data-inventory-back aria-label="Back to Filaments" data-i18n-aria-label="filaments.backToFilaments">&larr; <span data-i18n="filaments.backToFilaments">Back to Filaments</span></a>
+      <span id="unsaved-changes-status" class="filament-change-pill hidden" role="status" aria-live="polite" title="Changed" data-i18n-title="filaments.changed" data-i18n="filaments.changed">Changed</span></div>
     <div id="filament-page-actions"></div>
     <div id="filament-form-actions" class="hidden"><FilamentFormActions mode="edit" cancelHref="/filaments" /></div>
     <DetailScrollIdentity />

@@ -2986,6 +2986,28 @@ html.sidebar-collapsed .fm-logo-text {
 .detail-back-link:hover { text-decoration: underline; }
 .detail-page-actions.hidden { display: none; }
 .detail-page-actions { display: flex; align-items: center; justify-content: flex-end; flex: 0 0 auto; gap: 8px; margin-left: auto; }
+.filament-detail-toolbar > #filament-form-actions:not(.hidden) { min-inline-size: 0; margin-inline-start: auto; }
+.filament-detail-toolbar #filament-form-actions .detail-page-actions { flex-wrap: wrap; justify-content: flex-end; }
+.filament-detail-toolbar #filament-form-actions [data-plugin-hook-actions] > button.fm-btn {
+  max-inline-size: 100%; white-space: normal; overflow-wrap: anywhere;
+}
+@media (max-width: 420px) {
+  .filament-detail-toolbar:has(> #filament-form-actions:not(.hidden)) { gap: 4px; padding-inline-end: var(--page-gutter); }
+  .filament-detail-toolbar #filament-form-actions .detail-page-actions { gap: 2px; }
+  .filament-detail-toolbar #filament-form-actions .fm-btn { padding-inline: 4px; }
+  .filament-detail-toolbar .detail-toolbar-back { gap: 2px; }
+  .filament-detail-toolbar .detail-toolbar-back .filament-change-pill {
+    inline-size: 6px; min-block-size: 0; block-size: 6px; padding: 0; border: 0;
+    background: var(--accent); color: transparent; overflow: hidden;
+  }
+  .filament-detail-toolbar:has(> #filament-form-actions:not(.hidden)) > :is(.fm-help-btn, .fm-help-menu) { margin-inline-start: 0; }
+  .filament-detail-toolbar:has(> #filament-form-actions:not(.hidden) [data-plugin-hook-actions] > button.fm-btn)
+    > :is(.detail-toolbar-back, .fm-help-btn, .fm-help-menu) { align-self: flex-start; }
+  .filament-detail-toolbar:has(> #filament-form-actions:not(.hidden)) .detail-back-link {
+    display: inline-flex; align-items: center; justify-content: center; min-inline-size: 24px; min-block-size: 40px;
+  }
+  .filament-detail-toolbar:has(> #filament-form-actions:not(.hidden)) .detail-back-link span { display: none; }
+}
 .detail-scroll-identity { position: absolute; top: 100%; inset-inline: 0; display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 var(--page-gutter); min-width: 0; overflow: hidden; background: var(--bg-elevated); border-bottom: 1px solid var(--border); font-size: .75rem; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 140ms ease, visibility 0s linear 140ms; }
 .detail-scroll-identity.is-visible { opacity: 1; visibility: visible; pointer-events: auto; transition-delay: 0s; }
 .detail-scroll-swatch { flex: 0 0 36px; width: 36px; height: 10px; border: 1px solid var(--border); border-radius: 999px; }
