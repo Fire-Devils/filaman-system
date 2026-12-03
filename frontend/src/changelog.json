@@ -5,10 +5,14 @@
       "date": "",
       "changes": {
         "de": [
-          { "type": "feature", "text": "Neuigkeiten: Neue Seite „Neuigkeiten“ mit Ankündigungen aus der FilaMan-DB (neue Funktionen, Plugins, Releases). Ein Briefumschlag-Knopf im Seitenkopf neben dem Hilfe-Knopf führt zur Seite und zeigt die Zahl ungelesener Meldungen, wichtige Meldungen erscheinen einmalig als Hinweis auf dem Dashboard. Gelesen wird pro Benutzer gemerkt. Die Anfrage enthält keine Daten über deine Installation, und ein Administrator kann den Abruf unter Admin > Anwendungseinstellungen ausschalten." }
+          { "type": "feature", "text": "Neuigkeiten: Neue Seite „Neuigkeiten“ mit Ankündigungen aus der FilaMan-DB (neue Funktionen, Plugins, Releases). Ein Briefumschlag-Knopf im Seitenkopf neben dem Hilfe-Knopf führt zur Seite und zeigt die Zahl ungelesener Meldungen, wichtige Meldungen erscheinen einmalig als Hinweis auf dem Dashboard. Gelesen wird pro Benutzer gemerkt. Die Anfrage enthält keine Daten über deine Installation, und ein Administrator kann den Abruf unter Admin > Anwendungseinstellungen ausschalten." },
+          { "type": "feature", "text": "Spulen und Filamente: Neben Sortieren und Filtern lassen sich die Listen jetzt nach einer Spalte gruppieren, etwa nach Farbe, Hersteller oder Lagerort. Gruppen lassen sich einklappen, die Gruppierung bleibt in gespeicherten Ansichten erhalten, und bei Spulen zeigt jede Gruppe das Restgewicht. (#330)" },
+          { "type": "fix", "text": "Filament bearbeiten: Mit installiertem Plugin bleiben „Zurück“, „Speichern“ und „Abbrechen“ auch auf schmalen Bildschirmen erreichbar, und die Knöpfe verrutschen nicht mehr, wenn das Plugin-Fenster angedockt ist. (#329)" }
         ],
         "en": [
-          { "type": "feature", "text": "News: new \"News\" page with announcements from the FilaMan-DB (new features, plugins, releases). An envelope button in the page header next to the help button opens the page and shows the number of unread items and important items appear once as a notice on the dashboard. The read state is stored per user. The request carries no data about your installation, and an administrator can switch the fetch off under Admin > Application Settings." }
+          { "type": "feature", "text": "News: new \"News\" page with announcements from the FilaMan-DB (new features, plugins, releases). An envelope button in the page header next to the help button opens the page and shows the number of unread items and important items appear once as a notice on the dashboard. The read state is stored per user. The request carries no data about your installation, and an administrator can switch the fetch off under Admin > Application Settings." },
+          { "type": "feature", "text": "Spools and filaments: next to sorting and filtering, the lists can now be grouped by a column such as color, manufacturer or location. Groups can be collapsed, grouping is kept in saved views, and for spools each group shows the remaining weight. (#330)" },
+          { "type": "fix", "text": "Edit filament: with a plugin installed, \"Back\", \"Save\" and \"Cancel\" stay reachable on narrow screens, and the buttons no longer shift when the plugin window is docked. (#329)" }
         ]
       }
     },
