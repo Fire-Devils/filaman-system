@@ -68,3 +68,6 @@ class AppSettings(Base, TimestampMixin):
     # Secret that binds this installation to its support tickets at the FilaMan-DB
     # (Fernet-encrypted). Never exposed through the API, logs or backup exports.
     support_key_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Own random key for the anonymous news counters (Fernet-encrypted), separate from the
+    # support key. Never leaves the installation: not in the API, logs or backup exports.
+    news_stats_key_enc: Mapped[str | None] = mapped_column(Text, nullable=True)

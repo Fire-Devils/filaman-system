@@ -1,7 +1,8 @@
 """Anonymous news counters, reported to the FilaMan-DB (contract: docs/news.md).
 
 Per news and event ("shown", "read") one token is sent:
-``hex(HMAC-SHA256(support_key, "filaman-news:" + news_id))``. The request carries no
+``hex(HMAC-SHA256(news_stats_key, "filaman-news:" + news_id))``. The key is an own random
+secret that never leaves the installation (not the support key). The request carries no
 instance header, no support key and no user data. The key, the instance ID and the
 token are never logged. Sending runs in the background and never raises towards the user.
 """
@@ -10,17 +11,18 @@ import asyncio
 import hashlib
 import hmac
 import logging
+import secrets
 import time
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.core import database
+from app.core.app_secret import AppSecretError, decrypt_app_secret, encrypt_app_secret
 from app.core.config import settings
-from app.core.fdb_http import installed_version
+from app.core.fdb_http import installed_version, load_instance_id
 from app.models import AppSettings, NewsReport
-from app.services import support_service
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +43,35 @@ def reset_state() -> None:
 
 def make_token(key: str, news_id: int) -> str:
     return hmac.new(key.encode(), f"filaman-news:{news_id}".encode(), hashlib.sha256).hexdigest()
+
+
+async def _store_new_key(db, *, replace: str | None) -> str:
+    """Create a key; first writer wins against parallel workers. ``replace`` = broken value to overwrite."""
+    new_key = secrets.token_urlsafe(32)
+    cond = AppSettings.news_stats_key_enc.is_(None) if replace is None else AppSettings.news_stats_key_enc == replace
+    await db.execute(
+        update(AppSettings).where(AppSettings.id == 1, cond).values(news_stats_key_enc=encrypt_app_secret(new_key))
+    )
+    await db.commit()
+    enc = await db.scalar(select(AppSettings.news_stats_key_enc).where(AppSettings.id == 1))
+    if not enc:
+        raise RuntimeError("news stats key missing")
+    return decrypt_app_secret(enc)
+
+
+async def get_news_stats_key(db) -> str:
+    """The installation's own news key, created once. Unreadable (e.g. new app secret) -> replaced."""
+    if await db.scalar(select(AppSettings.id).where(AppSettings.id == 1)) is None:
+        await load_instance_id(db)  # creates the settings row
+    enc = await db.scalar(select(AppSettings.news_stats_key_enc).where(AppSettings.id == 1))
+    if enc:
+        try:
+            key = decrypt_app_secret(enc)
+            if key:
+                return key
+        except AppSecretError as exc:
+            logger.info("News stats key unreadable (%s), creating a new one", type(exc).__name__)
+    return await _store_new_key(db, replace=enc or None)
 
 
 async def is_enabled(db) -> bool:
@@ -78,7 +109,7 @@ async def _deliver(news_ids: list[int], wanted: tuple[str, ...]) -> None:
                 _running.add(slot)
                 try:
                     if key is None:
-                        key = (await support_service.get_credentials(db)).key
+                        key = await get_news_stats_key(db)
                     status = await _post(news_id, event, make_token(key, news_id))
                     if status not in DONE_STATUSES:
                         logger.info("News report not accepted (HTTP %s)", status)

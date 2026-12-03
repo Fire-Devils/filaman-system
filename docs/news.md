@@ -120,9 +120,10 @@ Entschieden 2026-12-03: Die DB zählt je News, wie viele Instanzen sie angezeigt
 gelesen haben. FilaMan meldet das anonym. Die DB kann Instanzen nicht über mehrere News hinweg
 wiedererkennen und nicht mit Support-Tickets verbinden.
 
-- Geheimnis: der vorhandene Support-Schlüssel der Instanz (`support_service.get_credentials`,
-  wird bei Bedarf einmalig erzeugt). Er verlässt FilaMan nie.
-- Token je News: `token = hex(HMAC-SHA256(key=support_key, msg="filaman-news:" + str(news_id)))`,
+- Geheimnis: eigener zufälliger News-Schlüssel (`app_settings.news_stats_key_enc`, verschlüsselt,
+  nicht im Backup), getrennt vom Support-Schlüssel, verlässt FilaMan nie. Wird bei Bedarf einmalig
+  erzeugt; ist er nicht entschlüsselbar, wird ein neuer erzeugt (Zählung beginnt neu).
+- Token je News: `token = hex(HMAC-SHA256(key=news_stats_key, msg="filaman-news:" + str(news_id)))`,
   64 Zeichen klein hex. Für jede News anders, ohne Schlüssel nicht rückrechenbar.
 - Meldung: `POST {filamentdb_url}/api/v1/news/{id}/stats` mit JSON `{"event": "shown"|"read", "token": "<64 hex>"}`.
   Ohne Instanz-Header, ohne Support-Key, ohne User-Daten. User-Agent wie beim Abruf (`FilaMan/<Version>`).

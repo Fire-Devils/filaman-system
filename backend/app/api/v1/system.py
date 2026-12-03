@@ -1539,8 +1539,8 @@ def _serialize_row(row: Any) -> dict[str, Any]:
     for attr in mapper.column_attrs:
         if isinstance(row, (Filament, Color)) and attr.key == "record_token":
             continue  # Restored records get fresh identity tokens, including on older hosts.
-        if isinstance(row, AppSettings) and attr.key == "support_key_enc":
-            continue  # The support key never leaves this installation.
+        if isinstance(row, AppSettings) and attr.key in ("support_key_enc", "news_stats_key_enc"):
+            continue  # These keys never leave this installation.
         col = attr.columns[0]
         value = getattr(row, attr.key)
 
@@ -1880,6 +1880,7 @@ async def _import_backup_row(
     if model is AppSettings:
         # ID and support key are one pair and belong to this installation, not to the backup.
         attr_data.pop("support_key_enc", None)
+        attr_data.pop("news_stats_key_enc", None)
         attr_data.pop("instance_id", None)
     if model is LabelPreset and isinstance(attr_data.get("name"), str):
         attr_data["name"] = normalize_label_preset_name(attr_data["name"])
@@ -2275,6 +2276,10 @@ async def import_backup(
                 select(AppSettings.support_key_enc).where(AppSettings.id == 1)
             )
 
+            previous_news_stats_key = await db.scalar(
+                select(AppSettings.news_stats_key_enc).where(AppSettings.id == 1)
+            )
+
             # Drop ORM objects whose IDs the restore can replace.
             db.expunge_all()
 
@@ -2309,6 +2314,7 @@ async def import_backup(
             # Keep this installation's ID and support key together, in the same transaction.
             own_identity = {
                 "instance_id": previous_instance_id, "support_key_enc": previous_support_key,
+                "news_stats_key_enc": previous_news_stats_key,
             }
             kept = await db.execute(
                 update(AppSettings).where(AppSettings.id == 1).values(**own_identity)

@@ -257,7 +257,8 @@ import hashlib  # noqa: E402
 import hmac  # noqa: E402
 import logging  # noqa: E402
 
-from app.models import NewsReport  # noqa: E402
+from app.core import app_secret  # noqa: E402
+from app.models import AppSettings, NewsReport  # noqa: E402
 from app.services import news_stats_service as nss  # noqa: E402
 from app.services import support_service  # noqa: E402
 
@@ -307,7 +308,7 @@ def spawned(monkeypatch):
 
 
 async def key_of(db_session):
-    return (await support_service.get_credentials(db_session)).key
+    return await nss.get_news_stats_key(db_session)
 
 
 def test_token_deterministic_and_per_news():
@@ -416,3 +417,52 @@ async def test_secrets_never_logged(auth_client, db_session, monkeypatch, spawne
         await spawned()
     text = caplog.text
     assert key not in text and creds.instance_id not in text and nss.make_token(key, 1) not in text
+
+
+@pytest.mark.asyncio
+async def test_news_key_separate_from_support_key_and_stable(db_session):
+    from sqlalchemy import update
+
+    from app.models import AppSettings
+
+    key = await nss.get_news_stats_key(db_session)
+    support_key = (await support_service.get_credentials(db_session)).key
+    assert key != support_key and len(key) >= 32
+    assert await nss.get_news_stats_key(db_session) == key
+    token = nss.make_token(key, 1)
+    await db_session.execute(
+        update(AppSettings).where(AppSettings.id == 1).values(support_key_enc=app_secret.encrypt_app_secret("x" * 43))
+    )
+    await db_session.commit()
+    assert nss.make_token(await nss.get_news_stats_key(db_session), 1) == token
+    enc = await db_session.scalar(select(AppSettings.news_stats_key_enc))
+    assert enc and key not in enc and app_secret.decrypt_app_secret(enc) == key
+
+
+@pytest.mark.asyncio
+async def test_broken_news_key_is_replaced(db_session, caplog):
+    from sqlalchemy import update
+
+    from app.models import AppSettings
+
+    old = await nss.get_news_stats_key(db_session)
+    await db_session.execute(update(AppSettings).where(AppSettings.id == 1).values(news_stats_key_enc="garbage"))
+    await db_session.commit()
+    with caplog.at_level(logging.DEBUG):
+        new = await nss.get_news_stats_key(db_session)
+    assert new != old and old not in caplog.text and new not in caplog.text
+    assert await nss.get_news_stats_key(db_session) == new
+
+
+@pytest.mark.asyncio
+async def test_news_key_not_in_settings_response_nor_backup(auth_client, db_session):
+    client, _ = auth_client
+    key = await nss.get_news_stats_key(db_session)
+    enc = await db_session.scalar(select(AppSettings.news_stats_key_enc))
+    resp = await client.get("/api/v1/admin/app-settings/")
+    assert resp.status_code == 200
+    assert key not in resp.text and enc not in resp.text and "news_stats_key" not in resp.text
+    exported = await client.get("/api/v1/admin/system/backup/export?format=jsonl")
+    assert exported.status_code == 200
+    text = exported.content.decode()
+    assert key not in text and enc not in text and "news_stats_key_enc" not in text

@@ -25,6 +25,8 @@ def upgrade() -> None:
             "app_settings",
             sa.Column("news_stats_enabled", sa.Boolean(), nullable=False, server_default=sa.true()),
         )
+    if "news_stats_key_enc" not in columns:
+        op.add_column("app_settings", sa.Column("news_stats_key_enc", sa.Text(), nullable=True))
     if "news_reports" not in inspector.get_table_names():
         op.create_table(
             "news_reports",
@@ -39,6 +41,9 @@ def downgrade() -> None:
     inspector = sa.inspect(bind)
     if "news_reports" in inspector.get_table_names():
         op.drop_table("news_reports")
-    if "news_stats_enabled" in {col["name"] for col in inspector.get_columns("app_settings")}:
-        with op.batch_alter_table("app_settings") as batch_op:
+    existing = {col["name"] for col in inspector.get_columns("app_settings")}
+    with op.batch_alter_table("app_settings") as batch_op:
+        if "news_stats_key_enc" in existing:
+            batch_op.drop_column("news_stats_key_enc")
+        if "news_stats_enabled" in existing:
             batch_op.drop_column("news_stats_enabled")
