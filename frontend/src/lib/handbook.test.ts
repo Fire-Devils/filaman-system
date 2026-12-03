@@ -36,6 +36,8 @@ describe('getHandbookUrl routes', () => {
     ['/settings/', 'en', `${base}/Docs/En/10-Settings`],
     ['/print-jobs/3', 'de', `${base}/Docs/De/22-Druckjobs#detailseite-eines-drucks`],
     ['/analytics', 'en', `${base}/Docs/En/23-Analytics`],
+    ['/news', 'de', `${base}/Docs/De/32-Neuigkeiten`],
+    ['/news', 'en', `${base}/Docs/En/32-News`],
     ['/printers/5', 'en', `${base}/Docs/En/09-Printers#printer-settings-and-slicer-profiles`],
     ['/display', 'de', `${base}/Docs/De/26-Ams-Ansicht`],
     ['/', 'en', `${base}/Docs/En/04-Dashboard`],
