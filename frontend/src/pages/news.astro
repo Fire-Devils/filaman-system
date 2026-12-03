@@ -1,0 +1,51 @@
+---
+import Layout from '../layouts/Layout.astro'
+---
+
+<Layout panel="news" title="FilaMan - News">
+  <style is:global>
+    .news-page { max-width: 48rem; display: grid; gap: 14px; }
+    .news-page .fm-list-toolbar { margin-bottom: 0; }
+    .news-page [hidden] { display: none !important; }
+    .news-state { margin: 0; color: var(--text-muted); }
+    .news-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+    .news-card { display: grid; gap: 8px; padding: 14px 16px; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-md); }
+    .news-card--unread { border-inline-start: 4px solid var(--accent); }
+    .news-card--important { border-color: var(--warning-border); }
+    .news-card header { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; color: var(--text-muted); font-size: .8rem; }
+    .news-card h2 { margin: 0; font: 700 1.1rem var(--font-serif); overflow-wrap: anywhere; }
+    .news-pill { padding: 2px 10px; font-size: .75rem; color: var(--info-text); background: var(--info-bg); border-color: var(--info-border); }
+    .news-pill--important { color: var(--warning-text); background: var(--warning-bg); border-color: var(--warning-border); }
+    .news-pill--release, .news-pill--plugin { color: var(--success-text); background: var(--success-bg); border-color: var(--success-border); }
+    .news-new { color: var(--accent); font-weight: 700; }
+    .news-card .fm-btn { justify-self: start; }
+  </style>
+  <div class="news-page">
+    <div class="fm-list-toolbar">
+      <h1 data-i18n="news.title">News</h1>
+      <div class="fm-list-controls" data-help-slot>
+        <button id="news-read-all" type="button" class="fm-btn fm-btn-outline" data-i18n="news.markAllRead" hidden>Mark all as read</button>
+      </div>
+    </div>
+    <div id="news-error" role="alert"></div>
+    <p id="news-state" class="news-state" role="status"></p>
+    <ul id="news-list" class="news-list"></ul>
+  </div>
+
+  <script>
+    import { t, initI18n } from '../lib/i18n'
+    import { mountPanel } from '../lib/panel-navigation'
+    import { initNewsPage } from '../lib/news-page'
+
+    mountPanel('news', async (signal) => {
+      await initI18n()
+      await initNewsPage({
+        list: document.getElementById('news-list')!,
+        state: document.getElementById('news-state')!,
+        error: document.getElementById('news-error')!,
+        readAll: document.getElementById('news-read-all') as HTMLButtonElement,
+        t,
+      }, signal)
+    })
+  </script>
+</Layout>

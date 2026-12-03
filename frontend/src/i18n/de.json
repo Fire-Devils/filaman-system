@@ -32,7 +32,8 @@
     "support": "Support",
     "help": "Hilfe",
     "handbookThisPage": "Handbuch zu dieser Seite",
-    "reportProblem": "Problem melden"
+    "reportProblem": "Problem melden",
+    "news": "Neuigkeiten"
   },
   "theme": {
     "colorMode": "Farbschema",
@@ -1757,6 +1758,9 @@
     "slicerFallbackHintPre": "Wähle",
     "slicerFallbackHintStrong": "Bambu-Profil",
     "slicerFallbackHintPost": "für Drittanbieter-Filament, wenn du Bambus eigene Materialprofile den blassen generischen Profilen vorziehst. Für Materialien ohne Bambu-Entsprechung wird auf Generisch zurückgegriffen.",
+    "newsTitle": "Neuigkeiten",
+    "newsEnabled": "Neuigkeiten aus der FilaMan-DB anzeigen",
+    "newsEnabledHint": "FilaMan holt Ankündigungen (neue Funktionen, Plugins, wichtige Hinweise) aus der FilaMan-DB. Die Anfrage enthält keine Daten über deine Installation. Aus: Es wird nichts abgerufen und die Seite „Neuigkeiten“ bleibt leer.",
     "mcpTitle": "KI-Assistenten (MCP)",
     "mcpDesc": "Stellt unter /mcp einen MCP-Server bereit, über den KI-Assistenten (Claude, Cursor, VS Code, Codex, Gemini …) FilaMan abfragen können. Die Anmeldung erfolgt nur per API-Schlüssel, dessen Berechtigungen gelten.",
     "mcpEnabled": "MCP-Server aktivieren",
@@ -3542,6 +3546,29 @@
       "new_material": "Material (neu)",
       "filament_id": "Filament",
       "printer_model_id": "Druckermodell"
+    }
+  },
+  "news": {
+    "title": "Neuigkeiten",
+    "markAllRead": "Alle als gelesen markieren",
+    "empty": "Gerade gibt es keine Neuigkeiten.",
+    "unread": "Neu",
+    "loadFailed": "Die Neuigkeiten konnten nicht geladen werden.",
+    "disabled": "Neuigkeiten sind ausgeschaltet. Ein Administrator kann sie unter Admin > Anwendungseinstellungen einschalten.",
+    "openLink": "Mehr erfahren",
+    "dismiss": "Ausblenden",
+    "banner": {
+      "label": "Wichtige Neuigkeit"
+    },
+    "nav": {
+      "unread": "{n} ungelesen",
+      "withCount": "Neuigkeiten ({n} ungelesen)"
+    },
+    "type": {
+      "info": "Info",
+      "plugin": "Plugin",
+      "release": "Release",
+      "important": "Wichtig"
     }
   },
   "support": {

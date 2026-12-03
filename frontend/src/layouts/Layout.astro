@@ -327,6 +327,7 @@ const panel = pagePanel ?? (Astro.url.pathname.replace(/\/$/, '') === '/settings
       import { setupSidebar } from '../lib/sidebar'
       import { setupHandbookButton } from '../lib/handbook-button'
       import { refreshSupportBadge } from '../lib/support-badge'
+      import { refreshNewsBadge } from '../lib/news'
       import { buildReportUrl, mayOfferReportLink, takeServerErrorFor } from '../lib/support-report'
       import { pluginNavChangedEvent, type PluginNavChange } from '../lib/plugin-nav'
       import { loginUrlWithNext } from '../lib/login-redirect'
@@ -572,7 +573,7 @@ const panel = pagePanel ?? (Astro.url.pathname.replace(/\/$/, '') === '/settings
           }
           sidebar.setAdmin(!adminNav.classList.contains('invisible'))
           void checkSystemVersion(user, signal)
-          if (!embedded) void refreshSupportBadge()
+          if (!embedded) { void refreshSupportBadge(); void refreshNewsBadge() }
           void loadPluginNav()
 
           // Auth succeeded — reveal page content

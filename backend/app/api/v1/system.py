@@ -87,6 +87,7 @@ from app.models import (
     RolePermission,
     Spool,
     InventorySnapshot,
+    NewsRead,
     SpoolEvent,
     SpoolPrinterParam,
     SpoolStatus,
@@ -2285,6 +2286,7 @@ async def import_backup(
             # Step 2: Delete all existing data. Local support tickets belong to the old
             # user ids and are not part of a backup, so they are dropped with the users.
             support_files = await support_service.purge_all_local(db)
+            await db.execute(delete(NewsRead))  # read marks belong to the old user ids
             deleted = await _delete_all_data(db)
             logger.info(f"Deleted data: {deleted}")
 

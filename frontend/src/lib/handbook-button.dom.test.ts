@@ -48,7 +48,8 @@ describe('placeHandbookButton', () => {
     page('<header><h1>Plugins</h1></header><dialog><header data-help-slot><h2>Browse Plugins</h2></header></dialog>', '/admin/system')
     const link = placeHandbookButton()!
     placeDialogHelpButtons()
-    expect(link.previousElementSibling?.tagName).toBe('H1')
+    expect(link.previousElementSibling?.classList.contains('fm-news-btn')).toBe(true)
+    expect(link.previousElementSibling?.previousElementSibling?.tagName).toBe('H1')
     expect(document.querySelectorAll('dialog .fm-help-btn')).toHaveLength(1)
   })
 

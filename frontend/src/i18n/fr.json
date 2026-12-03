@@ -32,7 +32,8 @@
     "handbookThisPage": "Manuel de cette page",
     "reportProblem": "Signaler un problème",
     "printJobs": "Travaux d'impression",
-    "analytics": "Analyse"
+    "analytics": "Analyse",
+    "news": "Actualités"
   },
   "theme": {
     "colorMode": "Mode de couleur",
@@ -1775,7 +1776,10 @@
     "mcpCopied": "Copié",
     "mcpCopyFailed": "Échec de la copie – sélectionnez le texte manuellement",
     "mcpOtherClients": "Autres clients (p. ex. n8n, LM Studio, Open WebUI) : transport « Streamable HTTP », l'adresse ci-dessus et l'en-tête « Authorization: ApiKey <API-KEY> ».",
-    "mcpWebLimitation": "Les connecteurs web de claude.ai ou ChatGPT nécessitent une connexion OAuth et une adresse HTTPS publique. Ce n'est pas encore pris en charge ; utilisez un client de bureau ou en ligne de commande."
+    "mcpWebLimitation": "Les connecteurs web de claude.ai ou ChatGPT nécessitent une connexion OAuth et une adresse HTTPS publique. Ce n'est pas encore pris en charge ; utilisez un client de bureau ou en ligne de commande.",
+    "newsTitle": "Actualités",
+    "newsEnabled": "Afficher les actualités de la FilaMan-DB",
+    "newsEnabledHint": "FilaMan récupère des annonces (nouvelles fonctions, plugins, avis importants) depuis la FilaMan-DB. La requête ne contient aucune donnée sur votre installation. Désactivé : rien n'est récupéré et la page Actualités reste vide."
   },
   "changelog": {
     "title": "Journal des modifications",
@@ -3760,6 +3764,29 @@
       "adminAppSettings": "Paramètres de l'application",
       "adminSpoolmanImport": "Import Spoolman",
       "contents": "Autre / sommaire"
+    }
+  },
+  "news": {
+    "title": "Actualités",
+    "markAllRead": "Tout marquer comme lu",
+    "empty": "Aucune actualité pour le moment.",
+    "unread": "Nouveau",
+    "loadFailed": "Impossible de charger les actualités.",
+    "disabled": "Les actualités sont désactivées. Un administrateur peut les activer sous Admin > Paramètres de l'application.",
+    "openLink": "En savoir plus",
+    "dismiss": "Masquer",
+    "banner": {
+      "label": "Actualité importante"
+    },
+    "nav": {
+      "unread": "{n} non lu(s)",
+      "withCount": "Actualités ({n} non lues)"
+    },
+    "type": {
+      "info": "Info",
+      "plugin": "Plugin",
+      "release": "Version",
+      "important": "Important"
     }
   }
 }
