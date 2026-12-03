@@ -6,8 +6,10 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.api.v1.me import (
     PreferencesUpdate,
+    SidebarLayoutUpdate,
     SidebarPreferencesUpdate,
     update_preferences,
+    update_sidebar_layout,
     update_sidebar_preferences,
 )
 from app.core.security import Principal
@@ -15,7 +17,7 @@ from app.models import Base, User
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("second_write", ["dashboard", "conflict", "import"])
+@pytest.mark.parametrize("second_write", ["dashboard", "conflict", "import", "group_expansion"])
 async def test_sidebar_writes_read_preferences_after_acquiring_lock(tmp_path, monkeypatch, second_write):
     engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'preferences.db'}")
     sessions = async_sessionmaker(engine, expire_on_commit=False)
@@ -30,6 +32,15 @@ async def test_sidebar_writes_read_preferences_after_acquiring_lock(tmp_path, mo
             user_id = user.id
 
         principal = Principal(auth_type="session", user_id=user_id)
+        layout = {"rows": [
+            {"kind": "group", "id": f"group/{key}", "label": key, "caret": True, "remember": True}
+            for key in ("work", "reference")
+        ]}
+        if second_write == "group_expansion":
+            async with sessions() as session:
+                saved_layout = await update_sidebar_layout(
+                    SidebarLayoutUpdate(layout=layout, expected_layout=None), principal, session,
+                )
         ready, release = asyncio.Event(), asyncio.Event()
         async with sessions() as first, sessions() as second:
             commit = first.commit
@@ -40,14 +51,20 @@ async def test_sidebar_writes_read_preferences_after_acquiring_lock(tmp_path, mo
                 await commit()
 
             monkeypatch.setattr(first, "commit", delayed_commit)
-            first_task = asyncio.create_task(update_sidebar_preferences(
-                SidebarPreferencesUpdate(sidebar={"compact": True}, expected_sidebar=None), principal, first,
-            ))
+            if second_write == "group_expansion":
+                operation = update_sidebar_layout(SidebarLayoutUpdate(group_expanded={"group/work": False}), principal, first)
+            else:
+                operation = update_sidebar_preferences(
+                    SidebarPreferencesUpdate(sidebar={"compact": True}, expected_sidebar=None), principal, first,
+                )
+            first_task = asyncio.create_task(operation)
             await asyncio.wait_for(ready.wait(), 5)
             if second_write == "dashboard":
                 operation = update_preferences(
                     PreferencesUpdate(dashboard_hidden_widgets=["filamentStats"]), principal, second,
                 )
+            elif second_write == "group_expansion":
+                operation = update_sidebar_layout(SidebarLayoutUpdate(group_expanded={"group/reference": True}), principal, second)
             else:
                 data = {"sidebar": {"compact": False}}
                 data.update({"expected_sidebar": None} if second_write == "conflict" else {"import_legacy": True})
@@ -71,7 +88,12 @@ async def test_sidebar_writes_read_preferences_after_acquiring_lock(tmp_path, mo
 
         async with sessions() as check:
             saved = await check.get(User, user_id)
-            assert saved.ui_preferences["sidebar_settings"]["sidebar"]["compact"] is True
+            preferences = saved.ui_preferences["sidebar_settings"]
+            if second_write == "group_expansion":
+                assert preferences["group_expanded"] == {"group/work": False, "group/reference": True}
+                assert preferences["layout"] == saved_layout.layout.model_dump()
+            else:
+                assert preferences["sidebar"]["compact"] is True
             if second_write == "dashboard":
                 assert saved.ui_preferences["dashboard_hidden_widgets"] == ["filamentStats"]
     finally:

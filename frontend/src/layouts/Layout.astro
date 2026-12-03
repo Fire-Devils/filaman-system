@@ -146,7 +146,6 @@ const panel = pagePanel ?? (Astro.url.pathname.replace(/\/$/, '') === '/settings
             </a>
 
             <div id="plugin-nav" class="sidebar-plugin-group" hidden>
-              <hr class="fm-divider" data-sidebar-header />
               <button id="sidebar-plugin-heading" class="sidebar-plugin-heading" type="button" aria-expanded="false" aria-controls="sidebar-plugin-preview">
                 <svg class="fm-nav-icon" width="18" height="18" aria-hidden="true"><use href="/icons.svg?v=2#icon-plugin" /></svg>
                 <span data-i18n="nav.plugins">Plugins</span>
@@ -164,15 +163,13 @@ const panel = pagePanel ?? (Astro.url.pathname.replace(/\/$/, '') === '/settings
               </div>
             </div>
 
-            <div id="admin-nav" class="sidebar-admin-group invisible">
-              <hr class="fm-divider" style="margin-bottom: 8px;" data-sidebar-header />
-              <div class="hide-collapsed" data-sidebar-header style="color: var(--text-muted); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.1em; padding: 0 12px; margin-bottom: 6px;" data-i18n="nav.admin">Admin</div>
+            <div id="admin-nav" class="sidebar-plugin-group" hidden>
+              <p class="sidebar-plugin-label" data-i18n="nav.admin">Admin</p>
               <a href="/admin" class="fm-nav-item">
                 <span class="fm-nav-icon"><svg><use href="/icons.svg?v=2#icon-admin"></use></svg></span>
                 <span data-i18n="nav.adminPanel">Admin Panel</span>
                 <i id="admin-update-badge" class="fm-nav-badge fm-nav-badge-alert" aria-hidden="true" hidden></i>
               </a>
-              <hr class="fm-divider sidebar-admin-end" data-sidebar-header />
             </div>
             <ColorModePicker id="sidebar-color-mode" />
           </nav>
@@ -346,6 +343,7 @@ const panel = pagePanel ?? (Astro.url.pathname.replace(/\/$/, '') === '/settings
       /* ── i18n init ───────────────────────────────────────────── */
       await initI18n()
 
+      const adminUpdateBadge = document.getElementById('admin-update-badge')
       const sidebar = setupSidebar(highlightActiveNav)
       setupHandbookButton()
 
@@ -501,7 +499,6 @@ const panel = pagePanel ?? (Astro.url.pathname.replace(/\/$/, '') === '/settings
       const userName = document.getElementById('user-name')!
       const userRole = document.getElementById('user-role')!
       const logoutBtn = document.getElementById('logout-btn')!
-      const adminNav = document.getElementById('admin-nav')!
       const authRetry = document.getElementById('session-check-retry')!
       const retryButton = authRetry.querySelector('button')!
       const embedded = document.body.hasAttribute('data-embedded')
@@ -563,7 +560,6 @@ const panel = pagePanel ?? (Astro.url.pathname.replace(/\/$/, '') === '/settings
           if (userRole.textContent !== roles) userRole.textContent = roles
           userRole.classList.remove('invisible')
 
-          adminNav.classList.toggle('invisible', !hasAdminAccess(user))
           const access = JSON.stringify([user.id, user.is_superadmin, [...user.permissions].sort()])
           if (sidebarAccess !== access) {
             const changed = sidebarAccess !== undefined
@@ -572,7 +568,7 @@ const panel = pagePanel ?? (Astro.url.pathname.replace(/\/$/, '') === '/settings
             lastPluginNav = undefined
             sidebar.setPlugins([])
           }
-          sidebar.setAdmin(!adminNav.classList.contains('invisible'))
+          sidebar.setAdmin(hasAdminAccess(user))
           void checkSystemVersion(user, signal, main.dataset.panel === 'admin')
           if (!embedded) { void refreshSupportBadge(); void refreshNewsBadge() }
           void loadPluginNav()
@@ -645,7 +641,7 @@ const panel = pagePanel ?? (Astro.url.pathname.replace(/\/$/, '') === '/settings
       }
 
       function applyAdminBadge(data: VersionStatus, user: User) {
-        const badge = document.getElementById('admin-update-badge')
+        const badge = adminUpdateBadge
         const link = badge?.closest('a')
         if (!badge || !link) return
         const isAdmin = hasAdminAccess(user)
@@ -783,10 +779,17 @@ const panel = pagePanel ?? (Astro.url.pathname.replace(/\/$/, '') === '/settings
         const currentTarget = currentPath + (navPath ? '' : window.location.search)
         let bestNavMatch: HTMLAnchorElement | undefined
         let bestNavLen = 0
+        for (const group of document.querySelectorAll('[data-sidebar-group][data-active-group]')) {
+          group.removeAttribute('data-active-group')
+          group.querySelector(':scope > button')?.removeAttribute('aria-current')
+        }
         for (const item of document.querySelectorAll<HTMLAnchorElement>('aside a.fm-nav-item, aside a[data-sidebar-link]')) {
           item.classList.remove('active')
           item.removeAttribute('aria-current')
-          if (item.origin !== window.location.origin || item.closest('[hidden]')) continue
+          const hidden = item.closest('[hidden]')
+          if (item.origin !== window.location.origin || (hidden && (item.id === 'sidebar-plugin-settings-link'
+            || !hidden.matches('[data-sidebar-disclosure]')
+            || hidden.parentElement?.closest('[hidden]')))) continue
           const path = item.pathname.replace(/\/$/, '') || '/'
           const matches = item.search
             ? path + item.search === currentTarget
@@ -797,8 +800,14 @@ const panel = pagePanel ?? (Astro.url.pathname.replace(/\/$/, '') === '/settings
             bestNavMatch = item
           }
         }
-        bestNavMatch?.classList.add('active')
-        bestNavMatch?.setAttribute('aria-current', 'page')
+        if (bestNavMatch?.closest('[data-sidebar-disclosure][hidden]')) {
+          const group = bestNavMatch.closest('[data-sidebar-group]')
+          group?.setAttribute('data-active-group', '')
+          group?.querySelector(':scope > button')?.setAttribute('aria-current', 'location')
+        } else {
+          bestNavMatch?.classList.add('active')
+          bestNavMatch?.setAttribute('aria-current', 'page')
+        }
       }
       highlightActiveNav()
 

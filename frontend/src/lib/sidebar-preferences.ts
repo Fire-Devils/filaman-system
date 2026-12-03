@@ -5,6 +5,10 @@ export const sidebarSyncKey = 'sidebar-preferences-changed'
 export const colorModeId = 'sidebar-color-mode'
 export const sidebarNavigationLimit = 128
 export const sidebarPluginLimit = 512
+export const sidebarLayoutLimit = 768
+export const pluginsGroupId = 'plugin-nav'
+export const adminGroupId = 'admin-nav'
+export const profileId = 'sidebar-profile'
 
 export type ColorMode = 'brand' | 'light' | 'dark'
 
@@ -27,10 +31,166 @@ export interface AccountSidebarPreferences {
   sidebar: SidebarPreferences | null
   theme: ColorMode | null
   expanded: boolean | null
+  layout?: SidebarLayout | null
+  group_expanded?: Record<string, boolean>
 }
 
-export function defaultSidebarPreferences(): SidebarPreferences {
-  return { navigation: [], plugins: [], compact: null, hover: true, remember: false, showColorMode: true }
+export interface SidebarLayoutLink { kind: 'link'; id: string; shown: boolean }
+export interface SidebarLayoutDivider { kind: 'divider'; id: string }
+export interface SidebarLayoutMember { id: string; shown: boolean; pinned: boolean }
+export interface SidebarLayoutGroup {
+  kind: 'group'
+  id: string
+  label?: string | null
+  shown: boolean
+  show_header: boolean
+  caret: boolean
+  hover: boolean
+  remember: boolean
+  links: SidebarLayoutMember[]
+}
+export type SidebarRow = SidebarLayoutLink | SidebarLayoutDivider | SidebarLayoutGroup
+export interface SidebarLayout { rows: SidebarRow[]; compact: boolean | null }
+interface SidebarCatalog { navigation: string[]; plugins: string[]; adminLink: string }
+
+export function sidebarGroup(id: string, label: string | null = null): SidebarLayoutGroup {
+  return { kind: 'group', id, label, shown: true, show_header: true, caret: false, hover: false, remember: false, links: [] }
+}
+
+function sidebarLink(id: string, shown = true): SidebarLayoutLink {
+  return { kind: 'link', id, shown }
+}
+
+export function resolveSidebarLayout(
+  saved: SidebarLayout | null, legacy: SidebarPreferences | null, catalog: SidebarCatalog,
+): SidebarLayout {
+  const pluginId = (key: string) => 'plugin/' + key
+  const boundaries = [pluginsGroupId, adminGroupId, profileId]
+  const pluginKeys = [...new Set([...(legacy?.plugins.map(row => row.id) ?? []), ...catalog.plugins])]
+
+  if (!saved) {
+    const navigation = legacy?.navigation ?? []
+    const pluginRows = new Map(legacy?.plugins.map(row => [pluginId(row.id), row]))
+    const top = navigation.filter(({ id }) => !['sidebar-admin-header', 'sidebar-plugins-header'].includes(id)
+      && !id.startsWith('group/') && !id.startsWith('divider/'))
+      .map(row => row.id === catalog.adminLink ? { ...row, id: adminGroupId } : row)
+    const promoted = new Set(top.filter(row => row.id.startsWith('plugin/')).map(row => row.id))
+    const ids = [...new Set([...catalog.navigation, ...top.map(row => row.id)])]
+    const rows = arrangeSidebarItems(ids.map(id => ({ id })), top, boundaries)
+    const showPluginsHeader = navigation.find(row => row.id === 'sidebar-plugins-header')?.shown !== false
+    const plugins = { ...sidebarGroup(pluginsGroupId), caret: true, hover: legacy?.hover ?? true,
+      remember: legacy?.remember ?? false, show_header: showPluginsHeader }
+    plugins.links = pluginKeys.filter(key => !promoted.has(pluginId(key))).map(key => {
+      const id = pluginId(key)
+      const entry = pluginRows.get(id)
+      const onlyInstalledPlugin = catalog.plugins.length === 1 && catalog.plugins[0] === key
+      return { id, shown: entry?.shown !== false, pinned: onlyInstalledPlugin || entry?.pinned !== false }
+    })
+    const admin = { ...sidebarGroup(adminGroupId),
+      show_header: navigation.find(row => row.id === 'sidebar-admin-header')?.shown !== false,
+      links: [{ id: catalog.adminLink, shown: true, pinned: false }] }
+    return { compact: legacy?.compact ?? null, rows: rows.map(row => {
+      if (row.id === pluginsGroupId) return { ...plugins, shown: row.shown }
+      if (row.id === adminGroupId) return { ...admin, shown: row.shown }
+      if (row.id === profileId) return sidebarLink(row.id)
+      if (row.id === colorModeId && !top.some(item => item.id === row.id)) return sidebarLink(row.id, legacy?.showColorMode !== false)
+      return sidebarLink(row.id, promoted.has(row.id) ? pluginRows.get(row.id)?.shown !== false : row.shown)
+    }) }
+  }
+
+  const rows = structuredClone(saved.rows)
+  const present = new Set(rows.flatMap(row => row.kind === 'group' ? [row.id, ...row.links.map(link => link.id)] : [row.id]))
+  const candidates = [...rows, ...catalog.navigation.filter(id => !present.has(id)).map(id => {
+      if (id === pluginsGroupId) return { ...sidebarGroup(id), caret: true, hover: true }
+      if (id === adminGroupId) return sidebarGroup(id)
+      return sidebarLink(id)
+  })]
+  const byId = new Map(candidates.map(row => [row.id, row]))
+  const ordered = arrangeSidebarItems(
+    candidates.map(({ id }) => ({ id })),
+    rows.map(row => ({ id: row.id, shown: true })),
+    [...boundaries, ...rows.filter(row => row.kind === 'group').map(row => row.id)],
+  ).map(({ id }) => byId.get(id)!)
+  const plugins = ordered.find(row => row.kind === 'group' && row.id === pluginsGroupId) as SidebarLayoutGroup | undefined
+  const admin = ordered.find(row => row.kind === 'group' && row.id === adminGroupId) as SidebarLayoutGroup | undefined
+  if (plugins) for (const key of catalog.plugins) {
+    const id = pluginId(key)
+    if (!present.has(id)) plugins.links.push({ id, shown: true, pinned: true })
+  }
+  if (admin && !present.has(catalog.adminLink)) admin.links.push({ id: catalog.adminLink, shown: true, pinned: false })
+  return { ...saved, rows: ordered }
+}
+
+export function moveSidebarLink(
+  layout: SidebarLayout, id: string, groupId: string | null,
+  position?: 'start' | { id: string; after: boolean },
+): SidebarLayout {
+  if (id === profileId || id === colorModeId) return layout
+  const rows = structuredClone(layout.rows)
+  const groups = rows.filter(row => row.kind === 'group')
+  const destination = groups.find(row => row.id === groupId)
+  if (groupId && !destination) return layout
+  const source = groups.find(row => row.links.some(link => link.id === id))
+  if (source === destination && !position) return layout
+  const link = source?.links.find(row => row.id === id)
+    ?? rows.find((row): row is SidebarLayoutLink => row.kind === 'link' && row.id === id)
+  if (!link) return layout
+  if (source) source.links = source.links.filter(row => row.id !== id)
+  else rows.splice(rows.findIndex(row => row.id === id), 1)
+
+  const siblings = destination?.links ?? rows
+  let index = position === 'start' ? 0 : destination ? siblings.length : rows.indexOf(source!) + 1
+  if (typeof position === 'object') {
+    const anchor = siblings.findIndex(row => row.id === position.id)
+    if (anchor === -1) return layout
+    index = anchor + Number(position.after)
+  }
+  if (destination) {
+    const pinned = source === destination && 'pinned' in link && link.pinned
+    destination.links.splice(index, 0, { id, shown: link.shown, pinned })
+  } else rows.splice(index, 0, sidebarLink(id, link.shown))
+  return { ...layout, rows }
+}
+
+export function removeSidebarGroup(layout: SidebarLayout, id: string): SidebarLayout {
+  if (!id.startsWith('group/')) return layout
+  return { ...layout, rows: layout.rows.flatMap(row =>
+    row.kind === 'group' && row.id === id ? row.links.map(link => sidebarLink(link.id, link.shown)) : [row]) }
+}
+
+export function sidebarLayoutSize({ rows }: SidebarLayout) {
+  return rows.reduce((total, row) => total + 1 + (row.kind === 'group' ? row.links.length : 0), 0)
+}
+
+export function layoutForSave(
+  layout: SidebarLayout, saved: SidebarLayout | null, legacy: SidebarPreferences | null, catalog: SidebarCatalog,
+): SidebarLayout | null {
+  let size = sidebarLayoutSize(layout)
+  if (size <= sidebarLayoutLimit) return layout
+  if (!saved) return null
+  const explicit = new Set(saved.rows.flatMap(row => row.kind === 'group' ? [row.id, ...row.links.map(link => link.id)] : [row.id]))
+  const compact = structuredClone(layout)
+  const expected = JSON.stringify(layout)
+  // Discovery appends default members in order. Try dropping them from the end and check the round trip.
+  for (let index = compact.rows.length - 1; index >= 0; index--) {
+    const row = compact.rows[index]
+    if (row.kind === 'group') {
+      for (let memberIndex = row.links.length - 1; memberIndex >= 0; memberIndex--) {
+        const member = row.links[memberIndex]
+        if (explicit.has(member.id) || !member.shown || !member.pinned) continue
+        row.links.splice(memberIndex, 1)
+        if (JSON.stringify(resolveSidebarLayout(compact, legacy, catalog)) !== expected) {
+          row.links.splice(memberIndex, 0, member)
+        } else if (--size === sidebarLayoutLimit) return compact
+      }
+    } else if (row.kind === 'link' && row.shown && !explicit.has(row.id)) {
+      compact.rows.splice(index, 1)
+      if (JSON.stringify(resolveSidebarLayout(compact, legacy, catalog)) !== expected) {
+        compact.rows.splice(index, 0, row)
+      } else if (--size === sidebarLayoutLimit) return compact
+    }
+  }
+  return null
 }
 
 export function readLegacySidebarPreferences(storage: Storage): SidebarPreferences | null {
@@ -84,23 +244,4 @@ export function arrangeSidebarItems<T extends { id: string }>(
     }
   }
   return ordered.concat(missing)
-}
-
-export function mergeSidebarOrder(saved: SidebarItemPreference[], rows: SidebarItemPreference[], limit = Infinity) {
-  const available = new Set(rows.map(row => row.id))
-  const seen = new Set<string>()
-  let next = 0
-  let remainingSlots = limit - rows.length
-  const merged: SidebarItemPreference[] = []
-  // Fill the existing visible slots in editor order, keeping unavailable items in place.
-  for (const row of saved) {
-    if (!row?.id || seen.has(row.id)) continue
-    seen.add(row.id)
-    if (available.has(row.id)) merged.push(rows[next++])
-    else if (remainingSlots > 0) {
-      merged.push(row)
-      remainingSlots--
-    }
-  }
-  return merged.concat(rows.slice(next))
 }

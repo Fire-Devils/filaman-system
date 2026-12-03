@@ -3647,25 +3647,26 @@ body:has(#filter-hide-sealed:checked) .fm-header-filter-trigger[data-group-contr
 
 /* Sidebar preferences */
 #sidebar-nav, .sidebar-plugin-group, .sidebar-pinned-plugins, .sidebar-plugin-preview { display: grid; gap: 6px; }
-#sidebar-nav [hidden], .sidebar-block-preview [hidden] { display: none; }
-.sidebar-admin-group:has(> [data-sidebar-header]:not([hidden])) { margin-top: 4px; }
-.sidebar-admin-end { margin-block: 8px 6px; }
-/* A following plugin group brings its own divider */
-.sidebar-admin-group:has(+ .sidebar-plugin-group:not([hidden]) > [data-sidebar-header]:not([hidden])) > .sidebar-admin-end,
-.sidebar-block-preview .sidebar-admin-end { display: none; }
+.sidebar-plugin-group, .sidebar-plugin-heading, .sidebar-plugin-heading > span { min-width: 0; }
+#sidebar-nav [hidden] { display: none; }
 .sidebar-pinned-plugins:empty { display: none; }
 .sidebar-plugin-label, .sidebar-plugin-heading {
   margin: 0; padding: 6px 12px; color: var(--text-muted);
   font: 600 .72rem var(--font-sans); text-transform: uppercase; letter-spacing: .08em;
+  overflow-wrap: anywhere;
 }
 .sidebar-plugin-heading {
   display: flex; align-items: center; text-align: start; gap: 6px; min-height: 36px;
   border: 0; border-radius: var(--radius-sm); background: transparent; cursor: pointer;
 }
 .sidebar-plugin-heading:hover, .sidebar-plugin-heading[aria-expanded="true"] { background: var(--bg-soft); color: var(--text); }
+[data-active-group] > .sidebar-plugin-heading { color: var(--accent); background: var(--bg-soft); }
 .sidebar-plugin-heading:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .sidebar-plugin-heading > .fm-nav-icon { display: none; }
+.sidebar-group-compact-label { display: none; }
+html.sidebar-collapsed .sidebar-group-compact-label { display: inline; }
 .sidebar-plugin-count { margin-inline-start: auto; }
+.sidebar-plugin-caret { flex: none; }
 .sidebar-plugin-heading[aria-expanded="true"] .sidebar-plugin-caret { transform: rotate(180deg); }
 .sidebar-plugin-settings-link svg { fill: currentColor; }
 .sidebar-plugin-preview:not([popover]) { margin-inline-start: 14px; padding-inline-start: 6px; border-inline-start: 1px solid var(--border); }
