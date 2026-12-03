@@ -30,9 +30,23 @@ Stand: 2026-12-03, umgesetzt auf Branch feature/news.
 | `published_at` | UTC, gesetzt beim Veröffentlichen (bei `publish_at` = dieser Wert) |
 | `updated_at` | UTC |
 
-Markdown-Umfang: Absätze, Zeilenumbrüche, `**fett**`, `*kursiv*`, `` `code` ``, Listen mit `-`,
-Links `[Text](url)`. Kein HTML: Die DB lehnt Texte mit `<` gefolgt von einem Buchstaben oder `/`
-ab (`422 news_html_not_allowed`). Erlaubte Link-Ziele wie bei `link_url`.
+Markdown-Umfang (CommonMark-nah, ohne HTML und Bilder):
+
+- Inline: `*kursiv*` und `_kursiv_`, `**fett**` und `__fett__`, `***fett kursiv***`,
+  `~~durchgestrichen~~`, `` `code` ``, Links `[Text](url)`, nackte `https://`-URLs werden automatisch
+  verlinkt. Unterstriche innerhalb von Wörtern (`snake_case_name`) sind keine Hervorhebung.
+  Backslash-Escapes (`\*`, `\_`, `` \` ``, `\[` usw.) sind erlaubt.
+- Block: Überschriften `#` bis `###` (dargestellt als h3 bis h5, `####` und mehr wie `###`), Absätze,
+  Zeilenumbrüche innerhalb eines Absatzes, Listen mit `-`, `*` oder `+`, nummerierte Listen
+  `1.` (Startnummer wird beachtet), eine Verschachtelungsebene per Einrückung (2 bis 4 Leerzeichen),
+  Zitate mit `>`, Codeblöcke mit ```` ``` ```` (Sprache wird ignoriert, Inhalt bleibt wörtlich) und
+  horizontale Linien `---`, `***`, `___`.
+- Bilder `![Alt](url)` werden nie geladen, sondern als normaler Link mit dem Alt-Text dargestellt.
+- Kein HTML: Die DB lehnt Texte mit `<` gefolgt von einem Buchstaben oder `/` ab
+  (`422 news_html_not_allowed`).
+- Link-Ziele (Links, Bilder, nackte URLs) wie bei `link_url`: `https://…` oder ein Pfad mit genau
+  einem führenden `/`. Die DB lehnt unzulässige Ziele ab (`422 news_invalid_link`), der Renderer
+  zeigt sie sonst als Text.
 
 ## Öffentlicher Endpunkt (FilaMan-DB)
 
