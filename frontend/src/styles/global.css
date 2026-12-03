@@ -437,7 +437,7 @@ body {
   position: relative;
 }
 
-:is(.fm-header-sort-trigger, .fm-header-lock-trigger) {
+:is(.fm-header-sort-trigger, .fm-header-lock-trigger, .fm-header-group-trigger) {
   align-items: center;
   background: transparent;
   border: 0;
@@ -449,9 +449,14 @@ body {
   padding: 3px;
 }
 
-:is(.fm-header-sort-trigger, .fm-header-lock-trigger):hover {
+:is(.fm-header-sort-trigger, .fm-header-lock-trigger, .fm-header-group-trigger):hover {
   background: var(--bg-elevated);
   color: var(--text);
+}
+
+:is(.fm-header-group-trigger, .fm-table-group button):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .fm-header-sort-icon-asc,
@@ -460,7 +465,8 @@ body {
 }
 
 th.sort-asc .fm-header-sort-trigger,
-th.sort-desc .fm-header-sort-trigger {
+th.sort-desc .fm-header-sort-trigger,
+.fm-header-group-trigger[aria-pressed="true"] {
   color: var(--accent);
 }
 
@@ -3332,6 +3338,68 @@ html.sidebar-collapsed .fm-logo-text {
 .fm-inventory-query > .fm-select { width: auto; min-width: 0; max-width: 55%; }
 .fm-inventory-query > .fm-column-group-control { flex: none; max-width: 55%; }
 .fm-inventory-query > .fm-column-group-control input { flex: none; }
+.fm-inventory-filter-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.fm-inventory-filter-controls:not(:has(> :not([hidden]))) { display: none; }
+.fm-clear-group {
+  min-inline-size: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  font-size: .85rem;
+}
+.fm-clear-group span { overflow-wrap: anywhere; }
+.fm-clear-group svg { flex: none; }
+.fm-clear-group[hidden] { display: none; }
+
+.fm-table tr.fm-table-group > td { padding: 0 !important; }
+.fm-table-group button {
+  display: block;
+  inline-size: 100%;
+  min-block-size: 38px;
+  padding: 0;
+  border: 0;
+  background: var(--group-header-bg);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+.fm-table-group button:hover { background: var(--group-header-bg-hover); }
+.fm-table-group-heading {
+  position: sticky;
+  inset-inline-start: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  inline-size: max-content;
+  max-inline-size: min(100%, 100cqi);
+  padding: 7px 10px;
+}
+.fm-table-group button[aria-expanded="false"] .fm-table-group-heading > svg { transform: rotate(-90deg); }
+.fm-table-group-count {
+  color: var(--text-muted);
+  font-size: .85rem;
+  font-weight: 400;
+}
+.fm-table-group-weight {
+  font-size: .85rem;
+  font-variant-numeric: tabular-nums;
+}
+.fm-table-group-swatch {
+  inline-size: 12px;
+  block-size: 12px;
+  border: 1px solid var(--text-muted);
+  border-radius: 50%;
+}
 @container detail-page (max-width: 30rem) {
   .fm-inventory-query:has(> :is(#filter-in-stock-control, #filter-hide-sealed-control):not([hidden])) { flex-wrap: wrap; }
   .fm-inventory-query:has(> :is(#filter-in-stock-control, #filter-hide-sealed-control):not([hidden])) .fm-filter-search-wrap {
@@ -3345,6 +3413,7 @@ html.sidebar-collapsed .fm-logo-text {
   .fm-inventory-toolbar:has(> .fm-inventory-results) { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
   .fm-inventory-toolbar > .fm-inventory-query { grid-column: 1 / -1; grid-row: 1; }
   .fm-inventory-toolbar > .fm-inventory-results { grid-column: 1; }
+  .fm-inventory-results:has(.fm-clear-group:not([hidden])) { flex-wrap: wrap; }
   .fm-inventory-toolbar:has(> .fm-inventory-results) > .col-picker-wrap { grid-column: 2; grid-row: auto; justify-self: end; }
 }
 .fm-inventory-table .fm-table [data-column-pin] { position: sticky; }
@@ -3399,14 +3468,23 @@ html.sidebar-collapsed .fm-logo-text {
   gap: 2px;
   margin-inline-start: 0;
 }
+.fm-inventory-table .fm-header-filter-wrap:has(> .fm-header-group-trigger) {
+  --fm-header-control-width: 26px;
+  gap: 0;
+}
+.fm-inventory-table:not([data-compact]) .fm-header-filter-wrap:has(> .fm-header-group-trigger)
+  > button {
+  inline-size: 20px;
+  padding-inline: 0;
+}
 .fm-inventory-table .fm-header-filter-align-end .fm-header-filter-wrap {
   justify-content: flex-end;
 }
 .fm-inventory-table .fm-header-lock-trigger[aria-pressed="true"] { color: var(--accent); }
 .fm-inventory-table .fm-header-lock-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .fm-inventory-table th[data-column-actions] .fm-header-filter-wrap { justify-content: flex-end; }
-.fm-inventory-table[data-compact] :is(.fm-header-filter-trigger, .fm-header-sort-trigger, .fm-header-lock-trigger) {
-  min-inline-size: 28px;
+.fm-inventory-table[data-compact] :is(.fm-header-filter-trigger, .fm-header-sort-trigger, .fm-header-lock-trigger, .fm-header-group-trigger) {
+  min-inline-size: var(--fm-header-control-width, 28px);
   min-block-size: 32px;
 }
 .fm-inventory-table .fm-table th > .col-resize-handle { right: 0; }
@@ -3424,7 +3502,8 @@ body:has(.fm-inventory-table[data-compact]) .fm-header-filter-panel .fm-btn-prim
   gap: 6px;
   color: var(--accent);
 }
-.fm-inventory-results > .fm-filter-reset { padding: 7px 9px; flex: none; }
+.fm-inventory-results > .fm-filter-reset,
+.fm-inventory-filter-controls > .fm-filter-reset { padding: 7px 9px; flex: none; }
 .fm-column-group-control {
   display: flex;
   align-items: center;
@@ -3477,7 +3556,8 @@ body:has(#filter-hide-sealed:checked) .fm-header-filter-trigger[data-group-contr
 @container detail-page (max-width: 23rem) {
   .fm-filaments-table[data-compact] :is(th, td) { padding-inline: 2px !important; }
   .fm-manufacturers-table[data-compact] :is(th, td) { padding-inline: 3px !important; }
-  .fm-filaments-table[data-compact] :is(.fm-header-filter-trigger, .fm-header-sort-trigger) {
+  .fm-filaments-table[data-compact] :is(.fm-header-filter-trigger, .fm-header-sort-trigger, .fm-header-group-trigger),
+  .fm-filaments-table[data-compact] .fm-header-filter-wrap:has(> .fm-header-group-trigger) > .fm-header-lock-trigger {
     min-inline-size: 24px;
   }
 }
@@ -3500,7 +3580,7 @@ body:has(#filter-hide-sealed:checked) .fm-header-filter-trigger[data-group-contr
   }
 }
 @media (pointer: coarse) {
-  .fm-inventory-table[data-compact] :is(.fm-header-filter-trigger, .fm-header-sort-trigger, .fm-header-lock-trigger) {
+  .fm-inventory-table[data-compact] :is(.fm-header-filter-trigger, .fm-header-sort-trigger, .fm-header-lock-trigger, .fm-header-group-trigger) {
     min-block-size: 44px;
   }
 }

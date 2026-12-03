@@ -620,7 +620,8 @@
     "confirmCascadeDelete": "Ce filament possède encore des bobines associées. Voulez-vous vraiment supprimer ce filament ainsi que toutes ses bobines ? Cette action est irréversible !",
     "failedDelete": "Échec de la suppression du filament",
     "groupByManufacturer": "Grouper par fabricant",
-    "filamentsInGroup": "{count} filament(s)",
+    "filamentsInGroupOne": "{count} filament",
+    "filamentsInGroup": "{count} filaments",
     "selectLoaded": "Sélectionner les filaments chargés",
     "deselectLoaded": "Désélectionner les filaments chargés",
     "bulkSelected": "{count} filament(s) sélectionné(s)",
@@ -799,7 +800,8 @@
     "allMaterials": "Tous les matériaux",
     "groupByFilament": "Grouper par filament",
     "noResults": "Aucune bobine ne correspond aux filtres actuels.",
-    "spoolsInGroup": "{count} bobine(s)",
+    "spoolsInGroupOne": "{count} bobine",
+    "spoolsInGroup": "{count} bobines",
     "manageCustomFields": "Gérer les champs personnalisés",
     "editSpool": "Modifier la bobine",
     "saveSpool": "Enregistrer la bobine",
@@ -2866,6 +2868,20 @@
   "pluginPage": {
     "frameTitle": "Page du plugin",
     "notFound": "Cette page de plugin n'est pas disponible."
+  },
+  "grouping": {
+    "groupBy": "Grouper par {column}",
+    "groupedBy": "Groupé par {column}",
+    "remove": "Supprimer le regroupement par {column}",
+    "color": {
+      "black": "Noir",
+      "white": "Blanc",
+      "grey": "Gris",
+      "multicolor": "Multicolore",
+      "other": "Autre",
+      "clear": "Transparent",
+      "none": "Sans couleur"
+    }
   },
   "filters": {
     "triadicMarks": "Triadique (2 repères)",

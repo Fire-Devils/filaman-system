@@ -36,6 +36,7 @@ try {
   const colorWrites = []
   let accountTheme = 'light'
   let failFilamentLoad = false
+  let emptyFilamentInventory = false
   let locationName = 'Initial fixture room'
   const entityReads = { manufacturers: 0, locations: 0, colors: 0 }
   const heldEntityReads = new Map()
@@ -116,6 +117,7 @@ try {
         json = { items: items.slice(offset, offset + size).map(item => url.searchParams.get('include_record_token') === 'true'
           ? { ...item, record_token: item.record_token || `record-${item.id}` } : item), total: items.length }
       } else {
+        if (emptyFilamentInventory) return route.fulfill({ json: { items: [], total: 0 } })
         const size = Number(url.searchParams.get('page_size'))
         const offset = (Number(url.searchParams.get('page') || 1) - 1) * size
         json = { items: inventory.slice(offset, offset + size).map(({ record_token, ...item }) =>
@@ -575,13 +577,35 @@ try {
   await page.evaluate(() => localStorage.setItem('filaman-columns-filaments-compact', '["type","colors"]'))
   await page.setViewportSize({ width: 1280, height: 844 })
   await page.goto(new URL('/filaments', base).href)
-  const grouping = page.getByRole('checkbox', { name: 'Group by Manufacturer' })
-  await grouping.focus()
+  const colorGrouping = page.getByRole('button', { name: 'Group by Colors', exact: true })
+  await colorGrouping.waitFor()
+  const colorHeaderControls = colorGrouping.locator('..').getByRole('button')
+  assert.deepEqual(await colorHeaderControls.evaluateAll(buttons => buttons.map(button => {
+    const { width, height } = button.getBoundingClientRect()
+    return [width, height]
+  })), [[20, 21], [20, 21], [20, 21]], 'desktop sort, filter and group targets measure 20 × 21 px')
+  await page.getByRole('button', { name: 'Group by Manufacturer', exact: true }).click()
+  const groupedRows = page.locator('#filaments-table [data-group-row]')
+  await groupedRows.first().waitFor()
+  const clearGrouping = page.getByRole('button', { name: 'Grouped by Manufacturer', exact: true })
+  await clearGrouping.focus()
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 844 })
-    await grouping.waitFor()
-    assert.equal(await grouping.evaluate(el => document.activeElement === el && !!el.closest('.fm-inventory-query')), true)
+    await clearGrouping.waitFor()
+    assert.equal(await clearGrouping.evaluate(el =>
+      document.activeElement === el && el.nextElementSibling === document.getElementById('filter-clear')), true)
   }
+  assert.equal(await clearGrouping.getAttribute('aria-description'), 'Remove grouping by Manufacturer')
+  const groupHeading = page.locator('#filaments-table .fm-table-group button').first()
+  await groupHeading.focus()
+  emptyFilamentInventory = true
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('filaman:data-changed', { detail: { event: 'resync' } })))
+  await groupHeading.waitFor({ state: 'detached' })
+  assert.equal(await field('filter-search').evaluate(el => document.activeElement === el), true)
+  emptyFilamentInventory = false
+  await clearGrouping.click()
+  await page.locator('#filaments-table tr[data-filament-row]').first().waitFor()
+  assert.equal(await groupedRows.count(), 0)
 
   const filtered = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/filaments')
   await field('filter-search').fill('Keep this filter')

@@ -620,7 +620,8 @@
     "confirmCascadeDelete": "This filament still has associated spools. Are you sure you want to delete this filament along with all its spools? This action cannot be undone!",
     "failedDelete": "Failed to delete filament",
     "groupByManufacturer": "Group by Manufacturer",
-    "filamentsInGroup": "{count} filament(s)",
+    "filamentsInGroupOne": "{count} filament",
+    "filamentsInGroup": "{count} filaments",
     "selectLoaded": "Select loaded filaments",
     "deselectLoaded": "Deselect loaded filaments",
     "bulkSelected": "{count} filament(s) selected",
@@ -799,7 +800,8 @@
     "allMaterials": "All Materials",
     "groupByFilament": "Group by Filament",
     "noResults": "No spools match the current filters.",
-    "spoolsInGroup": "{count} spool(s)",
+    "spoolsInGroupOne": "{count} spool",
+    "spoolsInGroup": "{count} spools",
     "manageCustomFields": "Manage Custom Fields",
     "editSpool": "Edit Spool",
     "saveSpool": "Save Spool",
@@ -2866,6 +2868,20 @@
   "pluginPage": {
     "frameTitle": "Plugin page",
     "notFound": "This plugin page is not available."
+  },
+  "grouping": {
+    "groupBy": "Group by {column}",
+    "groupedBy": "Grouped by {column}",
+    "remove": "Remove grouping by {column}",
+    "color": {
+      "black": "Black",
+      "white": "White",
+      "grey": "Grey",
+      "multicolor": "Multicolor",
+      "other": "Other",
+      "clear": "Clear",
+      "none": "No color"
+    }
   },
   "filters": {
     "triadicMarks": "Triadic (2 marks)",

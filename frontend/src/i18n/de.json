@@ -621,7 +621,8 @@
     "confirmCascadeDelete": "Dieses Filament hat noch zugehörige Spulen. Möchtest du das Filament und alle zugehörigen Spulen wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden!",
     "failedDelete": "Filament konnte nicht gelöscht werden",
     "groupByManufacturer": "Nach Hersteller gruppieren",
-    "filamentsInGroup": "{count} Filament(e)",
+    "filamentsInGroupOne": "{count} Filament",
+    "filamentsInGroup": "{count} Filamente",
     "selectLoaded": "Geladene Filamente auswählen",
     "deselectLoaded": "Geladene Filamente abwählen",
     "bulkSelected": "{count} Filament(e) ausgewählt",
@@ -801,7 +802,8 @@
     "allMaterials": "Alle Materialien",
     "groupByFilament": "Nach Filament gruppieren",
     "noResults": "Keine Spulen entsprechen den aktuellen Filtern.",
-    "spoolsInGroup": "{count} Spule(n)",
+    "spoolsInGroupOne": "{count} Spule",
+    "spoolsInGroup": "{count} Spulen",
     "manageCustomFields": "Eigene Felder verwalten",
     "editSpool": "Spule bearbeiten",
     "saveSpool": "Spule speichern",
@@ -2867,6 +2869,20 @@
   "pluginPage": {
     "frameTitle": "Plugin-Seite",
     "notFound": "Diese Plugin-Seite ist nicht verfügbar."
+  },
+  "grouping": {
+    "groupBy": "Nach {column} gruppieren",
+    "groupedBy": "Gruppiert nach {column}",
+    "remove": "Gruppierung nach {column} aufheben",
+    "color": {
+      "black": "Schwarz",
+      "white": "Weiß",
+      "grey": "Grau",
+      "multicolor": "Mehrfarbig",
+      "other": "Sonstige",
+      "clear": "Transparent",
+      "none": "Keine Farbe"
+    }
   },
   "filters": {
     "triadicMarks": "Triadisch (2 Markierungen)",

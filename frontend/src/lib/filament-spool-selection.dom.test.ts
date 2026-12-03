@@ -7,6 +7,7 @@ import { toColorSwatchBackground } from './colors'
 import { formatPrice } from './format'
 import { formatRemainingWeight } from './remaining-weight'
 import { tableAction } from './table-actions'
+import { focusSearchIfGroupHeadingFocused, renderTableGroups } from './table-grouping'
 
 const listSource = readFileSync('src/pages/filaments/index.astro', 'utf8')
 const createSource = readFileSync('src/pages/filaments/new.astro', 'utf8')
@@ -19,7 +20,7 @@ it.each(['', '?select_for_spool=1', '?select_for_spool=0'])('keeps list navigati
   const setup = listSource.slice(listSource.indexOf('    const urlParams'), listSource.indexOf('    const normalizeSavedValues'))
   const render = listSource.slice(listSource.indexOf('    function renderColorDots'), listSource.indexOf('    function setupHeaderFilters'))
   const bulk = listSource.slice(listSource.indexOf('    const selectionLimit'), listSource.indexOf('  </script>'))
-  const runtime = new Function('window', 'document', 't', 'escapeHtml', 'formatNumericRange', 'toColorSwatchBackground', 'formatPrice', 'formatRemainingWeight', 'tableAction', `
+  const runtime = new Function('window', 'document', 't', 'escapeHtml', 'formatNumericRange', 'toColorSwatchBackground', 'formatPrice', 'formatRemainingWeight', 'tableAction', 'renderTableGroups', 'focusSearchIfGroupHeadingFocused', `
     const selectedFilamentIds = new Set(), filamentContribEntries = new Map(), filamentLinkIssues = new Map(), protectionOf = () => null, fdbLinkCell = () => '', fdbContribCell = () => '', mountConnectBanner = async () => {}, panelSignal = undefined, getCurrency = () => 'EUR', compactPicker = false;
     const readInStock = () => false, writeInStock = () => {}, applyFiltersAndRender = () => {};
     const loadContribContext = async () => ({ canContribute: false }), openBulkSendDialog = async () => {};
@@ -34,8 +35,8 @@ it.each(['', '?select_for_spool=1', '?select_for_spool=0'])('keeps list navigati
     ${compile(setup)}
     ${compile(render)}
     ${compile(bulk)}
-    return { renderFilaments, renderGroupedFilaments, updateBulkBar, toggleFilamentSelection, selectedFilamentIds };
-  `)({ location: { search } }, document, (key: string) => key, escapeHtml, formatNumericRange, toColorSwatchBackground, formatPrice, formatRemainingWeight, tableAction)
+    return { renderFilaments, renderGroupedFilaments: items => renderGroupedFilaments(items, 'manufacturer'), updateBulkBar, toggleFilamentSelection, selectedFilamentIds };
+  `)({ location: { search } }, document, (key: string) => key, escapeHtml, formatNumericRange, toColorSwatchBackground, formatPrice, formatRemainingWeight, tableAction, renderTableGroups, focusSearchIfGroupHeadingFocused)
 
   const selecting = search === '?select_for_spool=1'
   expect(document.querySelector('h1')?.textContent).toBe(selecting ? 'spools.selectFilament' : 'Filaments')
@@ -89,7 +90,7 @@ it.each(['', '?select_for_spool=1', '?select_for_spool=0'])('keeps list navigati
       { ...filament, id: 17, manufacturer_id: 1, manufacturer: { name: 'One' } },
       { ...filament, id: 18, manufacturer_id: 2, manufacturer: { name: 'Two' } },
     ])
-    const groups = document.querySelectorAll<HTMLElement>('tr[data-group]')
+    const groups = document.querySelectorAll<HTMLButtonElement>('tr[data-group] button')
     groups[0].click()
     const selectAll = document.querySelector<HTMLInputElement>('#bulk-select-all')!
     selectAll.click()
@@ -100,6 +101,9 @@ it.each(['', '?select_for_spool=1', '?select_for_spool=0'])('keeps list navigati
     groups[0].click()
     expect(selectAll.disabled).toBe(false)
     expect(selectAll.checked).toBe(false)
+    groups[0].focus()
+    runtime.renderGroupedFilaments([])
+    expect(document.activeElement).toBe(document.getElementById('filter-search'))
   }
   if (selecting) {
     sessionStorage.setItem('filaman_spool_create_draft', '{"fields":{"spool_quantity":"3"}}')
