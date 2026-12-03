@@ -1781,7 +1781,9 @@
     "mcpWebLimitation": "Les connecteurs web de claude.ai ou ChatGPT nécessitent une connexion OAuth et une adresse HTTPS publique. Ce n'est pas encore pris en charge ; utilisez un client de bureau ou en ligne de commande.",
     "newsTitle": "Actualités",
     "newsEnabled": "Afficher les actualités de la FilaMan-DB",
-    "newsEnabledHint": "FilaMan récupère des annonces (nouvelles fonctions, plugins, avis importants) depuis la FilaMan-DB. La requête ne contient aucune donnée sur votre installation. Désactivé : rien n'est récupéré et la page Actualités reste vide."
+    "newsEnabledHint": "FilaMan récupère des annonces (nouvelles fonctions, plugins, avis importants) depuis la FilaMan-DB. La requête ne contient aucune donnée sur votre installation. Désactivé : rien n'est récupéré et la page Actualités reste vide.",
+    "newsStatsEnabled": "Signaler anonymement quelles actualités ont été affichées et lues",
+    "newsStatsEnabledHint": "Seule une valeur aléatoire par actualité est envoyée, afin que la FilaMan-DB puisse compter combien d'installations l'ont vue et lue. Elle ne contient aucune donnée sur votre installation, vos utilisateurs ou votre inventaire. S'applique uniquement tant que les actualités sont affichées."
   },
   "changelog": {
     "title": "Journal des modifications",

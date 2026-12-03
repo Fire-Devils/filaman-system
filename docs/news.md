@@ -10,6 +10,7 @@ Stand: 2026-12-03, umgesetzt auf Branch feature/news.
 - Der Gelesen-Status liegt in FilaMan, serverseitig pro User.
 - Wichtige News (`important`) erscheinen zusätzlich einmal als Banner auf dem Dashboard.
 - Admins von FilaMan können den Abruf abschalten (Einstellung `news_enabled`, Standard an).
+  Die anonyme Rückmeldung (nur ein Zufallswert je News) schaltet `news_stats_enabled` ab.
 
 ## News (Datenmodell in der FilaMan-DB)
 
@@ -106,8 +107,41 @@ Nicht ausgeliefert: `status`, `publish_at`, Ersteller, interne Felder.
   - `GET /api/v1/news` → `{"enabled": bool, "items": [... + "read": bool], "unread_count": int}`
   - `POST /api/v1/news/{id}/read` → 204 (idempotent, auch für unbekannte IDs)
   - `POST /api/v1/news/read-all` → 204 (markiert alle aktuell sichtbaren)
+  - `POST /api/v1/news/{id}/shown` → 204 (idempotent; löst die anonyme `shown`-Meldung aus, siehe „Zähler“)
 - Anzeige: Menüpunkt „Neuigkeiten“ mit Zähler ungelesener News, Seite mit allen sichtbaren News,
   Banner auf dem Dashboard für ungelesene `important`-News (Wegklicken = gelesen).
 - Sprache: Sprache des Users, sonst `en`, sonst `de`.
 - Markdown wird im Browser sicher gerendert: erst HTML escapen, dann nur den oben genannten Umfang
   umsetzen. Links nur `https://` (neues Tab, `rel="noopener noreferrer"`) oder `/…` (gleiches Tab).
+
+## Zähler: angezeigt und gelesen (anonym)
+
+Entschieden 2026-12-03: Die DB zählt je News, wie viele Instanzen sie angezeigt und wie viele sie
+gelesen haben. FilaMan meldet das anonym. Die DB kann Instanzen nicht über mehrere News hinweg
+wiedererkennen und nicht mit Support-Tickets verbinden.
+
+- Geheimnis: eigener zufälliger News-Schlüssel (`app_settings.news_stats_key_enc`, verschlüsselt,
+  nicht im Backup), getrennt vom Support-Schlüssel, verlässt FilaMan nie. Wird bei Bedarf einmalig
+  erzeugt; ist er nicht entschlüsselbar, wird ein neuer erzeugt (Zählung beginnt neu).
+- Token je News: `token = hex(HMAC-SHA256(key=news_stats_key, msg="filaman-news:" + str(news_id)))`,
+  64 Zeichen klein hex. Für jede News anders, ohne Schlüssel nicht rückrechenbar.
+- Meldung: `POST {filamentdb_url}/api/v1/news/{id}/stats` mit JSON `{"event": "shown"|"read", "token": "<64 hex>"}`.
+  Ohne Instanz-Header, ohne Support-Key, ohne User-Daten. User-Agent wie beim Abruf (`FilaMan/<Version>`).
+- `shown`: einmal je Instanz und News, sobald ein User sie gesehen hat (Karte auf der News-Seite
+  sichtbar oder Banner auf dem Dashboard angezeigt). `read`: einmal je Instanz und News, sobald
+  der erste User sie als gelesen markiert hat (einzeln, „alle gelesen“ oder Banner wegklicken).
+  `read` schließt `shown` ein: FilaMan schickt dann beide, falls `shown` noch fehlt.
+- FilaMan merkt sich gesendete Meldungen in der Tabelle `news_reports (news_id, event, sent_at)`,
+  Primärschlüssel `(news_id, event)`. Fehlgeschlagene Meldungen werden beim nächsten Anlass erneut
+  versucht, höchstens alle 5 Minuten. Senden blockiert nie die Oberfläche (Hintergrund, Timeout 5 s).
+- Nur wenn `news_enabled` an ist und zusätzlich `news_stats_enabled` (neue Einstellung, Standard an,
+  Schalter „Anonym melden, welche Neuigkeiten angezeigt und gelesen wurden“).
+- DB: Tabelle `news_stats (news_id FK ON DELETE CASCADE, event, token_hash, created_at)`, eindeutig
+  `(news_id, event, token_hash)`, `token_hash = sha256(token)`. Die DB speichert keine IP.
+  Antwort immer `204`, auch bei Wiederholung (idempotent). `404` für unbekannte oder nicht
+  veröffentlichte News, `422 news_stats_invalid` bei falschem `event` oder Token. Rate-Limit je IP
+  (z. B. 60/min). Der Endpunkt ist ohne Anmeldung erreichbar.
+- Anzeige in der DB: Admin-Liste und Editor zeigen „Angezeigt: N · Gelesen: M“ (Instanzen).
+  MCP `list_news` und `get_news` liefern `stats: {"shown": N, "read": M}`.
+- Grenze: Die Zahlen sind nicht fälschungssicher (jeder kann zufällige Tokens schicken). Sie sind
+  eine Orientierung, keine exakte Statistik.

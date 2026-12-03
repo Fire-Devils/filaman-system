@@ -41,6 +41,11 @@ export function markNewsRead(id: number): Promise<void> {
   return api.post<void>(`/news/${id}/read`)
 }
 
+/** Anonymous counter: the news was displayed. Fire and forget, never disturbs the page. */
+export function reportNewsShown(id: number): void {
+  void api.post<void>(`/news/${id}/shown`).catch(() => { /* optional */ })
+}
+
 export function markAllNewsRead(): Promise<void> {
   return api.post<void>('/news/read-all')
 }

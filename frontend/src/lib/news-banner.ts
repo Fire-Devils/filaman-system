@@ -5,7 +5,7 @@
 
 import { isAbortError } from './abort'
 import { getLang, t } from './i18n'
-import { applyNewsBadge, fetchNews, markNewsRead, pickText, type NewsItem } from './news'
+import { applyNewsBadge, fetchNews, markNewsRead, pickText, reportNewsShown, type NewsItem } from './news'
 import { escapeHtml, renderNewsMarkdown } from './news-markdown'
 
 export function renderNewsBanner(item: NewsItem, lang: string): string {
@@ -40,6 +40,7 @@ export async function mountNewsBanner(host: HTMLElement | null, signal?: AbortSi
   if (!unread.length) return
   const lang = getLang()
   host.innerHTML = unread.map(item => renderNewsBanner(item, lang)).join('')
+  for (const item of unread) reportNewsShown(item.id)
   host.addEventListener('click', event => {
     const close = (event.target as HTMLElement).closest('[data-news-close]')
     const banner = close?.closest<HTMLElement>('[data-news-id]')
