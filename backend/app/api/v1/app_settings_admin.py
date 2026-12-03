@@ -26,6 +26,7 @@ class AppSettingsResponse(BaseModel):
     mcp_write_enabled: bool = False
     firmware_auto_import: bool = False
     firmware_keep_latest_only: bool = True
+    news_enabled: bool = True
     spool_full_nominal_weight_g: float = 1000.0
     spool_full_tara_min_g: float = 100.0
     spool_full_tara_max_g: float = 350.0
@@ -64,6 +65,7 @@ class AppSettingsUpdate(BaseModel):
     mcp_write_enabled: bool | None = None
     firmware_auto_import: bool | None = None
     firmware_keep_latest_only: bool | None = None
+    news_enabled: bool | None = None
     spool_full_nominal_weight_g: float | None = Field(None, gt=0)
     spool_full_tara_min_g: float | None = Field(None, ge=0)
     spool_full_tara_max_g: float | None = Field(None, ge=0)
@@ -94,6 +96,7 @@ def _to_response(settings_row: AppSettings) -> AppSettingsResponse:
         mcp_write_enabled=settings_row.mcp_write_enabled,
         firmware_auto_import=settings_row.firmware_auto_import,
         firmware_keep_latest_only=settings_row.firmware_keep_latest_only,
+        news_enabled=settings_row.news_enabled,
         spool_full_nominal_weight_g=settings_row.spool_full_nominal_weight_g,
         spool_full_tara_min_g=settings_row.spool_full_tara_min_g,
         spool_full_tara_max_g=settings_row.spool_full_tara_max_g,

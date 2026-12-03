@@ -16,6 +16,7 @@ from app.models.label_preset import LabelPreset
 from app.models.label_print_request import LabelPrintRequest
 from app.models.location import Location
 from app.models.material_preset import MaterialPreset
+from app.models.news import NewsRead
 from app.models.oidc_settings import OIDCAuthState, OIDCSettings
 from app.models.plugin import InstalledPlugin
 from app.models.print_job import PrintJob, PrintJobUsage, PrintProject
@@ -64,6 +65,7 @@ __all__ = [
     "FilamentPrinterProfile",
     "FilamentRating",
     "InstalledPlugin",
+    "NewsRead",
     "LabelAsset",
     "LabelPreset",
     "LabelPresetAsset",

@@ -99,6 +99,7 @@ async function boot(canArchive = false, poll = async () => Response.json([
     isAbortError: () => false,
     hasPermission,
     mountSpoolLinkBanner: async () => ({ refresh: async () => {} }),
+    mountNewsBanner: async () => {},
     bindFormDialog, escapeHtml, fetch,
     api,
     ...extraDeps,

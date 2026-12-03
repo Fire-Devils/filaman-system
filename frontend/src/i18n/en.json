@@ -32,7 +32,8 @@
     "reportProblem": "Report a problem",
     "printJobs": "Print Jobs",
     "analytics": "Analytics",
-    "archive": "Archive"
+    "archive": "Archive",
+    "news": "News"
   },
   "theme": {
     "colorMode": "Color mode",
@@ -1775,7 +1776,10 @@
     "mcpCopied": "Copied",
     "mcpCopyFailed": "Copy failed – select the text manually",
     "mcpOtherClients": "Other clients (e.g. n8n, LM Studio, Open WebUI): transport \"Streamable HTTP\", the server address above and the header \"Authorization: ApiKey <API-KEY>\".",
-    "mcpWebLimitation": "Web connectors in claude.ai or ChatGPT need an OAuth sign-in and a public HTTPS address. This is not supported yet; use a desktop or command-line client instead."
+    "mcpWebLimitation": "Web connectors in claude.ai or ChatGPT need an OAuth sign-in and a public HTTPS address. This is not supported yet; use a desktop or command-line client instead.",
+    "newsTitle": "News",
+    "newsEnabled": "Show news from the FilaMan-DB",
+    "newsEnabledHint": "FilaMan fetches announcements (new features, plugins, important notices) from the FilaMan-DB. The request carries no data about your installation. Off: nothing is fetched and the News page stays empty."
   },
   "changelog": {
     "title": "Changelog",
@@ -3760,6 +3764,28 @@
       "adminAppSettings": "App settings",
       "adminSpoolmanImport": "Spoolman import",
       "contents": "Other / table of contents"
+    }
+  },
+  "news": {
+    "title": "News",
+    "markAllRead": "Mark all as read",
+    "empty": "No news right now.",
+    "unread": "New",
+    "loadFailed": "News could not be loaded.",
+    "disabled": "News are switched off. An administrator can turn them on under Admin > Application Settings.",
+    "openLink": "Learn more",
+    "dismiss": "Dismiss",
+    "banner": {
+      "label": "Important news"
+    },
+    "nav": {
+      "unread": "{n} unread"
+    },
+    "type": {
+      "info": "Info",
+      "plugin": "Plugin",
+      "release": "Release",
+      "important": "Important"
     }
   }
 }

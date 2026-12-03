@@ -10,7 +10,7 @@ from alembic.script import ScriptDirectory
 from alembic import command
 
 
-HEAD_REVISION = "d7a3f9b1c640"
+HEAD_REVISION = "e8c4b2a9d716"
 
 
 def test_migration_graph_has_one_head():
