@@ -24,7 +24,7 @@ from app.models import AppSettings, InstalledPlugin, NewsRead
 
 logger = logging.getLogger(__name__)
 
-TTL_SECONDS = 3600
+TTL_SECONDS = 900
 RETRY_SECONDS = 300
 TIMEOUT = 5.0
 MAX_BYTES = 1024 * 1024

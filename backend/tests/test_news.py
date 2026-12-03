@@ -177,9 +177,9 @@ async def test_cache_and_last_good_result(auth_client, monkeypatch, clock):
     await get(client)
     assert len(net.hits) == 1
     net.payload = {"items": [item(1), item(2)]}
-    clock[0] += 1800
+    clock[0] += 600
     assert len((await get(client))["items"]) == 1 and len(net.hits) == 1
-    clock[0] += 1900  # expired, but the source is down
+    clock[0] += 400  # expired, but the source is down
     net.payload = httpx.ConnectError("down")
     assert [i["id"] for i in (await get(client))["items"]] == [1]
     assert len(net.hits) == 2

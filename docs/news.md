@@ -81,7 +81,7 @@ Nicht ausgeliefert: `status`, `publish_at`, Ersteller, interne Felder.
 
 ## FilaMan
 
-- Abruf `GET {filamentdb_url}/api/v1/news`, Timeout 5 s, Cache 1 h im Speicher.
+- Abruf `GET {filamentdb_url}/api/v1/news`, Timeout 5 s, Cache 15 min im Speicher.
   Bei Fehlern gilt das letzte gute Ergebnis, sonst eine leere Liste. Nie ein 5xx, nie ein 401.
 - Nur wenn `news_enabled` an ist. Kein Abruf beim Start, erst bei der ersten Anfrage.
 - Filter lokal: App-Version gegen `min_version`/`max_version`, `requires_plugin` gegen die
