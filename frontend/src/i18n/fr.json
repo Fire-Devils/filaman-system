@@ -3779,7 +3779,8 @@
       "label": "Actualité importante"
     },
     "nav": {
-      "unread": "{n} non lu(s)"
+      "unread": "{n} non lu(s)",
+      "withCount": "Actualités ({n} non lues)"
     },
     "type": {
       "info": "Info",

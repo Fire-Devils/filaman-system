@@ -1,5 +1,6 @@
 import { getHandbookUrl, findOpenHandbookKey, isHandbookKey } from './handbook'
 import { getLang, t } from './i18n'
+import { createNewsButton } from './news'
 import { buildReportUrl, mayOfferReportLink } from './support-report'
 
 const TOOLBARS = '.fm-list-toolbar, .fm-admin-toolbar, .dashboard-header'
@@ -176,13 +177,23 @@ export function placeHandbookButton(root: ParentNode = document): HTMLElement | 
       slot.parent.append(existing)
       focused?.focus({ preventScroll: true })
     }
+    placeNewsButton(main, existing)
     return existing
   }
   // With a single entry (the support page itself) the button just opens the manual.
   const menu = mayOfferReportLink(location.pathname) ? createHelpMenu(proto) : createHelpLink(proto)
   if (slot.row) slot.parent.classList.add('fm-help-row')
   slot.parent.append(menu)
+  placeNewsButton(main, menu)
   return menu
+}
+
+/** The news button sits directly left of the help button, exactly once per page. */
+function placeNewsButton(main: ParentNode, help: HTMLElement): void {
+  const all = Array.from(main.querySelectorAll<HTMLElement>('.fm-news-btn'))
+  const news = all[0] ?? createNewsButton()
+  all.slice(1).forEach(extra => extra.remove())
+  if (news.nextElementSibling !== help) help.before(news)
 }
 
 /**

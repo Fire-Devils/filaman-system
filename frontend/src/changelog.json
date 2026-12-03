@@ -5,10 +5,10 @@
       "date": "",
       "changes": {
         "de": [
-          { "type": "feature", "text": "Neuigkeiten: Neue Seite „Neuigkeiten“ mit Ankündigungen aus der FilaMan-DB (neue Funktionen, Plugins, Releases). Die Seitenleiste zeigt die Zahl ungelesener Meldungen, wichtige Meldungen erscheinen einmalig als Hinweis auf dem Dashboard. Gelesen wird pro Benutzer gemerkt. Die Anfrage enthält keine Daten über deine Installation, und ein Administrator kann den Abruf unter Admin > Anwendungseinstellungen ausschalten." }
+          { "type": "feature", "text": "Neuigkeiten: Neue Seite „Neuigkeiten“ mit Ankündigungen aus der FilaMan-DB (neue Funktionen, Plugins, Releases). Ein Briefumschlag-Knopf im Seitenkopf neben dem Hilfe-Knopf führt zur Seite und zeigt die Zahl ungelesener Meldungen, wichtige Meldungen erscheinen einmalig als Hinweis auf dem Dashboard. Gelesen wird pro Benutzer gemerkt. Die Anfrage enthält keine Daten über deine Installation, und ein Administrator kann den Abruf unter Admin > Anwendungseinstellungen ausschalten." }
         ],
         "en": [
-          { "type": "feature", "text": "News: new \"News\" page with announcements from the FilaMan-DB (new features, plugins, releases). The sidebar shows the number of unread items and important items appear once as a notice on the dashboard. The read state is stored per user. The request carries no data about your installation, and an administrator can switch the fetch off under Admin > Application Settings." }
+          { "type": "feature", "text": "News: new \"News\" page with announcements from the FilaMan-DB (new features, plugins, releases). An envelope button in the page header next to the help button opens the page and shows the number of unread items and important items appear once as a notice on the dashboard. The read state is stored per user. The request carries no data about your installation, and an administrator can switch the fetch off under Admin > Application Settings." }
         ]
       }
     },

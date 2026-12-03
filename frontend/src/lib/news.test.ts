@@ -6,6 +6,7 @@ import en from '../i18n/en.json'
 import fr from '../i18n/fr.json'
 import { setLang } from './i18n'
 import { _resetNewsBadgeForTests, applyNewsBadge, pickText, refreshNewsBadge } from './news'
+import { placeHandbookButton } from './handbook-button'
 import { renderNewsBanner } from './news-banner'
 import { renderNewsCard } from './news-page'
 
@@ -24,37 +25,62 @@ describe('pickText', () => {
   })
 })
 
-describe('sidebar entry', () => {
-  it('sits at the end of the first section, before the plugin and admin groups', () => {
-    const news = layout.indexOf('href="/news"')
-    expect(news).toBeGreaterThan(layout.indexOf('href="/support"'))
-    expect(news).toBeLessThan(layout.indexOf('id="plugin-nav"'))
-    expect(layout).toContain('data-i18n="nav.news"')
-    expect(layout.match(/refreshNewsBadge\(/g)!.length).toBe(1)
-  })
-})
-
-describe('badge', () => {
-  beforeEach(() => {
-    setLang('de')
-    _resetNewsBadgeForTests()
-    document.body.innerHTML = '<a href="/news" id="news-nav-item"><span>News</span><i class="fm-nav-badge" aria-hidden="true" hidden></i></a>'
-  })
+describe('header button', () => {
+  const page = (inner = '<div class="fm-list-toolbar"><h1>Titel</h1></div>') => {
+    document.body.innerHTML = `<a id="fm-handbook-proto" href="https://docu.filaman.app" hidden><svg></svg></a><main>${inner}</main>`
+    window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia
+  }
+  beforeEach(() => { setLang('de'); _resetNewsBadgeForTests() })
   afterEach(() => { vi.unstubAllGlobals() })
 
-  it('shows the count and hides at zero', () => {
-    const badge = document.querySelector<HTMLElement>('.fm-nav-badge')!
-    applyNewsBadge(120)
+  it('is no longer a sidebar entry and is refreshed once', () => {
+    expect(layout).not.toContain('news-nav-item')
+    expect(layout).not.toContain('href="/news"')
+    expect(layout.match(/refreshNewsBadge\(/g)!.length).toBe(1)
+  })
+
+  it('sits directly left of the help button, once, also after placing again', () => {
+    page()
+    placeHandbookButton()
+    placeHandbookButton()
+    const buttons = document.querySelectorAll('main .fm-news-btn')
+    expect(buttons.length).toBe(1)
+    expect(buttons[0].getAttribute('href')).toBe('/news')
+    expect(buttons[0].nextElementSibling?.matches('.fm-help-menu, .fm-help-btn')).toBe(true)
+    expect(buttons[0].classList.contains('fm-btn-outline')).toBe(true)
+  })
+
+  it('shows the count as badge and label, none at zero, hidden when switched off', () => {
+    page()
+    applyNewsBadge(3)
+    placeHandbookButton()
+    const button = document.querySelector<HTMLElement>('.fm-news-btn')!
+    const badge = button.querySelector<HTMLElement>('.fm-news-badge')!
+    expect(button.hidden).toBe(false)
     expect(badge.hidden).toBe(false)
+    expect(badge.dataset.count).toBe('3')
+    expect(button.getAttribute('aria-label')).toBe('Neuigkeiten (3 ungelesen)')
+    applyNewsBadge(120)
     expect(badge.dataset.count).toBe('99+')
     applyNewsBadge(0)
     expect(badge.hidden).toBe(true)
+    expect(button.getAttribute('aria-label')).toBe('Neuigkeiten')
+    applyNewsBadge(5, document, false)
+    expect(button.hidden).toBe(true)
   })
 
-  it('shows no count while news are switched off', async () => {
+  it('stays hidden until news are known to be on, and uses the state on new pages', async () => {
+    page()
+    placeHandbookButton()
+    expect(document.querySelector<HTMLElement>('.fm-news-btn')!.hidden).toBe(true)
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ enabled: false, items: [], unread_count: 4 }), { status: 200, headers: { 'Content-Type': 'application/json' } })))
     expect(await refreshNewsBadge({ force: true })).toBe(0)
-    expect(document.querySelector<HTMLElement>('.fm-nav-badge')!.hidden).toBe(true)
+    expect(document.querySelector<HTMLElement>('.fm-news-btn')!.hidden).toBe(true)
+    applyNewsBadge(2)
+    page()
+    placeHandbookButton()
+    expect(document.querySelector<HTMLElement>('.fm-news-btn')!.hidden).toBe(false)
+    expect(document.querySelector<HTMLElement>('.fm-news-badge')!.dataset.count).toBe('2')
   })
 })
 

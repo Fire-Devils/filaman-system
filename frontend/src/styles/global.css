@@ -3832,7 +3832,7 @@ html.sidebar-collapsed #sidebar-color-mode { display: none; }
 .fm-table a[data-fdb-target]:hover { text-decoration-thickness: 2px; }
 
 /* Support: sidebar badge for unread replies (the number comes from data-count, not from text) */
-#support-nav-item, #news-nav-item { position: relative; }
+#support-nav-item { position: relative; }
 .fm-nav-badge { margin-inline-start: auto; min-width: 20px; height: 20px; padding: 0 6px; box-sizing: border-box; border-radius: 999px; background: var(--accent); color: var(--btn-primary-text); font: 700 .7rem/20px var(--font-sans); font-style: normal; text-align: center; }
 .fm-nav-badge::after { content: attr(data-count); }
 .fm-nav-badge[hidden] { display: none; }
@@ -3850,6 +3850,19 @@ html.sidebar-collapsed .fm-sidebar .fm-nav-badge { position: absolute; top: 2px;
 .news-banner-close { flex: none; background: none; border: 0; padding: 4px 6px; font: inherit; color: inherit; cursor: pointer; border-radius: var(--radius-sm); }
 .news-banner-close:hover { background: var(--bg-soft); }
 .news-banner-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* News button left of the help button (lib/news.ts, placed by lib/handbook-button.ts) */
+.fm-news-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; box-sizing: border-box; min-width: 36px; min-height: 36px; padding: 6px; line-height: 0; border-radius: 8px; text-decoration: none; }
+.fm-news-btn[hidden] { display: none; }
+.fm-news-btn svg { flex-shrink: 0; }
+.fm-list-toolbar > .fm-news-btn, .fm-admin-toolbar > .fm-news-btn, .dashboard-header > .fm-news-btn, .fm-help-row > .fm-news-btn { margin-left: auto; }
+.detail-page-toolbar > .fm-news-btn { margin-left: 4px; }
+.fm-news-btn + .fm-help-menu, .fm-news-btn + .fm-help-btn { margin-left: 4px !important; }
+.fm-news-btn + [hidden] { margin-left: 0 !important; }
+.fm-news-badge { position: absolute; top: -6px; inset-inline-end: -6px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; background: var(--accent); color: var(--btn-primary-text); font: 700 .6rem/16px var(--font-sans); font-style: normal; text-align: center; }
+.fm-news-badge::after { content: attr(data-count); }
+.fm-news-badge[hidden] { display: none; }
+@media (max-width: 640px) { .fm-news-btn { min-width: 44px; min-height: 44px; } }
 
 /* Help menu in the page header (lib/handbook-button.ts) */
 .fm-help-menu { position: relative; display: inline-flex; flex: 0 0 auto; }

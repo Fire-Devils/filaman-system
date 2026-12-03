@@ -3561,7 +3561,8 @@
       "label": "Wichtige Neuigkeit"
     },
     "nav": {
-      "unread": "{n} ungelesen"
+      "unread": "{n} ungelesen",
+      "withCount": "Neuigkeiten ({n} ungelesen)"
     },
     "type": {
       "info": "Info",

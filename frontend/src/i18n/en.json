@@ -3779,7 +3779,8 @@
       "label": "Important news"
     },
     "nav": {
-      "unread": "{n} unread"
+      "unread": "{n} unread",
+      "withCount": "News ({n} unread)"
     },
     "type": {
       "info": "Info",
