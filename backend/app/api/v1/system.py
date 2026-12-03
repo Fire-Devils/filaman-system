@@ -88,6 +88,7 @@ from app.models import (
     Spool,
     InventorySnapshot,
     NewsRead,
+    NewsReport,
     SpoolEvent,
     SpoolPrinterParam,
     SpoolStatus,
@@ -2287,6 +2288,7 @@ async def import_backup(
             # user ids and are not part of a backup, so they are dropped with the users.
             support_files = await support_service.purge_all_local(db)
             await db.execute(delete(NewsRead))  # read marks belong to the old user ids
+            await db.execute(delete(NewsReport))  # counter reports are local to this installation
             deleted = await _delete_all_data(db)
             logger.info(f"Deleted data: {deleted}")
 

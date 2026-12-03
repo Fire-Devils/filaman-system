@@ -105,12 +105,12 @@ describe('rendering', () => {
 describe('translations', () => {
   it.each(['de', 'fr'] as const)('%s has exactly the news keys of English', lang => {
     expect(leaves(catalogs[lang].news).sort()).toEqual(leaves(en.news).sort())
-    for (const key of ['newsTitle', 'newsEnabled', 'newsEnabledHint']) expect((catalogs[lang].admin as unknown as Record<string, string>)[key]).toEqual(expect.any(String))
+    for (const key of ['newsTitle', 'newsEnabled', 'newsEnabledHint', 'newsStatsEnabled', 'newsStatsEnabledHint']) expect((catalogs[lang].admin as unknown as Record<string, string>)[key]).toEqual(expect.any(String))
     expect(catalogs[lang].nav.news).toEqual(expect.any(String))
   })
 
   it('keeps the German texts in the informal form', () => {
-    const texts = [...leaves(de.news).map(k => k.split('.').reduce((n: any, p) => n[p], de.news as any) as string), de.admin.newsEnabledHint]
+    const texts = [...leaves(de.news).map(k => k.split('.').reduce((n: any, p) => n[p], de.news as any) as string), de.admin.newsEnabledHint, de.admin.newsStatsEnabled, de.admin.newsStatsEnabledHint]
     for (const text of texts) expect(text).not.toMatch(/\b(Sie|Ihre|Ihr|Ihnen)\b/)
   })
 })

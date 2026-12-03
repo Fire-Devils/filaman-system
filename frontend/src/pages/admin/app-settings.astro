@@ -74,6 +74,11 @@ import FormSection from '../../components/FormSection.astro'
         <label class="fm-toggle"><input type="checkbox" id="news-enabled" /><span class="fm-toggle-slider"></span></label>
         <p class="fm-field-hint" data-i18n="admin.newsEnabledHint">FilaMan fetches announcements (new features, plugins, important notices) from the FilaMan-DB. The request carries no data about your installation. Off: nothing is fetched and the News page stays empty.</p>
       </div>
+      <div class="fm-settings-row">
+        <label for="news-stats-enabled" data-i18n="admin.newsStatsEnabled">Anonymously report which news were shown and read</label>
+        <label class="fm-toggle"><input type="checkbox" id="news-stats-enabled" /><span class="fm-toggle-slider"></span></label>
+        <p class="fm-field-hint" data-i18n="admin.newsStatsEnabledHint">Only a random value per news item is sent, so the FilaMan-DB can count how many installations saw and read it. It contains no data about your installation, your users or your inventory. Only applies while news are shown.</p>
+      </div>
     </FormSection>
     <FormSection titleKey="admin.mcpTitle" title="AI Assistants (MCP)" class="fm-settings-wide" id="mcp-title">
       <p class="fm-field-hint" data-i18n="admin.mcpDesc">Provides an MCP server at /mcp so AI assistants (Claude, Cursor, VS Code, Codex, Gemini …) can query FilaMan. Sign-in works only with an API key, and the key's permissions apply.</p>
@@ -275,6 +280,7 @@ import FormSection from '../../components/FormSection.astro'
       const spoolFullThresholdInput = document.getElementById('spool-full-threshold') as HTMLInputElement
       const bambuUnmatchedFallbackSelect = document.getElementById('bambu-unmatched-fallback') as HTMLSelectElement
       const newsEnabledInput = document.getElementById('news-enabled') as HTMLInputElement
+      const newsStatsEnabledInput = document.getElementById('news-stats-enabled') as HTMLInputElement
       const mcpEnabledInput = document.getElementById('mcp-enabled') as HTMLInputElement
       const mcpWriteInput = document.getElementById('mcp-write-enabled') as HTMLInputElement
       const mcpWriteSection = document.getElementById('mcp-write-section')!
@@ -339,6 +345,7 @@ import FormSection from '../../components/FormSection.astro'
           spoolFullThresholdInput.value = String(data.spool_full_overwrite_threshold_g ?? 5)
           bambuUnmatchedFallbackSelect.value = data.bambu_unmatched_profile_fallback || 'generic'
           newsEnabledInput.checked = data.news_enabled !== false
+          newsStatsEnabledInput.checked = data.news_stats_enabled !== false
           mcpEnabledInput.checked = data.mcp_enabled === true
           mcpWriteInput.checked = data.mcp_write_enabled === true
           mcpSavedEnabled = mcpEnabledInput.checked
@@ -387,6 +394,7 @@ import FormSection from '../../components/FormSection.astro'
           spool_full_overwrite_threshold_g: parseFloat(spoolFullThresholdInput.value) || 0,
           bambu_unmatched_profile_fallback: bambuUnmatchedFallbackSelect.value,
           news_enabled: newsEnabledInput.checked,
+          news_stats_enabled: newsStatsEnabledInput.checked,
           mcp_enabled: mcpEnabledInput.checked,
           mcp_write_enabled: mcpEnabledInput.checked && mcpWriteInput.checked,
         }

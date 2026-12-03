@@ -3,7 +3,7 @@
 import { isAbortError } from './abort'
 import { getLang } from './i18n'
 import {
-  applyNewsBadge, fetchNews, markAllNewsRead, markNewsRead, pickText, type NewsItem, type NewsResponse,
+  applyNewsBadge, fetchNews, markAllNewsRead, markNewsRead, pickText, reportNewsShown, type NewsItem, type NewsResponse,
 } from './news'
 import { escapeHtml, renderNewsMarkdown } from './news-markdown'
 
@@ -83,6 +83,12 @@ export async function initNewsPage(el: NewsPageElements, signal: AbortSignal): P
     unread = Math.max(0, unread - 1)
     refresh()
   }
+  const reported = new Set<number>()
+  const shown = (id: number) => {
+    if (reported.has(id)) return
+    reported.add(id)
+    reportNewsShown(id)
+  }
   const seen = (id: number) => {
     const item = news.items.find(i => i.id === id)
     if (!item || item.read || pending.has(id)) return
@@ -94,17 +100,30 @@ export async function initNewsPage(el: NewsPageElements, signal: AbortSignal): P
   refresh()
   const cards = Array.from(el.list.querySelectorAll<HTMLElement>('[data-news-id]'))
   if (typeof IntersectionObserver === 'function') {
+    const shownObserver = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue
+        shownObserver.unobserve(entry.target)
+        shown(Number((entry.target as HTMLElement).dataset.newsId))
+      }
+    }, { threshold: 0.6 })
+    signal.addEventListener('abort', () => shownObserver.disconnect(), { once: true })
     const observer = new IntersectionObserver(entries => {
       for (const entry of entries) {
         if (!entry.isIntersecting) continue
         observer.unobserve(entry.target)
-        seen(Number((entry.target as HTMLElement).dataset.newsId))
+        const id = Number((entry.target as HTMLElement).dataset.newsId)
+        shown(id)
+        seen(id)
       }
     }, { threshold: 0.6 })
-    for (const card of cards) if (card.classList.contains('news-card--unread')) observer.observe(card)
+    for (const card of cards) {
+      if (card.classList.contains('news-card--unread')) observer.observe(card)
+      else shownObserver.observe(card)
+    }
     signal.addEventListener('abort', () => observer.disconnect(), { once: true })
   } else {
-    for (const card of cards) seen(Number(card.dataset.newsId))
+    for (const card of cards) { shown(Number(card.dataset.newsId)); seen(Number(card.dataset.newsId)) }
   }
 
   el.readAll.addEventListener('click', async () => {

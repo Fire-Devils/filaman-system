@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "feature", "text": "Neuigkeiten: FilaMan meldet jetzt anonym, ob eine Neuigkeit angezeigt und gelesen wurde. Gesendet wird nur ein Zufallswert je Neuigkeit, keine Daten über die Installation. Ein Administrator kann das unter Admin > Anwendungseinstellungen abschalten." }
+        ],
+        "en": [
+          { "type": "feature", "text": "News: FilaMan now reports anonymously whether a news item was shown and read. Only a random value per news item is sent, no data about the installation. An administrator can switch this off under Admin > Application Settings." }
+        ]
+      }
+    },
+    {
       "version": "3.4.0",
       "date": "",
       "changes": {

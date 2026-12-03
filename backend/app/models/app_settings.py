@@ -58,6 +58,10 @@ class AppSettings(Base, TimestampMixin):
     news_enabled: Mapped[bool] = mapped_column(
         Boolean, default=True, server_default=sa_true(), nullable=False
     )
+    # Report anonymously which news were shown and read (random token per news).
+    news_stats_enabled: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=sa_true(), nullable=False
+    )
     # Random installation ID sent to the FilaMan-DB (only to count installations).
     # Never exposed through the API. Created once, not derived from any user data.
     instance_id: Mapped[str | None] = mapped_column(String(32), nullable=True)

@@ -249,3 +249,170 @@ async def test_user_delete_cascades(db_session, admin_user, db_engine):
     await db_session.delete(await db_session.get(User, admin_user.id))
     await db_session.commit()
     assert (await db_session.execute(select(NewsRead))).first() is None
+
+
+# --- anonymous counters (docs/news.md "Zähler") ---------------------------------------
+
+import hashlib  # noqa: E402
+import hmac  # noqa: E402
+import logging  # noqa: E402
+
+from app.models import NewsReport  # noqa: E402
+from app.services import news_stats_service as nss  # noqa: E402
+from app.services import support_service  # noqa: E402
+
+
+class StatsNet(Net):
+    """News feed on GET, scripted answers on POST .../stats."""
+
+    def __init__(self, monkeypatch, payload, answers=(204,)):
+        super().__init__(monkeypatch, payload)
+        self.posts = []
+        self.answers = list(answers)  # httpx module is shared with news_service, already patched by Net
+
+    def respond(self, request):
+        if request.method != "POST":
+            return super().respond(request)
+        import json as _json
+
+        self.posts.append((str(request.url), _json.loads(request.content), dict(request.headers)))
+        answer = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+        if isinstance(answer, Exception):
+            raise answer
+        return httpx.Response(answer)
+
+
+@pytest.fixture(autouse=True)
+def no_background_sends(monkeypatch):
+    """By default nothing is sent in the background (the test session is shared)."""
+    from app.services import news_stats_service as stats
+
+    monkeypatch.setattr(stats, "_spawn", lambda coro: coro.close())
+
+
+@pytest.fixture
+def spawned(monkeypatch):
+    """Collect background sends so tests can await them deterministically."""
+    nss.reset_state()
+    monkeypatch.setattr(nss, "installed_version", lambda: "3.3.0")
+    pending = []
+    monkeypatch.setattr(nss, "_spawn", pending.append)
+
+    async def run():
+        while pending:
+            await pending.pop(0)
+
+    yield run
+    nss.reset_state()
+
+
+async def key_of(db_session):
+    return (await support_service.get_credentials(db_session)).key
+
+
+def test_token_deterministic_and_per_news():
+    a, b = nss.make_token("k" * 43, 1), nss.make_token("k" * 43, 2)
+    assert a == nss.make_token("k" * 43, 1) and a != b and len(a) == 64
+    assert a == hmac.new(b"k" * 43, b"filaman-news:1", hashlib.sha256).hexdigest()
+    assert a != nss.make_token("j" * 43, 1)
+
+
+@pytest.mark.asyncio
+async def test_shown_once_without_instance_headers(auth_client, db_session, monkeypatch, spawned):
+    client, csrf = auth_client
+    net = StatsNet(monkeypatch, {"items": [item(1)]})
+    for _ in range(2):
+        assert (await client.post(f"{URL}/1/shown", headers=H(csrf))).status_code == 204
+        await spawned()
+    assert len(net.posts) == 1
+    url, body, headers = net.posts[0]
+    assert url.endswith("/api/v1/news/1/stats")
+    assert body == {"event": "shown", "token": nss.make_token(await key_of(db_session), 1)}
+    assert headers["user-agent"] == "FilaMan/3.3.0"
+    assert not [h for h in headers if h.startswith("x-") or "key" in h or "authorization" in h or "cookie" in h]
+    rows = (await db_session.execute(select(NewsReport.news_id, NewsReport.event))).all()
+    assert [tuple(r) for r in rows] == [(1, "shown")]
+    # unknown or invisible news are never reported
+    assert (await client.post(f"{URL}/99/shown", headers=H(csrf))).status_code == 204
+    await spawned()
+    assert len(net.posts) == 1
+
+
+@pytest.mark.asyncio
+async def test_read_sends_shown_and_read(auth_client, db_session, monkeypatch, spawned):
+    client, csrf = auth_client
+    net = StatsNet(monkeypatch, {"items": [item(1), item(2)]})
+    await client.post(f"{URL}/1/read", headers=H(csrf))
+    await spawned()
+    assert [p[1]["event"] for p in net.posts] == ["shown", "read"]
+    await client.post(f"{URL}/read-all", headers=H(csrf))
+    await spawned()
+    assert [(p[0][-8:], p[1]["event"]) for p in net.posts[2:]] == [("/2/stats", "shown"), ("/2/stats", "read")]
+    assert len(net.posts) == 4
+
+
+@pytest.mark.asyncio
+async def test_retry_pause_and_done_statuses(auth_client, db_session, monkeypatch, spawned, clock):
+    client, csrf = auth_client
+    net = StatsNet(monkeypatch, {"items": [item(1), item(2), item(3)]}, answers=[500])
+    await client.post(f"{URL}/1/shown", headers=H(csrf))
+    await spawned()
+    await client.post(f"{URL}/1/shown", headers=H(csrf))
+    await spawned()
+    assert len(net.posts) == 1  # pause of 5 minutes
+    assert (await db_session.execute(select(NewsReport))).first() is None
+    clock[0] += 301
+    net.answers = [204]
+    await client.post(f"{URL}/1/shown", headers=H(csrf))
+    await spawned()
+    assert len(net.posts) == 2 and (await db_session.execute(select(NewsReport))).first() is not None
+    # network error -> later again
+    net.answers = [httpx.ConnectError("down")]
+    await client.post(f"{URL}/2/shown", headers=H(csrf))
+    await spawned()
+    clock[0] += 301
+    net.answers = [404]
+    await client.post(f"{URL}/2/shown", headers=H(csrf))
+    await spawned()
+    assert len(net.posts) == 4
+    clock[0] += 301
+    await client.post(f"{URL}/2/shown", headers=H(csrf))  # 404 counted as done: no retry
+    await spawned()
+    assert len(net.posts) == 4
+    net.answers = [422]
+    await client.post(f"{URL}/3/shown", headers=H(csrf))
+    await spawned()
+    clock[0] += 301
+    await client.post(f"{URL}/3/shown", headers=H(csrf))
+    await spawned()
+    assert len(net.posts) == 5
+
+
+@pytest.mark.asyncio
+async def test_switches_off_no_request(auth_client, monkeypatch, spawned):
+    client, csrf = auth_client
+    net = StatsNet(monkeypatch, {"items": [item(1)]})
+    r = await client.put("/api/v1/admin/app-settings/", json={"news_stats_enabled": False}, headers=H(csrf))
+    assert r.status_code == 200 and r.json()["news_stats_enabled"] is False
+    await client.post(f"{URL}/1/shown", headers=H(csrf))
+    await client.post(f"{URL}/1/read", headers=H(csrf))
+    await client.post(f"{URL}/read-all", headers=H(csrf))
+    await spawned()
+    assert net.posts == []
+    await client.put("/api/v1/admin/app-settings/", json={"news_stats_enabled": True, "news_enabled": False}, headers=H(csrf))
+    await client.post(f"{URL}/1/shown", headers=H(csrf))
+    await spawned()
+    assert net.posts == []
+
+
+@pytest.mark.asyncio
+async def test_secrets_never_logged(auth_client, db_session, monkeypatch, spawned, caplog):
+    client, csrf = auth_client
+    StatsNet(monkeypatch, {"items": [item(1)]}, answers=[500, httpx.ConnectError("boom")])
+    key = await key_of(db_session)
+    creds = await support_service.get_credentials(db_session)
+    with caplog.at_level(logging.DEBUG):
+        await client.post(f"{URL}/1/shown", headers=H(csrf))
+        await spawned()
+    text = caplog.text
+    assert key not in text and creds.instance_id not in text and nss.make_token(key, 1) not in text
