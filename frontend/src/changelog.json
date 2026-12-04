@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "added", "text": "Ukrainische Hrywnja (UAH) als Anzeigewährung wählbar" }
+        ],
+        "en": [
+          { "type": "added", "text": "Ukrainian Hryvnia (UAH) can be selected as display currency" }
+        ]
+      }
+    },
+    {
       "version": "3.5.0",
       "date": "",
       "changes": {
