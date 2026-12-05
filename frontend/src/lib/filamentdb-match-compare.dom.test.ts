@@ -103,6 +103,61 @@ describe('bindCompare (lazy loading)', () => {
   })
 })
 
+describe('Feld übernehmen', () => {
+  const rows = buildCompareRows('filament', match, { designation: 'Enzo' }, { material: 'PLA Silk+', designation: 'Enzo', sku: 'B-2' })
+
+  it('shows the checkbox only on differing adoptable rows and only when linking is possible', () => {
+    const withAdopt = renderCompareTable(rows, [], new Set(['material']))
+    expect(withAdopt).toMatch(/data-fdb-adopt="material" checked/)
+    expect(withAdopt).not.toContain('data-fdb-adopt="sku"') // abweichend, aber nicht übernehmbar
+    expect(withAdopt).not.toContain('data-fdb-adopt="designation"') // gleich
+    expect(withAdopt).toContain('fdb-cmp-adopt-hint')
+    expect(renderCompareTable(rows)).not.toContain('data-fdb-adopt')
+  })
+
+  it('tracks ticks in the set owned by the caller', async () => {
+    document.body.innerHTML = `<div id="root">${renderCompareBox('data-t', 'filament:5')}</div>`
+    const root = document.getElementById('root')!
+    const adopt = new Set<string>()
+    bindCompare(root, 'data-t', () => ({ type: 'filament', match, local: { material: 'PLA Silk+' }, adopt }))
+    vi.spyOn(api, 'get').mockResolvedValue({})
+    const box = root.querySelector('details')!
+    box.open = true
+    box.dispatchEvent(new Event('toggle'))
+    await new Promise(r => setTimeout(r, 0))
+    const input = box.querySelector<HTMLInputElement>('[data-fdb-adopt="material"]')!
+    input.checked = true
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+    expect([...adopt]).toEqual(['material'])
+    input.checked = false
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+    expect(adopt.size).toBe(0)
+  })
+
+  it('send dialog passes the ticked fields as adopt_fields', async () => {
+    const preview = {
+      type: 'filament', local_id: 3, mode: 'create', payload: { sku: 'A-1' }, display: { material_id: 'PLA Silk+' },
+      matches: [match], blockers: [], dependencies: [],
+    } as unknown as ContribPreview
+    vi.restoreAllMocks()
+    vi.spyOn(api, 'get').mockResolvedValue({})
+    const post = vi.spyOn(api, 'post').mockImplementation(async (url: string) => (url.endsWith('/preview') ? preview : { status: 'linked' }) as never)
+    HTMLDialogElement.prototype.showModal ??= function () { this.setAttribute('open', '') }
+    await openContributeDialog({ type: 'filament', localId: 3 })
+    const dialog = document.getElementById('fdb-contrib-dialog')!
+    const box = dialog.querySelector<HTMLDetailsElement>('details[data-fdb-cmp]')!
+    box.open = true
+    box.dispatchEvent(new Event('toggle'))
+    await new Promise(r => setTimeout(r, 0))
+    const input = dialog.querySelector<HTMLInputElement>('[data-fdb-adopt="material"]')!
+    input.checked = true
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+    dialog.querySelector<HTMLButtonElement>('[data-fdb-link="5"]')!.click()
+    await new Promise(r => setTimeout(r, 0))
+    expect(post).toHaveBeenCalledWith('/filamentdb/contributions/submit', expect.objectContaining({ action: 'link', match_id: 5, adopt_fields: ['material'] }))
+  })
+})
+
 describe('send dialog', () => {
   it('keeps the link button working inside the comparison', async () => {
     const preview: ContribPreview = {

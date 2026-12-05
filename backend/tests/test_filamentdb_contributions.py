@@ -12,6 +12,7 @@ from app.core import app_secret
 from app.models import (
     Color,
     Filament,
+    FilamentPrinterParam,
     FilamentColor,
     FilamentDBContribution,
     FilamentPrinterProfile,
@@ -2173,3 +2174,216 @@ async def test_dependency_manufacturer_auto_link_also_when_protected(
     assert (entities["mfr"].custom_fields or {}).get("filamentdb_id")
     assert entities["mfr"].fdb_protected is protected
     assert entities["mfr"].name == "Acme"
+
+
+# ─── Felder beim Verknüpfen übernehmen (adopt_fields) ─────────────────────
+
+ADOPT_REMOTE = {
+    "material": {"id": 5, "name": "PETG"},
+    "designation": "Acme PETG Blau",
+    "color_name": "Blau",
+    "diameter_mm": 2.85,
+    "density_g_cm3": 1.27,
+    "nominal_weight_g": 750,
+    "temp_nozzle_min": 220,
+    "temp_nozzle_max": 250,
+    "temp_bed": 80,
+    "color_mode": "multi",
+}
+
+
+async def _adopt_link(client, csrf, fake_db, fil_id, fields, remote=None, **extra):
+    # Filamente lassen sich erst prüfen, wenn der Hersteller verknüpft ist.
+    fake_db.matches = {"manufacturer": [{"id": 11, "score": 0.8}], "filament": [{"id": 12, "score": 0.8}]}
+    mfr_id = (await client.get(f"/api/v1/filaments/{fil_id}")).json()["manufacturer_id"]
+    mfr_link = await _submit(client, csrf, "manufacturer", mfr_id, action="link", match_id=11)
+    assert mfr_link.status_code in (200, 400, 403), mfr_link.text
+    fake_db.filaments[12] = remote if remote is not None else ADOPT_REMOTE
+    if fields is not None:
+        extra["adopt_fields"] = fields
+    return await _submit(client, csrf, "filament", fil_id, action="link", match_id=12, **extra)
+
+
+@pytest.mark.asyncio
+async def test_link_adopts_only_selected_fields(auth_client, fake_db, entities, db_session):
+    client, csrf = auth_client
+    await _save_token(client, csrf)
+    fil = entities["fil"]
+    resp = await _adopt_link(client, csrf, fake_db, fil.id, ["designation", "temp_bed", "temp_nozzle_max"])
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["status"] == "linked"
+    assert fake_db.sent("POST", "/contribute") == []
+    await db_session.refresh(fil)
+    assert fil.designation == "Acme PETG Blau"
+    assert fil.bed_temp_range_c == {"min": 80, "max": 80}
+    assert fil.extruder_temp_range_c == {"min": 190, "max": 250}  # nur Maximum, Minimum bleibt
+    assert fil.custom_fields["filamentdb_id"] == 12
+    # alles andere unverändert
+    assert fil.material_type == "PLA"
+    assert fil.diameter_mm == 1.75
+    assert fil.density_g_cm3 is None
+    assert fil.raw_material_weight_g is None
+    assert fil.manufacturer_color_name is None
+    assert fil.color_mode == "single"
+
+
+@pytest.mark.asyncio
+async def test_link_adopts_all_allowed_fields(auth_client, fake_db, entities, db_session):
+    client, csrf = auth_client
+    await _save_token(client, csrf)
+    fil = entities["fil"]
+    resp = await _adopt_link(client, csrf, fake_db, fil.id, list(ADOPT_REMOTE))
+    assert resp.status_code == 200, resp.text
+    await db_session.refresh(fil)
+    assert (fil.material_type, fil.designation, fil.manufacturer_color_name) == ("PETG", "Acme PETG Blau", "Blau")
+    assert (fil.diameter_mm, fil.density_g_cm3, fil.raw_material_weight_g) == (2.85, 1.27, 750)
+    assert fil.extruder_temp_range_c == {"min": 220, "max": 250}
+    assert fil.bed_temp_range_c == {"min": 80, "max": 80}
+    assert fil.color_mode == "multi"
+
+
+@pytest.mark.asyncio
+async def test_link_adopt_takes_values_from_server_not_client(auth_client, fake_db, entities, db_session):
+    client, csrf = auth_client
+    await _save_token(client, csrf)
+    fil = entities["fil"]
+    resp = await _adopt_link(
+        client, csrf, fake_db, fil.id, ["designation"], values={"designation": "vom Client"}
+    )
+    assert resp.status_code == 200, resp.text
+    await db_session.refresh(fil)
+    assert fil.designation == "Acme PETG Blau"
+
+
+@pytest.mark.asyncio
+async def test_link_adopt_marks_filament_in_sync(auth_client, fake_db, entities, db_session):
+    client, csrf = auth_client
+    await _save_token(client, csrf)
+    fil = entities["fil"]
+    resp = await _adopt_link(client, csrf, fake_db, fil.id, ["designation"])
+    assert resp.status_code == 200, resp.text
+    from app.services import filamentdb_contribution_service as svc
+
+    row = await svc.get_row(db_session, "filament", fil.id)
+    await db_session.refresh(row)
+    assert row.payload_hash == await svc.local_fingerprint(db_session, "filament", fil.id)
+
+
+@pytest.mark.asyncio
+async def test_link_adopt_unknown_field_is_422(auth_client, fake_db, entities, db_session):
+    client, csrf = auth_client
+    await _save_token(client, csrf)
+    fil = entities["fil"]
+    resp = await _adopt_link(client, csrf, fake_db, fil.id, ["designation", "price"])
+    assert resp.status_code == 422
+    resp = await _adopt_link(client, csrf, fake_db, fil.id, ["custom_fields"])
+    assert resp.status_code == 422
+    await db_session.refresh(fil)
+    assert fil.designation == "Acme PLA Rot"
+    assert "filamentdb_id" not in (fil.custom_fields or {})
+
+
+@pytest.mark.asyncio
+async def test_adopt_fields_only_allowed_for_linking_filaments(auth_client, fake_db, entities):
+    client, csrf = auth_client
+    await _save_token(client, csrf)
+    fake_db.matches = {"filament": [{"id": 12, "score": 0.8}], "manufacturer": [{"id": 11, "score": 0.8}]}
+    sub = await _submit(client, csrf, "filament", entities["fil"].id, action="submit", adopt_fields=["designation"])
+    assert sub.status_code == 422
+    mfr = await _submit(
+        client, csrf, "manufacturer", entities["mfr"].id, action="link", match_id=11, adopt_fields=["designation"]
+    )
+    assert mfr.status_code == 422
+    assert fake_db.sent("POST", "/contribute") == []
+
+
+@pytest.mark.asyncio
+async def test_link_adopt_protected_filament_is_409_and_unchanged(auth_client, fake_db, entities, db_session):
+    client, csrf = auth_client
+    await _save_token(client, csrf)
+    fil = entities["fil"]
+    fil.fdb_protected = True
+    await db_session.commit()
+    resp = await _adopt_link(client, csrf, fake_db, fil.id, ["designation"])
+    assert resp.status_code == 409
+    assert resp.json()["detail"]["code"] == "filament_protected"
+    await db_session.refresh(fil)
+    assert fil.designation == "Acme PLA Rot"
+    assert "filamentdb_id" not in (fil.custom_fields or {})
+
+
+@pytest.mark.asyncio
+async def test_link_adopt_needs_update_permission(normal_user, client, fake_db, entities, db_session):
+    cl, csrf = await _create_session(client, db_session, normal_user.id)
+    await cl.put(f"{BASE}/token", json={"token": TOKEN}, headers=_h(csrf))
+    fil = entities["fil"]
+    resp = await _adopt_link(cl, csrf, fake_db, fil.id, ["designation"])
+    assert resp.status_code == 403
+    await db_session.refresh(fil)
+    assert fil.designation == "Acme PLA Rot"
+
+
+@pytest.mark.asyncio
+async def test_link_adopt_material_change_clears_bambu_idx(auth_client, fake_db, entities, db_session):
+    client, csrf = auth_client
+    await _save_token(client, csrf)
+    fil = entities["fil"]
+    db_session.add_all(
+        [
+            FilamentPrinterParam(
+                filament_id=fil.id, printer_id=entities["printer"].id, param_key="bambu_idx", param_value="GFA00"
+            ),
+            FilamentPrinterParam(
+                filament_id=fil.id, printer_id=entities["printer"].id, param_key="bambu_slicer_setting_id", param_value="keep"
+            ),
+        ]
+    )
+    await db_session.commit()
+
+    async def keys():
+        rows = await db_session.scalars(
+            select(FilamentPrinterParam.param_key).where(FilamentPrinterParam.filament_id == fil.id)
+        )
+        return sorted(rows.all())
+
+    # gleiches Material (nur andere Schreibweise): bambu_idx bleibt
+    same = await _adopt_link(client, csrf, fake_db, fil.id, ["material"], remote={"material": {"name": "pla"}})
+    assert same.status_code == 200, same.text
+    assert await keys() == ["bambu_idx", "bambu_slicer_setting_id"]
+
+    await db_session.refresh(fil)
+    fil.custom_fields = None
+    await db_session.commit()
+    resp = await _adopt_link(client, csrf, fake_db, fil.id, ["material"], remote={"material": {"name": "PETG"}})
+    assert resp.status_code == 200, resp.text
+    await db_session.refresh(fil)
+    assert fil.material_type == "PETG"
+    assert await keys() == ["bambu_slicer_setting_id"]
+
+
+@pytest.mark.asyncio
+async def test_link_without_adopt_fields_behaves_as_before(auth_client, fake_db, entities, db_session):
+    client, csrf = auth_client
+    await _save_token(client, csrf)
+    fil = entities["fil"]
+    for fields in (None, []):
+        fil.custom_fields = None
+        await db_session.commit()
+        resp = await _adopt_link(client, csrf, fake_db, fil.id, fields)
+        assert resp.status_code == 200, resp.text
+        assert not [r for r in fake_db.requests if r[1] == "/filaments/12"]  # nichts vom Server geholt
+    await db_session.refresh(fil)
+    assert fil.designation == "Acme PLA Rot" and fil.material_type == "PLA"
+    assert fil.custom_fields["filamentdb_id"] == 12
+
+
+@pytest.mark.asyncio
+async def test_link_adopt_invalid_temperature_range_is_422(auth_client, fake_db, entities, db_session):
+    client, csrf = auth_client
+    await _save_token(client, csrf)
+    fil = entities["fil"]
+    resp = await _adopt_link(client, csrf, fake_db, fil.id, ["temp_nozzle_max"], remote={"temp_nozzle_max": 150})
+    assert resp.status_code == 422
+    assert resp.json()["detail"]["code"] == "adopt_value_invalid"
+    await db_session.refresh(fil)
+    assert fil.extruder_temp_range_c == {"min": 190, "max": 230}

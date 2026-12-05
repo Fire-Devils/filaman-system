@@ -53,6 +53,12 @@ const MANUFACTURER_FIELDS: FieldSpec[] = [
   { key: 'website', kind: 'text', remote: ['website', 'url'] },
 ]
 
+/** Vergleichsfelder, die beim Verknüpfen in die passende lokale Spalte übernommen werden können (Server-Allowlist). */
+export const ADOPTABLE_FILAMENT_FIELDS: ReadonlySet<string> = new Set([
+  'material', 'designation', 'color_name', 'diameter_mm', 'density_g_cm3',
+  'nominal_weight_g', 'temp_nozzle_min', 'temp_nozzle_max', 'temp_bed', 'color_mode',
+])
+
 export function compareFields(type: CompareType): FieldSpec[] {
   return type === 'manufacturer' ? MANUFACTURER_FIELDS : FILAMENT_FIELDS
 }
@@ -147,14 +153,19 @@ function cellHtml(kind: Kind, value: Prim | undefined): string {
 export interface CompareExtraRow { label: string; remote: string; local?: string }
 
 /** Tabelle Feld | FilaMan-DB | Dein Eintrag; abweichende Zeilen: Klasse fdb-cmp-diff und Zeichen „≠“ samt Lesehinweis. */
-export function renderCompareTable(rows: CompareRow[], extra: CompareExtraRow[] = []): string {
+export function renderCompareTable(rows: CompareRow[], extra: CompareExtraRow[] = [], adopt?: Set<string>): string {
   const e = escapeHtml
+  const adoptable = (row: CompareRow) => Boolean(adopt) && row.diff && row.remote !== undefined && ADOPTABLE_FILAMENT_FIELDS.has(row.key)
   const body = rows.map(row => {
+    const adoptBox = adoptable(row)
+      ? `<label class="fdb-cmp-adopt"><input type="checkbox" data-fdb-adopt="${e(row.key)}"${adopt!.has(row.key) ? ' checked' : ''}> <span>${e(t('fdbContrib.compare.adopt'))}</span></label>`
+      : ''
     const mark = row.diff ? `<span class="fdb-cmp-mark" title="${e(t('fdbContrib.compare.differs'))}" aria-hidden="true">≠</span><span class="fm-sr-only"> (${e(t('fdbContrib.compare.differs'))})</span>` : ''
-    return `<tr${row.diff ? ' class="fdb-cmp-diff" data-fdb-diff="1"' : ''}><th scope="row">${e(row.label)}</th><td>${cellHtml(row.kind, row.remote)}</td><td>${cellHtml(row.kind, row.local)}${mark}</td></tr>`
+    return `<tr${row.diff ? ' class="fdb-cmp-diff" data-fdb-diff="1"' : ''}><th scope="row">${e(row.label)}</th><td>${cellHtml(row.kind, row.remote)}${adoptBox}</td><td>${cellHtml(row.kind, row.local)}${mark}</td></tr>`
   })
   for (const x of extra) body.push(`<tr><th scope="row">${e(x.label)}</th><td>${e(x.remote || '–')}</td><td>${e(x.local || '–')}</td></tr>`)
-  return `<div class="fdb-cmp-scroll"><table class="fdb-cmp-table"><thead><tr><th></th><th>${e(t('fdbContrib.compare.remote'))}</th><th>${e(t('fdbContrib.compare.local'))}</th></tr></thead><tbody>${body.join('')}</tbody></table></div>`
+  const hint = rows.some(adoptable) ? `<p class="fm-field-hint fdb-cmp-adopt-hint">${e(t('fdbContrib.compare.adoptHint'))}</p>` : ''
+  return `${hint}<div class="fdb-cmp-scroll"><table class="fdb-cmp-table"><thead><tr><th></th><th>${e(t('fdbContrib.compare.remote'))}</th><th>${e(t('fdbContrib.compare.local'))}</th></tr></thead><tbody>${body.join('')}</tbody></table></div>`
 }
 
 /** Kurzinfo unter dem Treffer-Titel aus match.details: Material, Durchmesser, Farbe mit Farbfeld und Hex, Artikelnummer. */
@@ -196,6 +207,8 @@ export interface CompareContext {
   match: MatchLike
   local: Record<string, unknown> | undefined
   extra?: CompareExtraRow[]
+  /** Nur beim Verknüpfen von Filamenten: vom Aufrufer gehaltene Menge der angehakten Felder (wird hier gepflegt). */
+  adopt?: Set<string>
 }
 
 /**
@@ -216,6 +229,17 @@ export function bindCompare(root: HTMLElement, attr: string, resolve: (box: HTML
     cache.set(key, value)
     return value
   }
+  const contexts = new WeakMap<HTMLElement, CompareContext>()
+  root.addEventListener('change', event => {
+    const input = event.target as HTMLInputElement
+    const key = input instanceof HTMLInputElement ? input.dataset.fdbAdopt : undefined
+    if (!key) return
+    const box = input.closest<HTMLElement>(`[${attr}]`)
+    const adopt = box ? contexts.get(box)?.adopt : undefined
+    if (!adopt) return
+    if (input.checked) adopt.add(key)
+    else adopt.delete(key)
+  })
   root.addEventListener('toggle', event => {
     const box = event.target as HTMLElement
     if (!(box instanceof HTMLElement) || !box.hasAttribute(attr) || !(box as HTMLDetailsElement).open) return
@@ -224,10 +248,11 @@ export function bindCompare(root: HTMLElement, attr: string, resolve: (box: HTML
     const ctx = resolve(box)
     const target = box.querySelector<HTMLElement>('[data-fdb-cmp-body]')
     if (!ctx || !target) return
+    contexts.set(box, ctx)
     target.innerHTML = `<p class="fm-field-hint">${escapeHtml(t('fdbContrib.compare.loading'))}</p>`
     void fetchRemote(ctx.type, ctx.match.id).then(remote => {
       const note = remote ? '' : `<p class="fm-field-hint" role="status">${escapeHtml(t('fdbContrib.compare.loadFailed'))}</p>`
-      target.innerHTML = note + renderCompareTable(buildCompareRows(ctx.type, ctx.match, remote, ctx.local), ctx.extra)
+      target.innerHTML = note + renderCompareTable(buildCompareRows(ctx.type, ctx.match, remote, ctx.local), ctx.extra, ctx.adopt)
     })
   }, true)
   return { fetchRemote }

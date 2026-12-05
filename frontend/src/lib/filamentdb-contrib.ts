@@ -7,7 +7,7 @@ import { ApiError, api } from './api'
 import { getMe, hasPermission } from './auth'
 import { escapeHtml } from './extra-fields'
 import { FILAMENTDB_SITE_URL } from './filamentdb-lookup'
-import { bindCompare, renderCompareBox, renderMatchInfo } from './filamentdb-match-compare'
+import { ADOPTABLE_FILAMENT_FIELDS, bindCompare, renderCompareBox, renderMatchInfo } from './filamentdb-match-compare'
 import { bindFormDialog } from './form-dialog'
 import { t } from './i18n'
 
@@ -593,12 +593,20 @@ export async function openContributeDialog(options: ContributeDialogOptions): Pr
     return
   }
   body.innerHTML = renderPreviewBody(preview)
+  const adoptions = new Map<number, Set<string>>()
   if (preview.type === 'filament' || preview.type === 'manufacturer') {
     const compareType = preview.type
     bindCompare(body, 'data-fdb-cmp', box => {
       const id = Number((box.getAttribute('data-fdb-cmp') ?? '').split(':')[1])
       const match = preview.matches.find(m => m.id === id)
-      return match ? { type: compareType, match, local: localCompareValues(compareType, preview.payload, preview.display) } : null
+      if (!match) return null
+      // Felder übernehmen gibt es nur beim Verknüpfen von Filamenten.
+      let adopt: Set<string> | undefined
+      if (compareType === 'filament') {
+        adopt = adoptions.get(id) ?? new Set<string>()
+        adoptions.set(id, adopt)
+      }
+      return { type: compareType, match, adopt, local: localCompareValues(compareType, preview.payload, preview.display) }
     })
   }
   submit.textContent = t(preview.matches.length ? 'fdbContrib.submitAnyway' : 'fdbContrib.submit')
@@ -611,6 +619,9 @@ export async function openContributeDialog(options: ContributeDialogOptions): Pr
     : null
 
   async function send(action: 'submit' | 'link', matchId?: number) {
+    const adoptFields = action === 'link' && options.type === 'filament' && matchId !== undefined
+      ? [...(adoptions.get(matchId) ?? [])].filter(k => ADOPTABLE_FILAMENT_FIELDS.has(k))
+      : []
     submit.disabled = true
     body.querySelectorAll('button').forEach(b => { (b as HTMLButtonElement).disabled = true })
     try {
@@ -620,6 +631,7 @@ export async function openContributeDialog(options: ContributeDialogOptions): Pr
         action,
         match_id: matchId,
         shown_matches: preview.matches.map(m => ({ type: m.type, id: m.id, score: m.score })),
+        ...(adoptFields.length ? { adopt_fields: adoptFields } : {}),
       })
       const key = entry.no_changes ? 'no_changes' : entry.status === 'waiting' ? 'waiting' : entry.status === 'linked' ? 'linked' : entry.status === 'published' ? 'published' : 'pending'
       body.innerHTML = `<p role="status">${escapeHtml(t(`fdbContrib.result.${key}`))}</p><p>${statusBadge(entry)}</p>`
