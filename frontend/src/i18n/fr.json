@@ -686,6 +686,9 @@
     "initialWeightPlaceholder": "ex. 1250",
     "emptySpoolWeight": "Poids de la bobine vide (g)",
     "emptySpoolWeightLabel": "Poids de la bobine vide",
+    "currentWeightLabel": "Poids actuel (pesé, avec la bobine)",
+    "currentWeightHint": "Laisser vide si la bobine est pleine.",
+    "currentWeightNeedsEmpty": "Saisis le poids de la bobine vide pour pouvoir calculer le poids restant à partir du poids actuel.",
     "emptySpoolWeightPlaceholder": "ex. 250",
     "spoolCoreWeight": "Poids du support / adaptateur (g)",
     "spoolCoreWeightLabel": "Poids du support / adaptateur",
@@ -3636,6 +3639,7 @@
     },
     "counter": "{n}/{max}",
     "screenshots": {
+      "pasteHint": "Ou colle une capture d'écran avec Cmd/Ctrl+V.",
       "label": "Captures d'écran (facultatif)",
       "hint": "Jusqu'à {count} images de {mb} Mo maximum chacune. PNG, JPEG et WebP sont acceptés.",
       "remove": "Supprimer la capture d'écran {name}",

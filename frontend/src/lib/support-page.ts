@@ -320,7 +320,7 @@ export async function initSupportPage(deps: SupportDeps, signal: AbortSignal): P
 
   /* ── Screenshots ────────────────────────────────────────────────────── */
 
-  interface Picker { root: HTMLElement; files: () => File[]; reset: () => void }
+  interface Picker { root: HTMLElement; files: () => File[]; reset: () => void; paste: (event: ClipboardEvent) => void }
 
   function screenshotPicker(): Picker {
     let files: File[] = []
@@ -330,10 +330,11 @@ export async function initSupportPage(deps: SupportDeps, signal: AbortSignal): P
     const hint = el('p', { class: 'fm-field-hint', id: `${inputId}-hint` },
       t('support.screenshots.hint', { count: MAX_SCREENSHOTS, mb: MAX_SCREENSHOT_BYTES / 1024 / 1024 }))
     input.setAttribute('aria-describedby', hint.id)
+    const pasteHint = el('p', { class: 'fm-field-hint' }, t('support.screenshots.pasteHint'))
     const problems = el('p', { class: 'support-field-error', role: 'alert' })
     const list = el('ul', { class: 'support-shot-list' })
     const root = el('div', { class: 'support-field' },
-      el('span', { class: 'fm-label', id: `${inputId}-title` }, t('support.screenshots.label')), hint, input,
+      el('span', { class: 'fm-label', id: `${inputId}-title` }, t('support.screenshots.label')), hint, pasteHint, input,
       el('label', { class: 'fm-btn fm-btn-outline support-file-button', for: inputId }, t('support.screenshots.choose')), problems, list)
 
     const revoke = (file: File) => {
@@ -360,18 +361,42 @@ export async function initSupportPage(deps: SupportDeps, signal: AbortSignal): P
       }
     }
 
-    input.addEventListener('change', () => {
-      const result = acceptScreenshots(files, Array.from(input.files ?? []))
+    function addFiles(incoming: File[]) {
+      const result = acceptScreenshots(files, incoming)
       files = result.files
-      input.value = ''
       problems.textContent = result.rejected
         .map(item => t(`support.screenshots.rejected.${item.reason}`, { name: item.name, count: MAX_SCREENSHOTS, mb: MAX_SCREENSHOT_BYTES / 1024 / 1024 }))
         .join(' ')
       render()
+    }
+
+    input.addEventListener('change', () => {
+      const incoming = Array.from(input.files ?? [])
+      input.value = ''
+      addFiles(incoming)
     })
+
+    function paste(event: ClipboardEvent) {
+      const data = event.clipboardData
+      if (!data) return
+      const images: File[] = []
+      for (const item of Array.from(data.items ?? [])) {
+        if (item.kind === 'file' && item.type.startsWith('image/')) {
+          const file = item.getAsFile()
+          if (file) images.push(file)
+        }
+      }
+      if (!images.length) {
+        for (const file of Array.from(data.files ?? [])) if (file.type.startsWith('image/')) images.push(file)
+      }
+      if (!images.length) return
+      event.preventDefault()
+      addFiles(images)
+    }
 
     return {
       root,
+      paste,
       files: () => files.slice(),
       reset: () => { dispose(); files = []; urls = new Map(); problems.textContent = ''; render() },
     }
@@ -477,6 +502,7 @@ export async function initSupportPage(deps: SupportDeps, signal: AbortSignal): P
 
     // The form.
     const ticketForm = el('form', { class: 'support-form', novalidate: true, hidden: true })
+    ticketForm.addEventListener('paste', picker.paste)
     const stale = el('div', { class: 'support-stale', role: 'status', 'aria-live': 'polite' })
 
     function textField(label: string, key: 'title' | 'body' | 'steps' | 'senderName', max: number, kind: 'input' | 'textarea', hint?: string) {
@@ -822,6 +848,7 @@ export async function initSupportPage(deps: SupportDeps, signal: AbortSignal): P
       el('div', { class: 'support-field' }, el('label', { class: 'fm-label', for: id }, t('support.reply.label')), textarea, problem), picker.root,
       ticket.type === 'bug' ? el('div', { class: 'support-field' }, el('label', { class: 'support-check', for: attachId }, attach, el('span', {}, t('support.reply.attachLog'))), logBox) : null,
       summary, el('div', { class: 'support-actions' }, submit, closeButton()))
+    form.addEventListener('paste', picker.paste)
     state.dirty = () => Boolean(textarea.value.trim() || picker.files().length)
     let sending = false
     form.addEventListener('submit', event => {

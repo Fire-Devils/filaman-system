@@ -431,9 +431,21 @@ import SpoolForm from '../../components/SpoolForm.astro'
       const spoolMaterial = formData.get('spool_material')
       if (spoolMaterial) data.spool_material = spoolMaterial
 
-      // Set remaining_weight_g: use filament raw_material_weight_g as default
+      // Set remaining_weight_g: weighed current weight if given, else filament raw_material_weight_g
       const selectedFilament = filaments.find((f) => f.id === selectedFilamentId)
-      if (selectedFilament && selectedFilament.raw_material_weight_g != null) {
+      const currentWeightRaw = String(formData.get('current_weight_g') ?? '').trim()
+      if (currentWeightRaw !== '') {
+        const currentWeight = parseFloat(currentWeightRaw)
+        const emptyWeightValue = parseFloat(String(emptyWeight ?? ''))
+        if (!Number.isFinite(currentWeight) || currentWeight < 0) return
+        if (!Number.isFinite(emptyWeightValue)) {
+          errorMessage.textContent = t('spools.currentWeightNeedsEmpty')
+          errorMessage.classList.remove('hidden')
+          ;(document.getElementById('empty_spool_weight_g') as HTMLInputElement | null)?.focus()
+          return
+        }
+        data.remaining_weight_g = Math.max(0, currentWeight - emptyWeightValue)
+      } else if (selectedFilament && selectedFilament.raw_material_weight_g != null) {
         data.remaining_weight_g = selectedFilament.raw_material_weight_g
       }
       

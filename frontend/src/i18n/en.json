@@ -686,6 +686,9 @@
     "initialWeightPlaceholder": "e.g. 1250",
     "emptySpoolWeight": "Empty Spool Weight (g)",
     "emptySpoolWeightLabel": "Empty Spool Weight",
+    "currentWeightLabel": "Current weight (weighed, with spool)",
+    "currentWeightHint": "Leave empty if the spool is full.",
+    "currentWeightNeedsEmpty": "Enter the empty spool weight so the remaining weight can be calculated from the current weight.",
     "emptySpoolWeightPlaceholder": "e.g. 250",
     "spoolCoreWeight": "Core / Adapter Weight (g)",
     "spoolCoreWeightLabel": "Core / Adapter Weight",
@@ -3636,6 +3639,7 @@
     },
     "counter": "{n}/{max}",
     "screenshots": {
+      "pasteHint": "Or paste a screenshot with Cmd/Ctrl+V.",
       "label": "Screenshots (optional)",
       "hint": "Up to {count} images, {mb} MB each. PNG, JPEG and WebP are allowed.",
       "remove": "Remove screenshot {name}",

@@ -687,6 +687,9 @@
     "initialWeightPlaceholder": "z.B. 1250",
     "emptySpoolWeight": "Leergewicht Spule (g)",
     "emptySpoolWeightLabel": "Leergewicht Spule",
+    "currentWeightLabel": "Aktuelles Gewicht (gewogen, mit Spule)",
+    "currentWeightHint": "Leer lassen, wenn die Spule voll ist.",
+    "currentWeightNeedsEmpty": "Trage das Leergewicht der Spule ein, damit das Restgewicht aus dem aktuellen Gewicht berechnet werden kann.",
     "emptySpoolWeightPlaceholder": "z.B. 250",
     "spoolCoreWeight": "Kern- / Adaptergewicht (g)",
     "spoolCoreWeightLabel": "Kern- / Adaptergewicht",
@@ -3660,6 +3663,7 @@
     },
     "counter": "{n}/{max}",
     "screenshots": {
+      "pasteHint": "Oder Screenshot mit Cmd/Strg+V einfügen.",
       "label": "Screenshots (optional)",
       "hint": "Bis zu {count} Bilder, je höchstens {mb} MB. Erlaubt sind PNG, JPEG und WebP.",
       "remove": "Screenshot {name} entfernen",

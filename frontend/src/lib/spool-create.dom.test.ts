@@ -281,3 +281,18 @@ it('sends the refill flag, defaulting to false, and restores it when duplicating
   await boot()
   expect(document.querySelector<HTMLInputElement>('#is_refill')!.checked).toBe(true)
 })
+
+it('derives the remaining weight from a weighed current weight and needs the empty spool weight for it', async () => {
+  const runtime = await boot()
+  runtime.selectFilament(3)
+  const form = document.getElementById('spool-form')!
+  ;(document.getElementById('empty_spool_weight_g') as HTMLInputElement).value = ''
+  ;(document.getElementById('current_weight_g') as HTMLInputElement).value = '575'
+  form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+  await vi.waitFor(() => expect(document.getElementById('error-message')!.classList.contains('hidden')).toBe(false))
+  expect(writes).toHaveLength(0)
+  ;(document.getElementById('empty_spool_weight_g') as HTMLInputElement).value = '200'
+  form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+  await vi.waitFor(() => expect(writes).toHaveLength(1))
+  expect(writes[0]).toMatchObject({ url: '/api/v1/spools/bulk', body: { empty_spool_weight_g: 200, remaining_weight_g: 375 } })
+})

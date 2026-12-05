@@ -447,6 +447,27 @@ describe('new ticket', () => {
     expect((api.create.mock.calls[0][0] as FormData).getAll('screenshots').map(f => (f as File).name)).toEqual(['b.png', 'c.png'])
   })
 
+  it('takes pasted images as screenshots but leaves pasted text alone', async () => {
+    await openForm('feature')
+    const view = $('#support-create-view')
+    const form = view.querySelector('form')!
+    const pasteEvent = (items: { kind: string; type: string; file?: File }[]) => {
+      const event = new Event('paste', { bubbles: true, cancelable: true }) as Event & { clipboardData: unknown }
+      event.clipboardData = {
+        items: items.map(i => ({ kind: i.kind, type: i.type, getAsFile: () => i.file ?? null })),
+        files: items.filter(i => i.file).map(i => i.file),
+      }
+      form.dispatchEvent(event)
+      return event
+    }
+    const text = pasteEvent([{ kind: 'string', type: 'text/plain' }])
+    expect(text.defaultPrevented).toBe(false)
+    expect(view.querySelectorAll('.support-shot').length).toBe(0)
+    const image = pasteEvent([{ kind: 'file', type: 'image/png', file: png('shot.png') }])
+    expect(image.defaultPrevented).toBe(true)
+    expect(view.querySelectorAll('.support-shot').length).toBe(1)
+  })
+
   it('asks before discarding typed input with the in-app dialog', async () => {
     await openForm('feature')
     fill($('#support-create-view form'))
