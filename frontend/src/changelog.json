@@ -5,11 +5,13 @@
       "date": "",
       "changes": {
         "de": [
+          { "type": "feature", "text": "Neue Sprache: Russisch, unter Einstellungen > Sprache wählbar. Übersetzung von Pahentij (#337), danke!" },
           { "type": "feature", "text": "Spule anlegen: Neues optionales Feld „Aktuelles Gewicht (gewogen, mit Spule)“. Bei angebrauchten Spulen wird das Restgewicht daraus abzüglich Leergewicht berechnet, statt die Spule als voll anzulegen." },
           { "type": "feature", "text": "FilaMan-DB-Abgleich: Im Vergleich kannst du einzelne abweichende Werte aus der FilaMan-DB per Haken übernehmen. Alles ohne Haken bleibt beim Verknüpfen unverändert." },
           { "type": "feature", "text": "Support: Screenshots lassen sich mit Cmd/Strg+V direkt ins Formular einfügen." }
         ],
         "en": [
+          { "type": "feature", "text": "New language: Russian, selectable under Settings > Language. Translation by Pahentij (#337), thank you!" },
           { "type": "feature", "text": "Create spool: New optional field “Current weight (weighed, with spool)”. For used spools the remaining weight is calculated from it minus the empty spool weight instead of creating the spool as full." },
           { "type": "feature", "text": "FilaMan-DB matching: In the comparison you can tick individual differing values to take them from the FilaMan-DB. Everything left unticked stays unchanged when linking." },
           { "type": "feature", "text": "Support: Screenshots can be pasted straight into the form with Cmd/Ctrl+V." }

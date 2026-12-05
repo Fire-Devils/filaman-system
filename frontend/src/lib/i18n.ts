@@ -12,10 +12,12 @@ import en from '../i18n/en.json'
 import de from '../i18n/de.json'
 // French (fr) locale — contributed by Nanostra (Frédéric Dubus)
 import fr from '../i18n/fr.json'
+// Russian (ru) locale — contributed by Pahentij (#337)
+import ru from '../i18n/ru.json'
 
 type Dict = Record<string, any>
 
-const dictionaries: Record<string, Dict> = { en, de, fr }
+const dictionaries: Record<string, Dict> = { en, de, fr, ru }
 const FALLBACK = 'en'
 
 let currentLang: string = 'en'
