@@ -3310,6 +3310,8 @@
       "remote": "FilaMan-DB",
       "local": "Votre entrée",
       "differs": "Différent",
+      "adopt": "Reprendre la valeur de la FilaMan-DB",
+      "adoptHint": "Sans coche, vos valeurs restent inchangées. Avec une coche, la valeur de la FilaMan-DB est copiée dans votre filament lors de la liaison.",
       "field": {
         "manufacturer": "Fabricant",
         "material": "Matériau",
@@ -3408,6 +3410,9 @@
       "implausible_value": "Valeur peu plausible"
     },
     "errors": {
+      "filament_protected": "Ce filament est protégé de la synchronisation FilaMan-DB. Aucune valeur ne peut être reprise.",
+      "adopt_field_invalid": "Ce champ ne peut pas être repris depuis la FilaMan-DB.",
+      "adopt_value_invalid": "La valeur de la FilaMan-DB ne convient pas à votre filament (par exemple une plage de température). Reprenez le minimum et le maximum ensemble.",
       "already_submitted": "Un autre utilisateur a déjà soumis cet élément. La soumission est encore en attente.",
       "link_dead": "L'entrée liée n'existe plus dans la FilaMan-DB. Veuillez la relier à nouveau ou la dissocier.",
       "contribution_not_withdrawable": "Cette soumission ne peut plus être retirée.",

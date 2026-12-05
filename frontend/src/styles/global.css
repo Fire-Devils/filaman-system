@@ -1499,6 +1499,7 @@ body:has(.fm-header-filter-panel.open)::after {
 #fdb-contrib-dialog .fdb-cmp-diff td, #fdb-contrib-dialog .fdb-cmp-diff th { background: var(--warning-bg); }
 #fdb-contrib-dialog .fdb-cmp-diff td { font-weight: 600; }
 #fdb-contrib-dialog .fdb-cmp-mark { margin-left: 6px; color: var(--warning-text); font-weight: 700; }
+#fdb-contrib-dialog .fdb-cmp-adopt { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-weight: 400; font-size: 0.85em; cursor: pointer; }
 #fdb-contrib-dialog .fdb-cmp-actions { margin-top: 8px; }
 
 .pc-print-prompt.hidden,

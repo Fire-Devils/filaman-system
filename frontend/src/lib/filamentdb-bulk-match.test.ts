@@ -296,3 +296,31 @@ describe('applyUnlinked', () => {
     expect(sel.choice.get(9)).toBe(2)
   })
 })
+
+describe('adopt_fields (Felder aus der FilaMan-DB übernehmen)', () => {
+  beforeEach(() => { post.mockReset() })
+
+  it('sends only ticked, allowed fields of the chosen match with the link action', async () => {
+    const selection = defaultSelection(items)
+    selection.adopt = new Map([
+      ['2:8', new Set(['material', 'hex_color'])], // hex_color ist nicht übernehmbar
+      ['2:7', new Set(['designation'])], // anderer Treffer als gewählt
+    ])
+    const [action] = planApply(items, selection, new Set(), 'filament')
+    expect(action).toMatchObject({ local_id: 2, action: 'link', match_id: 8, adopt_fields: ['material'] })
+    post.mockResolvedValue({})
+    await runApply('filament', [action])
+    expect(post.mock.calls[0][1]).toMatchObject({ action: 'link', match_id: 8, adopt_fields: ['material'] })
+  })
+
+  it('sends no adopt_fields without ticks or for manufacturers', async () => {
+    const selection = defaultSelection(items)
+    const [plain] = planApply(items, selection, new Set(), 'filament')
+    expect(plain.adopt_fields).toBeUndefined()
+    selection.adopt = new Map([['2:8', new Set(['material'])]])
+    expect(planApply(items, selection, new Set(), 'manufacturer')[0].adopt_fields).toBeUndefined()
+    post.mockResolvedValue({})
+    await runApply('filament', [plain])
+    expect(post.mock.calls[0][1]).not.toHaveProperty('adopt_fields')
+  })
+})

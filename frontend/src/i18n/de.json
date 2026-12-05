@@ -3311,6 +3311,8 @@
       "remote": "FilaMan-DB",
       "local": "Dein Eintrag",
       "differs": "Abweichend",
+      "adopt": "FDB-Wert übernehmen",
+      "adoptHint": "Ohne Haken bleiben deine Werte unverändert. Mit Haken wird der Wert aus der FilaMan-DB beim Verknüpfen in dein Filament übernommen.",
       "field": {
         "manufacturer": "Hersteller",
         "material": "Material",
@@ -3409,6 +3411,9 @@
       "implausible_value": "Unplausibler Wert"
     },
     "errors": {
+      "filament_protected": "Dieses Filament ist vor dem FilaMan-DB-Abgleich geschützt. Es können keine Werte übernommen werden.",
+      "adopt_field_invalid": "Dieses Feld kann nicht aus der FilaMan-DB übernommen werden.",
+      "adopt_value_invalid": "Der Wert aus der FilaMan-DB passt nicht zu deinem Filament (z. B. Temperaturbereich). Übernimm Minimum und Maximum gemeinsam.",
       "already_submitted": "Ein anderer Nutzer hat dieses Objekt bereits eingereicht. Die Einreichung ist noch offen.",
       "link_dead": "Der verknüpfte Eintrag existiert in der FilaMan-DB nicht mehr. Bitte neu verknüpfen oder trennen.",
       "contribution_not_withdrawable": "Diese Einreichung kann nicht mehr zurückgezogen werden.",

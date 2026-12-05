@@ -3310,6 +3310,8 @@
       "remote": "FilaMan-DB",
       "local": "Your entry",
       "differs": "Differs",
+      "adopt": "Adopt FilaMan-DB value",
+      "adoptHint": "Without a tick your values stay unchanged. With a tick the FilaMan-DB value is copied into your filament when you link it.",
       "field": {
         "manufacturer": "Manufacturer",
         "material": "Material",
@@ -3408,6 +3410,9 @@
       "implausible_value": "Implausible value"
     },
     "errors": {
+      "filament_protected": "This filament is protected from FilaMan-DB sync. No values can be adopted.",
+      "adopt_field_invalid": "This field cannot be adopted from the FilaMan-DB.",
+      "adopt_value_invalid": "The FilaMan-DB value does not fit your filament (for example a temperature range). Adopt minimum and maximum together.",
       "already_submitted": "Another user has already submitted this item. The submission is still pending.",
       "link_dead": "The linked entry no longer exists in the FilaMan-DB. Please relink or unlink it.",
       "contribution_not_withdrawable": "This submission can no longer be withdrawn.",

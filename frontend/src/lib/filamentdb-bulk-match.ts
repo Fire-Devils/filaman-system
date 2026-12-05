@@ -10,7 +10,7 @@ import { escapeHtml } from './extra-fields'
 import { bindFormDialog } from './form-dialog'
 import { t } from './i18n'
 import { progressBarHtml, updateProgressBar } from './progress-bar'
-import { bindCompare, buildCompareRows, renderCompareBox, renderCompareTable } from './filamentdb-match-compare'
+import { ADOPTABLE_FILAMENT_FIELDS, bindCompare, buildCompareRows, renderCompareBox, renderCompareTable } from './filamentdb-match-compare'
 import { contribErrorMessage, createDialog, matchScoreBadge, type ContribMatch } from './filamentdb-contrib'
 
 export type BulkMatchType = 'manufacturer' | 'filament'
@@ -119,6 +119,12 @@ export type BulkChoice = number | 'new'
 export interface BulkSelection {
   checked: Set<number>
   choice: Map<number, BulkChoice>
+  /** Zu übernehmende FilaMan-DB-Felder je Zeile und Treffer (Schlüssel „lokale ID:Treffer-ID“), nur Filamente. */
+  adopt?: Map<string, Set<string>>
+}
+
+export function adoptKey(localId: number, matchId: number): string {
+  return `${localId}:${matchId}`
 }
 
 export interface BulkAction {
@@ -126,6 +132,7 @@ export interface BulkAction {
   action: 'link' | 'submit'
   match_id?: number
   shown_matches: { type?: string; id: number; score?: number }[]
+  adopt_fields?: string[]
 }
 
 export function sortMatches(matches: ContribMatch[]): ContribMatch[] {
@@ -171,7 +178,7 @@ export function applyUnlinked(response: BulkCheckResponse, selection: BulkSelect
 }
 
 /** Auswahl in die Aufrufe von /contributions/submit übersetzen (nur angehakte, nicht blockierte Zeilen). */
-export function planApply(items: BulkMatchItem[], selection: BulkSelection, dismissed: Set<number> = new Set()): BulkAction[] {
+export function planApply(items: BulkMatchItem[], selection: BulkSelection, dismissed: Set<number> = new Set(), type: BulkMatchType = 'filament'): BulkAction[] {
   const actions: BulkAction[] = []
   for (const item of items) {
     if (dismissed.has(item.local_id)) continue
@@ -180,7 +187,10 @@ export function planApply(items: BulkMatchItem[], selection: BulkSelection, dism
     const shown = sortMatches(item.matches).map(m => ({ type: m.type, id: m.id, score: m.score }))
     const choice = selection.choice.get(item.local_id) ?? (item.category === 'none' ? 'new' : undefined)
     if (typeof choice === 'number' && item.matches.some(m => m.id === choice)) {
-      actions.push({ local_id: item.local_id, action: 'link', match_id: choice, shown_matches: shown })
+      const adopt = type === 'filament'
+        ? [...(selection.adopt?.get(adoptKey(item.local_id, choice)) ?? [])].filter(k => ADOPTABLE_FILAMENT_FIELDS.has(k))
+        : []
+      actions.push({ local_id: item.local_id, action: 'link', match_id: choice, shown_matches: shown, ...(adopt.length ? { adopt_fields: adopt } : {}) })
     } else if (choice === 'new') {
       actions.push({ local_id: item.local_id, action: 'submit', shown_matches: shown })
     }
@@ -213,6 +223,7 @@ export async function runApply(
         action: action.action,
         match_id: action.match_id,
         shown_matches: action.shown_matches,
+        ...(action.adopt_fields?.length ? { adopt_fields: action.adopt_fields } : {}),
       })
       result.done.push(action.local_id)
     } catch (error) {
@@ -235,6 +246,12 @@ function localCompareValues(type: BulkMatchType, local: BulkMatchItem['local']):
     color_name: local?.color_name,
     hex_color: local?.color_hex,
     diameter_mm: local?.diameter_mm,
+    density_g_cm3: local?.density_g_cm3,
+    nominal_weight_g: local?.nominal_weight_g,
+    temp_nozzle_min: local?.temp_nozzle_min,
+    temp_nozzle_max: local?.temp_nozzle_max,
+    temp_bed: local?.temp_bed,
+    color_mode: local?.color_mode,
   }
 }
 
@@ -340,7 +357,7 @@ export async function openBulkMatchDialog(options: BulkMatchOptions): Promise<vo
   const dismissed = new Set<number>()
 
   function updateApplyButton() {
-    const count = response ? planApply(response.items, selection, dismissed).length : 0
+    const count = response ? planApply(response.items, selection, dismissed, response.type).length : 0
     submit.textContent = t('fdbContrib.bulkMatchApply', { count })
     submit.disabled = count === 0
   }
@@ -409,7 +426,7 @@ export async function openBulkMatchDialog(options: BulkMatchOptions): Promise<vo
 
   async function applyRun() {
     if (!response) return
-    const actions = planApply(response.items, selection, dismissed)
+    const actions = planApply(response.items, selection, dismissed, response.type)
     if (!actions.length) return
     submit.classList.add('hidden')
     const progress = (done: number, total: number) => {
@@ -437,9 +454,18 @@ export async function openBulkMatchDialog(options: BulkMatchOptions): Promise<vo
     const item = response.items.find(i => i.local_id === localId)
     const match = item?.matches.find(m => m.id === matchId)
     if (!item || !match) return null
+    // Übernehmen nur dort, wo verknüpft werden kann: Filament-Vorschläge, nicht bereits verknüpfte Zeilen.
+    let adopt: Set<string> | undefined
+    if (response.type === 'filament' && item.category === 'suggested') {
+      selection.adopt ??= new Map()
+      const key = adoptKey(localId, matchId)
+      adopt = selection.adopt.get(key) ?? new Set<string>()
+      selection.adopt.set(key, adopt)
+    }
     return {
       type: response.type,
       match,
+      adopt,
       local: localCompareValues(response.type, item.local),
       extra: [{ label: t('fdbContrib.compare.field.score'), remote: match.score == null ? '–' : `${Math.round(match.score * 100)} %` }],
     }
