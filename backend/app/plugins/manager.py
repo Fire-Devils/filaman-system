@@ -324,6 +324,14 @@ class PluginManager:
         )
         spool = spool_res.scalar_one_or_none()
         if spool is None:
+            # The driver reported a spool this FilaMan does not know. Linking
+            # it would break the spools FK on commit and drop every slot of
+            # the printer, so keep the bay loaded but unlinked.
+            logger.warning(
+                "Printer slot reports unknown spool %s; leaving the slot unlinked", spool_id
+            )
+            assignment.spool_id = None
+            meta["active_spool_id"] = None
             return meta
 
         assignment.spool = spool

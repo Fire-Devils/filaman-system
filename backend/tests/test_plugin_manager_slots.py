@@ -240,6 +240,36 @@ class TestPerSlotSpoolAssignment:
         assert assignments["0-0"] is None
 
     @pytest.mark.asyncio
+    async def test_unknown_spool_id_leaves_only_that_slot_unlinked(self, db_session, slots_env):
+        printer, spools = slots_env
+        manager = PluginManager()
+        unknown = max(s.id for s in spools) + 1000
+
+        await manager._handle_slots_update(
+            printer.id,
+            [
+                _toolhead("0-0", "Toolhead 1", spool_id=spools[0].id, present=True),
+                _toolhead("0-1", "Toolhead 2", spool_id=unknown, present=True,
+                          tray_type="PLA", tray_color="FF0000"),
+                _toolhead("0-2", "Toolhead 3", spool_id=spools[1].id, present=True),
+                _toolhead("0-3", "Toolhead 4", spool_id=spools[0].id, present=True),
+            ],
+        )
+
+        assignments = await _assignments_by_slot_index(db_session, printer.id)
+        assert assignments["0-0"] == spools[0].id
+        assert assignments["0-1"] is None
+        assert assignments["0-2"] == spools[1].id
+        assert assignments["0-3"] == spools[0].id
+        result = await db_session.execute(
+            select(PrinterSlotAssignment)
+            .join(PrinterSlot, PrinterSlot.id == PrinterSlotAssignment.slot_id)
+            .where(PrinterSlot.printer_id == printer.id)
+        )
+        by_present = [a.present for a in result.scalars().all()]
+        assert by_present == [True] * 4
+
+    @pytest.mark.asyncio
     async def test_clearing_a_spool_link_keeps_the_reported_occupancy(self, db_session, slots_env):
         printer, spools = slots_env
         manager = PluginManager()
