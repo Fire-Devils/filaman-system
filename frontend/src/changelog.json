@@ -5,12 +5,18 @@
       "date": "",
       "changes": {
         "de": [
+          { "type": "improvement", "text": "Filament-Formular: Im Farbauswahl-Dialog lässt sich der Name der ausgewählten Farbe jetzt direkt umbenennen (gilt für alle Filamente mit dieser Farbe)." }
+          ,
           { "type": "improvement", "text": "Spulenseite: Im Spulen-Protokoll stehen die Ereignistypen jetzt als lesbarer Text in der eingestellten Sprache (z. B. „Druck“, „Umlagerung“) statt als interner Name wie print_consumption. Die Knöpfe zum Rückgängigmachen sind rot hervorgehoben." }
           , { "type": "improvement", "text": "Spulen-Protokoll: Kleine Gewichte unter 10 g zeigen jetzt Nachkommastellen (z. B. −0,3 g) statt gerundet „−0g“." }
+          , { "type": "improvement", "text": "Hilfe-Menü (Fragezeichen im Seitenkopf): Das aufgeklappte Menü hat jetzt einen deutlich sichtbaren Rahmen und eine Trennlinie zwischen den Einträgen." }
         ],
         "en": [
+          { "type": "improvement", "text": "Filament form: The color selection dialog now lets you rename the selected color directly (applies to all filaments with this color)." }
+          ,
           { "type": "improvement", "text": "Spool page: The spool log now shows event types as readable text in your language (e.g. \"Print\", \"Moved\") instead of internal names like print_consumption. The undo buttons are highlighted in red." }
           , { "type": "improvement", "text": "Spool log: Small weights below 10 g now show decimals (e.g. -0.3 g) instead of a rounded \"-0g\"." }
+          , { "type": "improvement", "text": "Help menu (question mark in the page header): The open menu now has a clearly visible border and a divider between its entries." }
         ]
       }
     },
