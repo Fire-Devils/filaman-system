@@ -213,12 +213,14 @@ export const DIALOG_HEADS = [
 /** Dialogs that never get a button, even if they have a header (confirm/alert style). */
 const DIALOG_SKIP = '#fm-confirm-overlay, [data-help-skip]'
 
-function isCloseButton(el: Element): boolean {
+/** Icon-only close button (× or an empty button named close), not a text button like "Cancel". */
+function isIconCloseButton(el: Element): boolean {
   if (!el.matches('button, a')) return false
   if (el.classList.contains('fm-help-btn')) return false
+  const text = (el.textContent ?? '').trim()
+  if (/^[×✕✖xX]$/.test(text)) return true
   const names = Array.from(el.attributes).map(a => a.name).join(' ')
-  if (/close/i.test(`${el.id} ${el.className} ${names}`)) return true
-  return /^[×✕✖xX]$/.test((el.textContent ?? '').trim())
+  return text === '' && /close/i.test(`${el.id} ${el.className} ${names}`)
 }
 
 export function findDialogHead(root: Element): Element | null {
@@ -248,8 +250,11 @@ export function addDialogHelpButton(root: Element, proto: HTMLAnchorElement): HT
   link.removeAttribute('id')
   link.hidden = false
   link.classList.add('fm-help-btn', 'fm-help-btn--dialog')
+  // Never between buttons: left of an action group, left of a lone corner ×, else at the end.
   const last = head.lastElementChild
-  if (last && isCloseButton(last)) head.insertBefore(link, last)
+  const first = head.firstElementChild
+  if (last && isIconCloseButton(last)) head.insertBefore(link, last)
+  else if (first && first.matches('button, a.fm-btn')) head.prepend(link)
   else head.append(link)
   for (const type of ['pointerdown', 'focus', 'mouseenter', 'click', 'contextmenu'] as const) {
     link.addEventListener(type, () => updateDialogHandbookHref(link))
