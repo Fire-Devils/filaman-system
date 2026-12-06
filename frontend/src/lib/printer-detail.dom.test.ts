@@ -8,6 +8,7 @@ import * as abort from './abort'
 import { copyText } from './clipboard'
 import { toOpaqueRgbHex } from './colors'
 import { escapeHtml } from './extra-fields'
+import * as slotOccupancy from './printer-slot-occupancy'
 
 const config = { url: 'http://printer.local', enabled: true, targets: [{ slot: 1 }] }
 const writes: RequestInit[] = []
@@ -44,7 +45,7 @@ beforeEach(async () => {
     if (path.endsWith('/driver/health')) return Response.json(healthResponse)
     return Response.json({ ...printer, driver_config: persistedConfig })
   }))
-  await bootAstroPage('printers/[id]', { ...driver, ...state, ...i18n, ...abort, copyText, toOpaqueRgbHex, escapeHtml, initI18n: async () => {} })
+  await bootAstroPage('printers/[id]', { ...driver, ...state, ...i18n, ...abort, ...slotOccupancy, copyText, toOpaqueRgbHex, escapeHtml, initI18n: async () => {} })
   await vi.waitFor(() => expect(document.querySelector('#btn-edit-config')).not.toBeNull())
 })
 afterEach(() => {
