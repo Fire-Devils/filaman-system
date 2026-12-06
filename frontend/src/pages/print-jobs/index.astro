@@ -137,6 +137,7 @@ import Layout from '../../layouts/Layout.astro'
       <div>
         <label for="complete-project" class="fm-label" data-i18n="printJobs.project">Project</label>
         <select id="complete-project" class="fm-select"></select>
+        <input type="text" id="complete-new-project" maxlength="255" class="fm-input hidden" style="margin-top: 6px;" placeholder="New project name" data-i18n-placeholder="printJobs.newProjectName" />
       </div>
       <div id="complete-rows" style="display: grid; gap: 8px;"></div>
       <label class="fm-label" style="display: flex; align-items: center; gap: 8px;">
@@ -345,7 +346,10 @@ import Layout from '../../layouts/Layout.astro'
       const options = projects.filter(p => !p.is_archived || p.id === job.project_id)
       projectSelect.innerHTML = `<option value="">${escapeHtml(t('printJobs.noProject'))}</option>`
         + options.map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('')
+        + `<option value="new">${escapeHtml(t('printJobs.createProject'))}</option>`
       projectSelect.value = job.project_id != null ? String(job.project_id) : ''
+      $<HTMLInputElement>('complete-new-project').value = ''
+      syncCompleteProjectSelect()
       $('complete-rows').innerHTML = job.usages.map(usage => `
         <label style="display: grid; grid-template-columns: 1fr 7rem; gap: 8px; align-items: center;">
           <span>${escapeHtml(usage.spool_name || (usage.slot_no != null ? `${t('printJobs.slot')} ${usage.slot_no}` : '–'))}${usage.spool_id ? ` <small style="color: var(--text-muted);">#${usage.spool_id}</small>` : ''}</span>
@@ -354,6 +358,11 @@ import Layout from '../../layouts/Layout.astro'
       completeDialog.open()
     }
 
+    function syncCompleteProjectSelect() {
+      $('complete-new-project').classList.toggle('hidden', $<HTMLSelectElement>('complete-project').value !== 'new')
+    }
+    $('complete-project').addEventListener('change', syncCompleteProjectSelect)
+
     $('complete-form').addEventListener('submit', async (event) => {
       event.preventDefault()
       if (!completing) return
@@ -361,11 +370,18 @@ import Layout from '../../layouts/Layout.astro'
       error.classList.add('hidden')
       const rows = Array.from(document.querySelectorAll<HTMLInputElement>('.complete-grams'))
         .map(input => ({ usageId: Number(input.dataset.usageId), value: input.value }))
-      const payload = buildCompletePayload($<HTMLInputElement>('complete-success').checked, rows, $<HTMLSelectElement>('complete-project').value)
+      const projectChoice = $<HTMLSelectElement>('complete-project').value
+      const payload = buildCompletePayload($<HTMLInputElement>('complete-success').checked, rows, projectChoice)
       if (!payload) { showError(error, new Error(t('printJobs.invalidWeight'))); return }
       const submit = $<HTMLButtonElement>('complete-submit')
       submit.disabled = true
       try {
+        if (projectChoice === 'new') {
+          const name = $<HTMLInputElement>('complete-new-project').value.trim()
+          if (!name) throw new Error(t('printJobs.invalidForm'))
+          const created = await api.post<PrintProject>('/print-projects', { name }, { signal: panelSignal })
+          payload.project_id = created.id
+        }
         await api.post(`/print-jobs/${completing.id}/complete`, payload, { signal: panelSignal })
         completeDialog.close()
         await Promise.all([loadJobs(), loadProjects()])
