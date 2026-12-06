@@ -305,7 +305,16 @@ import Layout from '../../layouts/Layout.astro'
       }
     }
 
-    function applyFilters() { page = 1; void loadJobs() }
+    /** Keep ?project= in the address so a reload or shared link shows the same project. */
+    function syncProjectParam() {
+      const url = new URL(window.location.href)
+      const value = $<HTMLSelectElement>('filter-project').value
+      if (value) url.searchParams.set('project', value)
+      else url.searchParams.delete('project')
+      history.replaceState(history.state, '', url)
+    }
+
+    function applyFilters() { page = 1; syncProjectParam(); void loadJobs() }
     for (const id of ['filter-status', 'filter-project', 'filter-printer', 'filter-from', 'filter-to']) {
       $(id).addEventListener('change', applyFilters)
     }
@@ -502,7 +511,7 @@ import Layout from '../../layouts/Layout.astro'
         return
       }
       tbody.innerHTML = projects.map(project => `<tr>
-        <td class="col-name"><a href="#" data-action="show-jobs" data-id="${project.id}"><strong>${escapeHtml(project.name)}</strong></a>${project.is_archived ? ` <span class="fm-pill" style="${statusPillStyle('cancelled')}">${t('printJobs.archived')}</span>` : ''}
+        <td class="col-name"><a href="/print-jobs?project=${project.id}" data-action="show-jobs" data-id="${project.id}"><strong>${escapeHtml(project.name)}</strong></a>${project.is_archived ? ` <span class="fm-pill" style="${statusPillStyle('cancelled')}">${t('printJobs.archived')}</span>` : ''}
           ${project.description ? `<div style="color: var(--text-muted); font-size: .85rem;">${escapeHtml(project.description)}</div>` : ''}</td>
         <td class="col-count">${project.job_count}</td>
         <td class="col-weight" style="font-family: monospace;">${formatGrams(project.total_weight_g)}</td>
@@ -593,6 +602,11 @@ import Layout from '../../layouts/Layout.astro'
     } catch (error) {
       if (isAbortError(error)) return
       console.error('Failed to load print job lookups:', error)
+    }
+    const projectParam = new URLSearchParams(window.location.search).get('project')
+    const projectFilter = $<HTMLSelectElement>('filter-project')
+    if (projectParam && Array.from(projectFilter.options).some(option => option.value === projectParam)) {
+      projectFilter.value = projectParam
     }
     renderProjects()
     await loadJobs()
