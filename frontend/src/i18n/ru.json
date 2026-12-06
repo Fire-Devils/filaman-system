@@ -688,7 +688,7 @@
     "initialWeightPlaceholder": "например, 1250",
     "emptySpoolWeight": "Вес пустой катушки (г)",
     "emptySpoolWeightLabel": "Вес пустой катушки",
-    "currentWeightLabel": "Текущий вес (взвешенный, с катушкой)",
+    "currentWeightLabel": "Текущий вес (вместе с катушкой)",
     "currentWeightHint": "Оставьте пустым, если катушка полная.",
     "currentWeightNeedsEmpty": "Укажите вес пустой катушки, чтобы рассчитать остаток по текущему весу.",
     "emptySpoolWeightPlaceholder": "например, 250",
