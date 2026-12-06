@@ -145,6 +145,8 @@ class Spool(Base, TimestampMixin):
 
 class SpoolEvent(Base):
     __tablename__ = "spool_events"
+    # Undo deletes events; SQLite must not hand their ids to new events.
+    __table_args__ = {"sqlite_autoincrement": True}
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     # NULL once the spool was deleted permanently: the event stays for statistics.

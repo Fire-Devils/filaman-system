@@ -63,6 +63,10 @@ way a print booked in the meantime is not undone without the user seeing it.
 Either all events are undone or none. Linked print job usages are kept and only
 lose their event link.
 
+Event ids are never reused, even after an undo deleted the newest events. SQLite
+needs `AUTOINCREMENT` for that (migration `b5d2e8f4a137`); without it a new event
+could get the id of an undone one and pass an outdated `expected_newest_event_id`.
+
 | Error | Meaning |
 | --- | --- |
 | `409 untracked_change` | The spool no longer holds the value the event recorded; something changed it without an event. Nothing was undone. |
