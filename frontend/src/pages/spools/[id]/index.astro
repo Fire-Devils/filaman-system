@@ -111,8 +111,23 @@ const { id } = Astro.params
   
 
   <PrinterSetup />
+  <div id="undo-events-modal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+    <div class="fm-card" style="padding: 24px; width: 100%; max-width: 520px; margin: 16px; max-height: 90vh; overflow-y: auto;">
+      <h3 id="undo-events-title" style="margin-bottom: 12px;"></h3>
+      <div id="undo-events-body" style="display: grid; gap: 12px;"></div>
+      <div id="undo-events-error" class="fm-alert-error hidden" style="margin-top: 12px;"></div>
+      <div style="display: flex; gap: 12px; margin-top: 16px;">
+        <button type="button" id="undo-events-confirm" class="fm-btn fm-btn-primary" disabled data-i18n="spools.undoEventsConfirm">Undo</button>
+        <button type="button" id="undo-events-cancel" class="fm-btn fm-btn-outline" data-i18n="common.cancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+
   <div id="events-section" class="hidden" style="margin-top: 32px;">
-    <h2 style="font-weight: 600; margin-bottom: 16px;" data-i18n="spools.eventHistory">Event History</h2>
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; flex-wrap: wrap;">
+      <h2 style="font-weight: 600; margin: 0;" data-i18n="spools.eventHistory">Event History</h2>
+      <button type="button" id="btn-undo-all-events" class="fm-btn fm-btn-outline hidden" data-i18n="spools.undoAllEvents">Undo all events</button>
+    </div>
     <div class="fm-card" style="padding: 0;">
       <table class="fm-table">
         <thead>
@@ -191,6 +206,9 @@ const { id } = Astro.params
     import { cachedFetchAllPages, fetchSequential, invalidateCachePrefix, CACHE_KEYS } from '../../../lib/cache'
     import { assignableLocations } from '../../../lib/driver-managed-locations'
     import { getAbortSignal, isAbortError } from '../../../lib/abort'
+    import { getMe, hasPermission } from '../../../lib/auth'
+    import { escapeHtml } from '../../../lib/extra-fields'
+    import { eventTypeLabel } from '../../../lib/spool-event-style'
     import { createDetailScrollIdentity } from '../../../lib/detail-scroll-identity'
     import { formatSpoolMetrics, renderSpoolReel, spoolRemainingWeight } from '../../../lib/spool-reel'
     import { renderAbrasiveBadge, getFilamentColors, buildFilamentDetailSections, buildFilamentHeaderName, buildFilamentHeroStyle, formatHeaderId, renderFilamentHeaderColors, renderFilamentSpoolImage, renderFilamentDetailRow, safeExternalUrl } from '../../../lib/filament-detail'
@@ -225,6 +243,7 @@ const { id } = Astro.params
 
     const editSession = createDetailEditSession<any>(`/api/v1/spools/${id}?include_metrics=true&include_valuation=true`, () => t('spools.failedLoadSingle'))
     let spool: any = null
+    let canUndoEvents = false
     let spoolMissing = false
     let spoolNeedsRefresh = false
     let pendingSpoolActions = 0
@@ -1001,6 +1020,7 @@ const { id } = Astro.params
 
     async function loadEvents() {
       try {
+        await undoPermission
         const response = await fetch(`/api/v1/spools/${id}/events?page_size=50`, {
           credentials: 'include',
           signal: getAbortSignal(),
@@ -1049,12 +1069,207 @@ const { id } = Astro.params
           <td style="padding: 12px; font-size: 0.85rem; color: var(--text-muted);">
             ${e.note || '-'}${getEventDetail(e)}
             ${e.id === undoableSpoolFullId ? `<button type="button" class="fm-btn fm-btn-outline btn-undo-spool-full" data-event-id="${e.id}" style="margin-left: 8px;">${t('spools.undoSpoolFull')}</button>` : ''}
+            ${canUndoEvents ? `<button type="button" class="fm-btn fm-btn-outline btn-undo-from" data-event-id="${e.id}" style="margin-left: 8px;">${t('spools.undoFromHere')}</button>` : ''}
           </td>
         </tr>
       `).join('')
 
       tbody.querySelectorAll<HTMLButtonElement>('.btn-undo-spool-full').forEach((btn) => {
         btn.addEventListener('click', () => undoSpoolFull(btn))
+      })
+      tbody.querySelectorAll<HTMLButtonElement>('.btn-undo-from').forEach((btn) => {
+        btn.addEventListener('click', () => openUndoEvents(Number(btn.dataset.eventId)))
+      })
+    }
+
+    // --- Undo events (POST /spools/{id}/events/undo) ---
+    let undoFromId: number | null = null
+    let undoNewestId: number | null = null
+    let undoBusy = false
+    let undoPreviewGeneration = 0
+
+    function undoEl<T extends HTMLElement>(elId: string) {
+      return document.getElementById(elId) as T
+    }
+
+    function undoStatusLabel(key: string | null | undefined) {
+      if (!key) return '–'
+      const i18nKey = `spools.status${key.charAt(0).toUpperCase() + key.slice(1)}`
+      const label = t(i18nKey)
+      return label && label !== i18nKey ? label : (statuses.find((s) => s.key === key)?.label || key)
+    }
+
+    function undoLocationLabel(locationId: number | null | undefined) {
+      if (locationId == null) return '–'
+      return locations.find((l: any) => l.id === locationId)?.name || `#${locationId}`
+    }
+
+    function showUndoError(message: string) {
+      const box = undoEl('undo-events-error')
+      box.textContent = message
+      box.classList.remove('hidden')
+    }
+
+    function undoErrorMessage(status: number, data: any) {
+      const code = data?.detail?.code
+      const known = ['history_changed', 'untracked_change', 'not_reversible', 'overrides_need_all', 'weight_not_derivable', 'status_missing', 'status_not_found', 'event_not_found', 'confirmation_required']
+      if (code && known.includes(code)) return t(`spools.undoErrors_${code}`)
+      if (status === 403) return t('spools.undoErrors_forbidden')
+      return t('spools.undoErrors_generic')
+    }
+
+    function readUndoOverrides() {
+      const body: Record<string, unknown> = {}
+      if (undoFromId !== null) return body
+      const weight = (document.getElementById('undo-override-weight') as HTMLInputElement | null)?.value.trim()
+      if (weight) body.remaining_weight_g = parseFloat(weight)
+      const status = (document.getElementById('undo-override-status') as HTMLSelectElement | null)?.value
+      if (status) body.status = status
+      return body
+    }
+
+    async function postUndoEvents(extra: Record<string, unknown>) {
+      const body: Record<string, unknown> = { ...readUndoOverrides(), ...extra }
+      if (undoFromId !== null) body.from_event_id = undoFromId
+      const response = await fetch(`/api/v1/spools/${id}/events/undo`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfToken() },
+        credentials: 'include',
+        body: JSON.stringify(body),
+      })
+      const data = await response.json().catch(() => null)
+      return { ok: response.ok, status: response.status, data }
+    }
+
+    function renderUndoPreview(data: any) {
+      const container = undoEl('undo-events-preview')
+      const state = (s: any) => `${s?.remaining_weight_g != null ? `${Number(s.remaining_weight_g).toFixed(0)} g` : '–'}, ${escapeHtml(undoStatusLabel(s?.status))}, ${escapeHtml(undoLocationLabel(s?.location_id))}`
+      const rows = (data.undone as any[]).map((u) => `<li>${escapeHtml(eventTypeLabel(u.event_type, t))} <span style="color: var(--text-muted);">${escapeHtml(new Date(u.event_at).toLocaleString())}</span></li>`).join('')
+      const warnings = ((data.warnings || []) as any[]).map((w) => {
+        const key = `spools.undoWarnings_${w.code}`
+        const text = t(key)
+        return `<li>${escapeHtml(text && text !== key ? text : String(w.code))}</li>`
+      }).join('')
+      const sourceKey = `spools.undoWeightSource_${data.weight_source}`
+      const source = t(sourceKey)
+      container.innerHTML = `
+        <div>
+          <strong>${escapeHtml(t('spools.undoWillUndo').replace('{count}', String(data.undone_count)))}</strong>
+          <ul style="margin: 6px 0 0 18px; list-style: disc; font-size: 0.9rem;">${rows}</ul>
+        </div>
+        <div style="font-size: 0.9rem; display: grid; gap: 4px;">
+          <div><span style="color: var(--text-muted);">${t('spools.undoBefore')}:</span> <span style="font-family: monospace;">${state(data.before)}</span></div>
+          <div><span style="color: var(--text-muted);">${t('spools.undoAfter')}:</span> <span style="font-family: monospace;">${state(data.after)}</span></div>
+          ${source && source !== sourceKey ? `<div style="color: var(--text-muted);">${escapeHtml(source)}</div>` : ''}
+        </div>
+        ${warnings ? `<ul class="fm-alert-error" style="margin: 0; padding-left: 28px; list-style: disc;">${warnings}</ul>` : ''}
+      `
+    }
+
+    async function runUndoPreview(notice?: string) {
+      const generation = ++undoPreviewGeneration
+      const confirmBtn = undoEl<HTMLButtonElement>('undo-events-confirm')
+      confirmBtn.disabled = true
+      undoNewestId = null
+      undoEl('undo-events-error').classList.add('hidden')
+      const container = undoEl('undo-events-preview')
+      container.textContent = t('common.loading')
+      try {
+        const result = await postUndoEvents({ dry_run: true })
+        if (generation !== undoPreviewGeneration) return
+        if (!result.ok) {
+          container.textContent = ''
+          showUndoError(undoErrorMessage(result.status, result.data))
+          return
+        }
+        const undone = result.data.undone as any[]
+        if (undone.length === 0) {
+          container.textContent = t('spools.undoNothing')
+          return
+        }
+        // The newest event the preview shows; the real undo refuses if a newer one arrives.
+        undoNewestId = Math.max(...undone.map((u) => u.id))
+        renderUndoPreview(result.data)
+        if (notice) showUndoError(notice)
+        confirmBtn.disabled = false
+      } catch (error) {
+        if (generation !== undoPreviewGeneration) return
+        console.error('Failed to preview undo:', error)
+        container.textContent = ''
+        showUndoError(t('spools.undoErrors_generic'))
+      }
+    }
+
+    function openUndoEvents(fromEventId: number | null) {
+      undoFromId = fromEventId
+      undoEl('undo-events-title').textContent = fromEventId === null ? t('spools.undoAllEvents') : t('spools.undoFromHere')
+      const overrides = fromEventId === null ? `
+        <div style="display: grid; gap: 8px;">
+          <p style="margin: 0; color: var(--text-muted); font-size: 0.85rem;">${t('spools.undoOverridesHint')}</p>
+          <div>
+            <label class="fm-label" for="undo-override-weight">${t('spools.undoStartWeight')}</label>
+            <input type="number" id="undo-override-weight" min="0" step="0.1" class="fm-input">
+          </div>
+          <div>
+            <label class="fm-label" for="undo-override-status">${t('spools.undoStartStatus')}</label>
+            <select id="undo-override-status" class="fm-select">
+              <option value="">${t('spools.undoStartStatusKeep')}</option>
+              ${statuses.map((s) => `<option value="${escapeHtml(s.key)}">${escapeHtml(undoStatusLabel(s.key))}</option>`).join('')}
+            </select>
+          </div>
+        </div>` : ''
+      undoEl('undo-events-body').innerHTML = `${overrides}<div id="undo-events-preview" style="display: grid; gap: 12px;"></div>`
+      ;['undo-override-weight', 'undo-override-status'].forEach((elId) => {
+        document.getElementById(elId)?.addEventListener('change', () => { void runUndoPreview() })
+      })
+      undoEl('undo-events-modal').classList.remove('hidden')
+      void runUndoPreview()
+    }
+
+    function closeUndoEvents() {
+      undoPreviewGeneration++
+      undoEl('undo-events-modal').classList.add('hidden')
+    }
+
+    async function confirmUndoEvents() {
+      if (undoBusy || undoNewestId === null) return
+      undoBusy = true
+      const confirmBtn = undoEl<HTMLButtonElement>('undo-events-confirm')
+      confirmBtn.disabled = true
+      undoEl('undo-events-error').classList.add('hidden')
+      try {
+        const result = await postUndoEvents({ dry_run: false, confirm: true, expected_newest_event_id: undoNewestId })
+        if (!result.ok) {
+          if (result.data?.detail?.code === 'history_changed') {
+            await runUndoPreview(t('spools.undoErrors_history_changed'))
+          } else {
+            showUndoError(undoErrorMessage(result.status, result.data))
+            confirmBtn.disabled = false
+          }
+          return
+        }
+        closeUndoEvents()
+        await loadData()
+      } catch (error) {
+        console.error('Failed to undo events:', error)
+        showUndoError(t('spools.undoErrors_generic'))
+        confirmBtn.disabled = false
+      } finally {
+        undoBusy = false
+      }
+    }
+
+    const undoPermission = getMe().then((me) => {
+      canUndoEvents = !!me && hasPermission(me, 'spool_events:undo')
+      document.getElementById('btn-undo-all-events')?.classList.toggle('hidden', !canUndoEvents)
+    }).catch(() => {})
+
+    function setupUndoEvents() {
+      undoEl('btn-undo-all-events').addEventListener('click', () => openUndoEvents(null))
+      undoEl('undo-events-confirm').addEventListener('click', () => { void confirmUndoEvents() })
+      undoEl('undo-events-cancel').addEventListener('click', closeUndoEvents)
+      undoEl('undo-events-modal').addEventListener('click', (e) => {
+        if (e.target === e.currentTarget) closeUndoEvents()
       })
     }
 
@@ -2265,6 +2480,7 @@ const { id } = Astro.params
     }
 
     await initRfidDisplayFormat()
+    setupUndoEvents()
     loadData()
   </script>
 </Layout>
