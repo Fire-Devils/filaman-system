@@ -1068,8 +1068,8 @@ const { id } = Astro.params
           </td>
           <td style="padding: 12px; font-size: 0.85rem; color: var(--text-muted);">
             ${e.note || '-'}${getEventDetail(e)}
-            ${e.id === undoableSpoolFullId ? `<button type="button" class="fm-btn fm-btn-outline btn-undo-spool-full" data-event-id="${e.id}" style="margin-left: 8px;">${t('spools.undoSpoolFull')}</button>` : ''}
-            ${canUndoEvents ? `<button type="button" class="fm-btn fm-btn-outline btn-undo-from" data-event-id="${e.id}" style="margin-left: 8px;">${t('spools.undoFromHere')}</button>` : ''}
+            ${e.id === undoableSpoolFullId ? `<button type="button" class="fm-btn fm-btn-danger btn-undo-spool-full" data-event-id="${e.id}" style="margin-left: 8px;">${t('spools.undoSpoolFull')}</button>` : ''}
+            ${canUndoEvents ? `<button type="button" class="fm-btn fm-btn-danger btn-undo-from" data-event-id="${e.id}" style="margin-left: 8px;">${t('spools.undoFromHere')}</button>` : ''}
           </td>
         </tr>
       `).join('')
@@ -1276,7 +1276,7 @@ const { id } = Astro.params
     function getEventTypeLabel(e: any) {
       if (e.event_type === 'spool_full') return t('spools.eventSpoolFull')
       if (e.event_type === 'spool_full_undone') return t('spools.eventSpoolFullUndone')
-      return e.event_type
+      return eventTypeLabel(e.event_type, t)
     }
 
     function formatTara(value: number | null | undefined) {
