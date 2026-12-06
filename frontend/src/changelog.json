@@ -6,9 +6,11 @@
       "changes": {
         "de": [
           { "type": "improvement", "text": "Spulenseite: Im Spulen-Protokoll stehen die Ereignistypen jetzt als lesbarer Text in der eingestellten Sprache (z. B. „Druck“, „Umlagerung“) statt als interner Name wie print_consumption. Die Knöpfe zum Rückgängigmachen sind rot hervorgehoben." }
+          , { "type": "improvement", "text": "Spulen-Protokoll: Kleine Gewichte unter 10 g zeigen jetzt Nachkommastellen (z. B. −0,3 g) statt gerundet „−0g“." }
         ],
         "en": [
           { "type": "improvement", "text": "Spool page: The spool log now shows event types as readable text in your language (e.g. \"Print\", \"Moved\") instead of internal names like print_consumption. The undo buttons are highlighted in red." }
+          , { "type": "improvement", "text": "Spool log: Small weights below 10 g now show decimals (e.g. -0.3 g) instead of a rounded \"-0g\"." }
         ]
       }
     },

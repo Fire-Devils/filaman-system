@@ -1063,8 +1063,8 @@ const { id } = Astro.params
             ${new Date(e.event_at).toLocaleString()}
           </td>
           <td style="padding: 12px; font-family: monospace; font-size: 0.85rem;">
-            ${e.measured_weight_g !== null ? e.measured_weight_g.toFixed(0) + 'g' : ''}
-            ${e.delta_weight_g !== null ? (e.delta_weight_g > 0 ? '+' : '') + e.delta_weight_g.toFixed(0) + 'g' : ''}
+            ${e.measured_weight_g !== null ? formatEventWeight(e.measured_weight_g) + 'g' : ''}
+            ${e.delta_weight_g !== null ? (e.delta_weight_g > 0 ? '+' : '') + formatEventWeight(e.delta_weight_g) + 'g' : ''}
           </td>
           <td style="padding: 12px; font-size: 0.85rem; color: var(--text-muted);">
             ${e.note || '-'}${getEventDetail(e)}
@@ -1271,6 +1271,13 @@ const { id } = Astro.params
       undoEl('undo-events-modal').addEventListener('click', (e) => {
         if (e.target === e.currentTarget) closeUndoEvents()
       })
+    }
+
+    // Small print consumptions (e.g. 0.3 g) would round to "0g"; show decimals below 10 g.
+    function formatEventWeight(value: number) {
+      const abs = Math.abs(value)
+      const digits = abs >= 10 ? 0 : abs >= 1 ? 1 : 2
+      return value.toLocaleString(undefined, { maximumFractionDigits: digits })
     }
 
     function getEventTypeLabel(e: any) {
