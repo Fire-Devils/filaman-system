@@ -134,6 +134,10 @@ import Layout from '../../layouts/Layout.astro'
       <p id="complete-name" style="font-weight: 600; margin: 0;"></p>
       <p style="color: var(--text-muted); margin: 0;" data-i18n="printJobs.completeHint">Adjust the grams actually used per spool. They are deducted from the spools.</p>
       <p id="complete-measured-hint" class="hidden" style="color: var(--text-muted); margin: 0;" data-i18n="printJobs.completeMeasuredHint">The printer has already booked the consumption. FilaMan takes the measured values and deducts nothing more.</p>
+      <div>
+        <label for="complete-project" class="fm-label" data-i18n="printJobs.project">Project</label>
+        <select id="complete-project" class="fm-select"></select>
+      </div>
       <div id="complete-rows" style="display: grid; gap: 8px;"></div>
       <label class="fm-label" style="display: flex; align-items: center; gap: 8px;">
         <input type="checkbox" id="complete-success" checked />
@@ -337,6 +341,11 @@ import Layout from '../../layouts/Layout.astro'
       $('complete-error').classList.add('hidden')
       $<HTMLInputElement>('complete-success').checked = true
       $('complete-measured-hint').classList.toggle('hidden', !job.usages.some(usage => usesMeasured(job, usage)))
+      const projectSelect = $<HTMLSelectElement>('complete-project')
+      const options = projects.filter(p => !p.is_archived || p.id === job.project_id)
+      projectSelect.innerHTML = `<option value="">${escapeHtml(t('printJobs.noProject'))}</option>`
+        + options.map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('')
+      projectSelect.value = job.project_id != null ? String(job.project_id) : ''
       $('complete-rows').innerHTML = job.usages.map(usage => `
         <label style="display: grid; grid-template-columns: 1fr 7rem; gap: 8px; align-items: center;">
           <span>${escapeHtml(usage.spool_name || (usage.slot_no != null ? `${t('printJobs.slot')} ${usage.slot_no}` : '–'))}${usage.spool_id ? ` <small style="color: var(--text-muted);">#${usage.spool_id}</small>` : ''}</span>
@@ -352,7 +361,7 @@ import Layout from '../../layouts/Layout.astro'
       error.classList.add('hidden')
       const rows = Array.from(document.querySelectorAll<HTMLInputElement>('.complete-grams'))
         .map(input => ({ usageId: Number(input.dataset.usageId), value: input.value }))
-      const payload = buildCompletePayload($<HTMLInputElement>('complete-success').checked, rows)
+      const payload = buildCompletePayload($<HTMLInputElement>('complete-success').checked, rows, $<HTMLSelectElement>('complete-project').value)
       if (!payload) { showError(error, new Error(t('printJobs.invalidWeight'))); return }
       const submit = $<HTMLButtonElement>('complete-submit')
       submit.disabled = true

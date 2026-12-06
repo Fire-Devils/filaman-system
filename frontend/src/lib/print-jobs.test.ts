@@ -14,7 +14,9 @@ describe('print job helpers', () => {
     expect(buildCompletePayload(false, [{ usageId: 4, value: '10,5' }])).toEqual({
       success: false,
       usages: [{ usage_id: 4, used_weight_g: 10.5 }],
+      project_id: null,
     })
+    expect(buildCompletePayload(true, [{ usageId: 4, value: '1' }], '7')?.project_id).toBe(7)
     expect(buildCompletePayload(true, [{ usageId: 4, value: 'x' }])).toBeNull()
   })
 

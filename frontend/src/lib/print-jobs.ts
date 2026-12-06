@@ -95,15 +95,16 @@ export function completePrefill(job: Pick<PrintJob, 'consumption_mode'>, usage: 
 export interface CompleteRow { usageId: number; value: string }
 
 /** Body of POST /print-jobs/{id}/complete, or null when a weight is invalid. */
-export function buildCompletePayload(success: boolean, rows: CompleteRow[]):
-  { success: boolean; usages: { usage_id: number; used_weight_g: number }[] } | null {
+export function buildCompletePayload(success: boolean, rows: CompleteRow[], projectId: string = ''):
+  { success: boolean; usages: { usage_id: number; used_weight_g: number }[]; project_id: number | null } | null {
   const usages: { usage_id: number; used_weight_g: number }[] = []
   for (const row of rows) {
     const grams = parseGrams(row.value)
     if (grams === null) return null
     usages.push({ usage_id: row.usageId, used_weight_g: grams })
   }
-  return { success, usages }
+  const project = Number(projectId)
+  return { success, usages, project_id: projectId && Number.isInteger(project) && project > 0 ? project : null }
 }
 
 export interface CreateForm {

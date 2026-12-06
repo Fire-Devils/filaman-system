@@ -125,6 +125,7 @@ class UsageOverride(BaseModel):
 class CompleteRequest(BaseModel):
     success: bool = True
     usages: list[UsageOverride] = Field(default_factory=list)
+    project_id: int | None = Field(None, ge=1)
 
 
 class JobResponse(BaseModel):
@@ -514,6 +515,9 @@ async def complete_job(job_id: int, data: CompleteRequest, db: DBSession, princi
     await ensure_any_permission(db, principal, _BOOKING_PERMISSION)
     job = await _load_job(db, job_id)
     override = {u.usage_id: u.used_weight_g for u in data.usages}
+    if "project_id" in data.model_fields_set:
+        await _check_refs(db, data.project_id, None)
+        job.project_id = data.project_id  # persisted by the commit inside svc.complete_job
     try:
         await svc.complete_job(db, job, usages_override=override, success=data.success, principal=principal)
     except svc.PrintJobError as exc:
