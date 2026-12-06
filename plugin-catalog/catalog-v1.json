@@ -119,5 +119,16 @@
     "min_filaman_version": "2.14.1",
     "github_release_url": "https://github.com/Fire-Devils/FilaMan-OctoPrint-Driver/releases/download/v0.1.0/octoprint_filaman-0.1.0.zip",
     "sha256": "976f1a98dac1f3958f9adb4f336ad0f6ae4628432d43187a4e5732fb7972a471"
+  },
+  {
+    "plugin_key": "snapmaker_u1",
+    "name": "Snapmaker U1 (Extended Firmware)",
+    "description": "Shows and sets the spool of each Snapmaker U1 toolhead through Moonraker. Requires the Extended Firmware with its Spoolman integration pointing at FilaMan; no FilaMan component needed.",
+    "publisher": "Fire-Devils",
+    "repository_url": "https://github.com/Fire-Devils/filaman-snapmaker-u1-plugin",
+    "version": "0.1.0",
+    "min_filaman_version": "3.6.0",
+    "github_release_url": "https://github.com/Fire-Devils/filaman-snapmaker-u1-plugin/releases/download/snapmaker_u1-v0.1.0/snapmaker_u1-0.1.0.zip",
+    "sha256": "0060dc88f964e07253e33bc4f362a7211ffb069a851c3456a58d0e156d8552f0"
   }
 ]
