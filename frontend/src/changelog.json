@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "improvement", "text": "Filament- und Spulenseite: Ein Klick auf das Spulenbild öffnet es jetzt als Popup über der Seite, statt die Seite zu verlassen. Mit Strg-Klick öffnet es sich weiter in einem neuen Tab." }
+        ],
+        "en": [
+          { "type": "improvement", "text": "Filament and spool pages: Clicking the spool picture now opens it in a popup over the page instead of leaving the page. Ctrl-click still opens it in a new tab." }
+        ]
+      }
+    },
+    {
       "version": "3.7.0",
       "date": "",
       "changes": {

@@ -3154,6 +3154,10 @@ html.sidebar-collapsed .fm-logo-text {
 .filament-spool-image { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); width: var(--spool-photo-size); margin: 0; text-align: center; }
 .filament-spool-image a { display: block; }
 .filament-spool-image img { display: block; width: var(--spool-photo-size); height: var(--spool-photo-size); object-fit: contain; border-radius: 7px; background: #fff; }
+.spool-image-popup { padding: 0; border: 0; border-radius: 10px; background: #fff; max-width: 90vw; max-height: 90vh; overflow: hidden; }
+.spool-image-popup::backdrop { background: rgba(0, 0, 0, .65); }
+.spool-image-popup img { display: block; max-width: 90vw; max-height: 90vh; object-fit: contain; background: #fff; }
+.spool-image-popup-close { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .55); color: #fff; font-size: 1.2rem; line-height: 1; cursor: pointer; }
 .filament-spool-image-caption { display: block; width: 100%; padding-top: 4px; }
 .filament-spool-image code { display: block; width: 100%; color: var(--text-muted); font: calc(var(--spool-photo-size) * .105)/1.2 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; white-space: nowrap; }
 @container (max-width: 300px) {
