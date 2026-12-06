@@ -87,6 +87,15 @@ import Layout from '../../layouts/Layout.astro'
             <option value="false" data-i18n="common.no">No</option>
           </select>
         </div>
+        <div>
+          <label for="printer-consumption" class="fm-label" data-i18n="printers.consumptionBy">Consumption booked by</label>
+          <select id="printer-consumption" class="fm-select">
+            <option value="" data-i18n="printers.consumptionAuto">Automatic</option>
+            <option value="true" data-i18n="printers.consumptionPrinter">Printer</option>
+            <option value="false" data-i18n="printers.consumptionFilaman">FilaMan</option>
+          </select>
+          <p class="printer-model-hint" data-i18n="printers.consumptionHint">Decides who deducts the filament when a print job is confirmed. Automatic takes measured values if the printer has already booked consumption.</p>
+        </div>
         <div id="printer-model-field" class="printer-model-field">
           <input type="hidden" id="printer-model-id" />
           <div id="printer-model-search-wrap" class="hidden">
@@ -136,7 +145,7 @@ import Layout from '../../layouts/Layout.astro'
     const formDialog = bindFormDialog(document.getElementById('modal-container') as HTMLDialogElement, { canClose: () => !formState.busy })
 
     interface SlotSummary { ams_count?: number; slot_count?: number; external_spool?: boolean; ams_type?: string; ams_units?: { ams_id: number; tray_count: number }[] }
-    interface PrinterRecord { id: number; name: string; driver_key: string; is_active: boolean; driver_config?: Record<string, unknown> | null; nozzle_diameter_mm?: number | null; nozzle_hardened?: boolean | null; filamentdb_printer_model_id?: number | null; printer_manufacturer?: string | null; printer_model?: string | null; custom_fields?: (Record<string, unknown> & { slot_summary?: SlotSummary | null }) | null }
+    interface PrinterRecord { id: number; name: string; driver_key: string; is_active: boolean; driver_config?: Record<string, unknown> | null; nozzle_diameter_mm?: number | null; nozzle_hardened?: boolean | null; consumption_by_printer?: boolean | null; filamentdb_printer_model_id?: number | null; printer_manufacturer?: string | null; printer_model?: string | null; custom_fields?: (Record<string, unknown> & { slot_summary?: SlotSummary | null }) | null }
     interface DriverPlugin { driver_key?: string | null; name: string; is_active: boolean; config_schema?: DriverSchema | null }
     interface DriverHealth extends SlotSummary { running?: boolean; connected?: boolean; ams_info?: SlotSummary | null }
     const dialogs = window as unknown as AppDialogs
@@ -365,6 +374,7 @@ import Layout from '../../layouts/Layout.astro'
       driverInput.value = driver
       ;(document.getElementById('printer-nozzle-diameter') as HTMLInputElement).value = printer?.nozzle_diameter_mm != null ? String(printer.nozzle_diameter_mm) : ''
       ;(document.getElementById('printer-nozzle-hardened') as HTMLSelectElement).value = printer?.nozzle_hardened == null ? '' : String(printer.nozzle_hardened)
+      ;(document.getElementById('printer-consumption') as HTMLSelectElement).value = printer?.consumption_by_printer == null ? '' : String(printer.consumption_by_printer)
       fillPrinterModelFields(printer)
       error.classList.add('hidden')
       
@@ -414,11 +424,13 @@ import Layout from '../../layouts/Layout.astro'
       }
       const nozzleDiameter = (document.getElementById('printer-nozzle-diameter') as HTMLInputElement).value
       const nozzleHardened = (document.getElementById('printer-nozzle-hardened') as HTMLSelectElement).value
-      const data: { name: string; driver_key: string; driver_config?: Record<string, unknown>; nozzle_diameter_mm: number | null; nozzle_hardened: boolean | null; filamentdb_printer_model_id: number | null; printer_manufacturer: string | null; printer_model: string | null } = {
+      const consumption = (document.getElementById('printer-consumption') as HTMLSelectElement).value
+      const data: { name: string; driver_key: string; driver_config?: Record<string, unknown>; nozzle_diameter_mm: number | null; nozzle_hardened: boolean | null; consumption_by_printer: boolean | null; filamentdb_printer_model_id: number | null; printer_manufacturer: string | null; printer_model: string | null } = {
         name,
         driver_key,
         nozzle_diameter_mm: nozzleDiameter ? Number(nozzleDiameter) : null,
         nozzle_hardened: nozzleHardened === '' ? null : nozzleHardened === 'true',
+        consumption_by_printer: consumption === '' ? null : consumption === 'true',
         filamentdb_printer_model_id: modelPicker.getValue().id,
         printer_manufacturer: modelPicker.getValue().manufacturer || null,
         printer_model: modelPicker.getValue().model || null,

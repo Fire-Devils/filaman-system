@@ -10,6 +10,8 @@ export interface PrintUsage {
   spool_event_id: number | null
   spool_name: string | null
   material_type: string | null
+  /** Grams the printer booked itself while the job ran; null when unknown. */
+  measured_weight_g?: number | null
 }
 
 export interface PrintJob {
@@ -28,6 +30,7 @@ export interface PrintJob {
   has_photo: boolean
   total_weight_g: number
   total_cost: number | null
+  consumption_mode?: 'printer' | 'filaman' | 'auto'
   created_at: string
   updated_at: string
   usages: PrintUsage[]
@@ -75,6 +78,18 @@ export function parseGrams(raw: string): number | null {
   if (!text || !/^\d+(\.\d+)?$/.test(text)) return null
   const value = Number(text)
   return Number.isFinite(value) ? value : null
+}
+
+/** Whether the confirm dialog shows the printer's measured grams for this usage. */
+export function usesMeasured(job: Pick<PrintJob, 'consumption_mode'>, usage: Pick<PrintUsage, 'measured_weight_g'>): boolean {
+  const measured = usage.measured_weight_g
+  if (job.consumption_mode === 'printer') return true
+  return job.consumption_mode === 'auto' && measured != null && measured > 0
+}
+
+/** Value to prefill the confirm dialog input with: measured grams when the printer booked them, else the plan. */
+export function completePrefill(job: Pick<PrintJob, 'consumption_mode'>, usage: Pick<PrintUsage, 'measured_weight_g' | 'planned_weight_g'>): number {
+  return usesMeasured(job, usage) && usage.measured_weight_g != null ? usage.measured_weight_g : usage.planned_weight_g
 }
 
 export interface CompleteRow { usageId: number; value: string }

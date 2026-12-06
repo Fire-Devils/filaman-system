@@ -87,6 +87,8 @@ class UsageResponse(BaseModel):
     spool_event_id: int | None
     spool_name: str | None = None
     material_type: str | None = None
+    # Grams the printer booked itself while the job ran (pending jobs only).
+    measured_weight_g: float | None = None
 
 
 class JobCreate(BaseModel):
@@ -145,6 +147,8 @@ class JobResponse(BaseModel):
     updated_at: datetime
     total_weight_g: float
     total_cost: float | None
+    # "printer" | "filaman" | "auto", see print_job_service.consumption_mode.
+    consumption_mode: str = "auto"
     usages: list[UsageResponse]
 
 
@@ -163,7 +167,13 @@ def _spool_name(spool: Spool | None) -> tuple[str | None, str | None]:
     return " ".join(p for p in parts if p), filament.material_type
 
 
-def _job_response(job: PrintJob, project_name: str | None, printer_name: str | None) -> JobResponse:
+def _job_response(
+    job: PrintJob,
+    project_name: str | None,
+    printer_name: str | None,
+    mode: str = "auto",
+    measured: dict[int, float | None] | None = None,
+) -> JobResponse:
     usages = []
     for usage in job.usages:
         name, material = _spool_name(usage.spool)
@@ -178,6 +188,7 @@ def _job_response(job: PrintJob, project_name: str | None, printer_name: str | N
                 spool_event_id=usage.spool_event_id,
                 spool_name=name,
                 material_type=material,
+                measured_weight_g=(measured or {}).get(usage.id),
             )
         )
     costs = [u.cost for u in job.usages if u.cost is not None]
@@ -203,6 +214,7 @@ def _job_response(job: PrintJob, project_name: str | None, printer_name: str | N
             (u.used_weight_g if u.used_weight_g is not None else u.planned_weight_g) for u in job.usages
         ),
         total_cost=sum(costs) if costs else None,
+        consumption_mode=mode,
         usages=usages,
     )
 
@@ -216,9 +228,20 @@ async def _responses(db, jobs: list[PrintJob]) -> list[JobResponse]:
         rows = await db.execute(select(PrintProject.id, PrintProject.name).where(PrintProject.id.in_(project_ids)))
         projects = dict(rows.all())
     if printer_ids:
-        rows = await db.execute(select(Printer.id, Printer.name).where(Printer.id.in_(printer_ids)))
-        printers = dict(rows.all())
-    return [_job_response(j, projects.get(j.project_id), printers.get(j.printer_id)) for j in jobs]
+        rows = await db.execute(select(Printer).where(Printer.id.in_(printer_ids)))
+        printers = {p.id: p for p in rows.scalars()}
+    out = []
+    for j in jobs:
+        printer = printers.get(j.printer_id)
+        mode = svc.consumption_mode(printer)
+        measured: dict[int, float | None] = {}
+        if j.status == "pending" and mode != "filaman":
+            for u in j.usages:
+                measured[u.id] = await svc.measured_weight_g(db, j, u.spool_id)
+        out.append(
+            _job_response(j, projects.get(j.project_id), printer.name if printer else None, mode, measured)
+        )
+    return out
 
 
 async def _load_job(db, job_id: int) -> PrintJob:

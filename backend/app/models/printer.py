@@ -34,6 +34,10 @@ class Printer(Base, TimestampMixin):
     printer_manufacturer: Mapped[str | None] = mapped_column(String(255), nullable=True)
     printer_model: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
+    # True: the printer books its consumption itself, False: FilaMan books the
+    # planned grams on confirm, None: decided per usage from measured events.
+    consumption_by_printer: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+
     driver_key: Mapped[str] = mapped_column(String(100), nullable=False)
     driver_config: Mapped[dict[str, Any] | None] = mapped_column(nullable=True)
 

@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from math import isfinite
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -19,13 +19,57 @@ from app.models import (
     Filament,
     PrintJob,
     PrintJobUsage,
+    Printer,
     PrinterSlot,
     PrinterSlotAssignment,
     Spool,
+    SpoolEvent,
 )
 from app.services.spool_service import SpoolService
 
 PRINT_JOB_EVENT_SOURCE = "print_job"
+# Event sources that are not a measurement of the printer: the job's own
+# booking and manual bookings in the UI.
+NON_MEASURED_SOURCES = (PRINT_JOB_EVENT_SOURCE, "ui")
+
+
+def consumption_mode(printer) -> str:
+    """How a job's consumption is booked: "printer", "filaman" or "auto".
+
+    ``Printer.consumption_by_printer`` True means the printer books it, False
+    means FilaMan books the planned grams, None decides per usage at confirm
+    time from the measured events.
+    """
+    value = getattr(printer, "consumption_by_printer", None) if printer is not None else None
+    if value is True:
+        return "printer"
+    if value is False:
+        return "filaman"
+    return "auto"
+
+
+async def measured_weight_g(db: AsyncSession, job: PrintJob, spool_id: int | None) -> float | None:
+    """Grams the printer booked for ``spool_id`` while the job ran, or None.
+
+    Sums ``print_consumption`` events of other sources than FilaMan's own
+    bookings from the earlier of ``started_at`` / ``created_at`` until now.
+    """
+    if spool_id is None:
+        return None
+    starts = [t for t in (job.started_at, job.created_at) if t is not None]
+    conditions = [
+        SpoolEvent.spool_id == spool_id,
+        SpoolEvent.event_type == "print_consumption",
+        func.coalesce(SpoolEvent.source, "").not_in(NON_MEASURED_SOURCES),
+        SpoolEvent.event_at <= datetime.now(timezone.utc),
+    ]
+    if starts:
+        conditions.append(SpoolEvent.event_at >= min(starts))
+    total = await db.scalar(select(func.sum(SpoolEvent.delta_weight_g)).where(*conditions))
+    if total is None:
+        return None
+    # Consumption events carry a negative delta.
+    return round(abs(float(total)), 1)
 
 # Usages with the spool's filament and manufacturer, as the API shows them.
 JOB_LOAD_OPTION = (
@@ -167,7 +211,24 @@ async def complete_job(
 
     now = datetime.now(timezone.utc)
     service = SpoolService(db)
+    printer = await db.get(Printer, job.printer_id) if job.printer_id else None
+    mode = consumption_mode(printer)
+    measured_ids: list[int] = []
     for usage in job.usages:
+        measured = None
+        if mode != "filaman":
+            measured = await measured_weight_g(db, job, usage.spool_id)
+        use_measured = mode == "printer" or (mode == "auto" and measured is not None and measured > 0)
+        if use_measured:
+            # The printer already booked it; only record the real grams.
+            used = override.get(usage.id, measured or 0.0)
+            usage.used_weight_g = used
+            measured_ids.append(usage.id)
+            if usage.spool_id is not None:
+                spool = await service.get_spool(usage.spool_id)
+                if spool is not None:
+                    usage.cost = compute_cost(spool, used)
+            continue
         used = override.get(usage.id, usage.planned_weight_g)
         usage.used_weight_g = used
         if usage.spool_id is None:
@@ -195,6 +256,8 @@ async def complete_job(
             "print_job_usage_id": usage.id,
         }
         usage.spool_event_id = event.id
+    if measured_ids:
+        job.meta = {**(job.meta or {}), "measured_usage_ids": measured_ids}
 
     job.status = "completed" if success else "failed"
     job.finished_at = job.finished_at or now

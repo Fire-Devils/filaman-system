@@ -165,6 +165,7 @@ class PrinterCreate(BaseModel):
     filamentdb_printer_model_id: int | None = Field(None, gt=0)
     printer_manufacturer: str | None = Field(None, max_length=255)
     printer_model: str | None = Field(None, max_length=255)
+    consumption_by_printer: bool | None = None
 
 
 class PrinterUpdate(BaseModel):
@@ -178,6 +179,7 @@ class PrinterUpdate(BaseModel):
     filamentdb_printer_model_id: int | None = Field(None, gt=0)
     printer_manufacturer: str | None = Field(None, max_length=255)
     printer_model: str | None = Field(None, max_length=255)
+    consumption_by_printer: bool | None = None
 
 
 def _slot_warnings(slot: PrinterSlot, printer: Printer | None) -> list[dict[str, Any]]:
@@ -236,6 +238,7 @@ class PrinterResponse(BaseModel):
     filamentdb_printer_model_id: int | None = None
     printer_manufacturer: str | None = None
     printer_model: str | None = None
+    consumption_by_printer: bool | None = None
 
     class Config:
         from_attributes = True
@@ -429,6 +432,7 @@ async def get_printer(
         filamentdb_printer_model_id=printer.filamentdb_printer_model_id,
         printer_manufacturer=printer.printer_manufacturer,
         printer_model=printer.printer_model,
+        consumption_by_printer=printer.consumption_by_printer,
         driver_config=printer.driver_config,
         slots=slot_responses,
     )

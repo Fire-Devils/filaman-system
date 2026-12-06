@@ -486,3 +486,124 @@ def test_migration_creates_and_drops_tables(tmp_path):
             sa.inspect(connection).get_table_names()
         )
     engine.dispose()
+
+
+# ------------------------------------------------- printer books consumption
+
+
+async def _measured_event(db, spool, grams, source="spoolman_api", at=None):
+    db.add(
+        SpoolEvent(
+            spool_id=spool.id,
+            filament_id=spool.filament_id,
+            event_type="print_consumption",
+            event_at=at or datetime.now(timezone.utc),
+            source=source,
+            delta_weight_g=-grams,
+        )
+    )
+    await db.commit()
+
+
+async def _printer(db, value):
+    printer = Printer(name=f"P-{value}", driver_key="manual", consumption_by_printer=value)
+    db.add(printer)
+    await db.commit()
+    return printer
+
+
+def test_consumption_mode_resolver():
+    assert svc.consumption_mode(Printer(driver_key="x", consumption_by_printer=True)) == "printer"
+    assert svc.consumption_mode(Printer(driver_key="x", consumption_by_printer=False)) == "filaman"
+    assert svc.consumption_mode(Printer(driver_key="x", consumption_by_printer=None)) == "auto"
+    assert svc.consumption_mode(None) == "auto"
+
+
+@pytest.mark.asyncio
+async def test_printer_flag_takes_measured_and_books_nothing(db_session):
+    spool = await _spool(db_session)
+    printer = await _printer(db_session, True)
+    job = await _job(db_session, [svc.UsageInput(spool_id=spool.id, planned_weight_g=40)], printer_id=printer.id)
+    await _measured_event(db_session, spool, 12.34)
+    await _measured_event(db_session, spool, 5.0, source="ui")
+    done = await svc.complete_job(db_session, job)
+    usage = done.usages[0]
+    assert usage.used_weight_g == pytest.approx(12.3)
+    assert usage.spool_event_id is None
+    assert done.meta["measured_usage_ids"] == [usage.id]
+    events = (await db_session.scalars(select(SpoolEvent).where(SpoolEvent.source == "print_job"))).all()
+    assert events == []
+
+
+@pytest.mark.asyncio
+async def test_printer_flag_respects_override(db_session):
+    spool = await _spool(db_session)
+    printer = await _printer(db_session, True)
+    job = await _job(db_session, [svc.UsageInput(spool_id=spool.id, planned_weight_g=40)], printer_id=printer.id)
+    await _measured_event(db_session, spool, 12.0)
+    done = await svc.complete_job(db_session, job, {job.usages[0].id: 20.0})
+    assert done.usages[0].used_weight_g == 20.0
+    assert done.usages[0].spool_event_id is None
+
+
+@pytest.mark.asyncio
+async def test_filaman_flag_ignores_measured_and_books_planned(db_session):
+    spool = await _spool(db_session)
+    printer = await _printer(db_session, False)
+    job = await _job(db_session, [svc.UsageInput(spool_id=spool.id, planned_weight_g=40)], printer_id=printer.id)
+    await _measured_event(db_session, spool, 12.0)
+    done = await svc.complete_job(db_session, job)
+    assert done.usages[0].used_weight_g == 40
+    assert done.usages[0].spool_event_id is not None
+
+
+@pytest.mark.asyncio
+async def test_auto_mode_uses_measured_when_present(db_session):
+    spool = await _spool(db_session)
+    other = await _spool(db_session)
+    job = await _job(
+        db_session,
+        [svc.UsageInput(spool_id=spool.id, planned_weight_g=40), svc.UsageInput(spool_id=other.id, planned_weight_g=10)],
+    )
+    await _measured_event(db_session, spool, 30.0)
+    done = await svc.complete_job(db_session, job)
+    first, second = done.usages
+    assert first.used_weight_g == 30.0 and first.spool_event_id is None
+    assert second.used_weight_g == 10 and second.spool_event_id is not None
+    assert done.meta["measured_usage_ids"] == [first.id]
+
+
+@pytest.mark.asyncio
+async def test_auto_mode_without_events_books_planned_as_before(db_session):
+    spool = await _spool(db_session)
+    job = await _job(db_session, [svc.UsageInput(spool_id=spool.id, planned_weight_g=40)])
+    await _measured_event(
+        db_session, spool, 99.0, at=datetime.now(timezone.utc) - __import__("datetime").timedelta(days=2)
+    )
+    done = await svc.complete_job(db_session, job)
+    assert done.usages[0].used_weight_g == 40
+    assert done.usages[0].spool_event_id is not None
+    assert not (done.meta or {}).get("measured_usage_ids")
+
+
+@pytest.mark.asyncio
+async def test_api_exposes_mode_and_measured(auth_client, db_session):
+    client, csrf = auth_client
+    headers = {"X-CSRF-Token": csrf}
+    spool = await _spool(db_session)
+    printer = await _printer(db_session, None)
+    created = (await client.post(
+        "/api/v1/print-jobs",
+        json={"name": "J", "printer_id": printer.id, "usages": [{"spool_id": spool.id, "planned_weight_g": 40}]},
+        headers=headers,
+    )).json()
+    assert created["consumption_mode"] == "auto"
+    assert created["usages"][0]["measured_weight_g"] is None
+    await _measured_event(db_session, spool, 25.0)
+    fetched = (await client.get(f"/api/v1/print-jobs/{created['id']}")).json()
+    assert fetched["usages"][0]["measured_weight_g"] == 25.0
+
+    patched = await client.patch(f"/api/v1/printers/{printer.id}", json={"consumption_by_printer": True}, headers=headers)
+    assert patched.status_code == 200 and patched.json()["consumption_by_printer"] is True
+    fetched = (await client.get(f"/api/v1/print-jobs/{created['id']}")).json()
+    assert fetched["consumption_mode"] == "printer"
