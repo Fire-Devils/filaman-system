@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "feature", "text": "Neue Sprache: Ukrainisch, unter Einstellungen > Sprache wählbar. Dazu eine überarbeitete russische Übersetzung. Beides von Pahentij (#339), danke!" }
+        ],
+        "en": [
+          { "type": "feature", "text": "New language: Ukrainian, selectable under Settings > Language. Plus a revised Russian translation. Both by Pahentij (#339), thank you!" }
+        ]
+      }
+    },
+    {
       "version": "3.6.0",
       "date": "",
       "changes": {
