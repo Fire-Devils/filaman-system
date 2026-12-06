@@ -688,6 +688,22 @@ async def color_catalog_snapshot(request: Request, db: DBSession, principal: Pri
     return response
 
 
+async def _ensure_color_unique(
+    db, name: str, hex_code: str, exclude_id: int | None = None
+) -> None:
+    query = select(Color.id).where(Color.name == name, Color.hex_code == hex_code)
+    if exclude_id is not None:
+        query = query.where(Color.id != exclude_id)
+    if (await db.execute(query.limit(1))).first() is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "color_exists",
+                "message": "A color with this name and hex code already exists",
+            },
+        )
+
+
 @router_colors.post(
     "", response_model=ColorResponse, status_code=status.HTTP_201_CREATED
 )
@@ -696,6 +712,7 @@ async def create_color(
     db: DBSession,
     principal=RequirePermission("colors:create"),
 ):
+    await _ensure_color_unique(db, data.name, data.hex_code)
     color = Color(**data.model_dump())
     db.add(color)
     await db.commit()
@@ -737,7 +754,14 @@ async def update_color(
             detail={"code": "not_found", "message": "Color not found"},
         )
 
-    for key, value in data.model_dump(exclude_unset=True).items():
+    changes = data.model_dump(exclude_unset=True)
+    await _ensure_color_unique(
+        db,
+        changes.get("name", color.name),
+        changes.get("hex_code", color.hex_code),
+        exclude_id=color.id,
+    )
+    for key, value in changes.items():
         setattr(color, key, value)
 
     await db.commit()

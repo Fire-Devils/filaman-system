@@ -545,6 +545,7 @@
     "renameColor": "Rename",
     "colorRenamed": "Color name saved",
     "colorRenameFailed": "Color could not be renamed",
+    "colorNameExists": "A color with this name and hex code already exists.",
     "renameColorHint": "Applies to all filaments with this color.",
     "selectExistingFilamentColors": "Select Existing Filament Colors",
     "clickSelectionOrder": "Click in selection order",
@@ -985,6 +986,7 @@
     "noColors": "No colors found.",
     "failedLoad": "Failed to load colors",
     "failedSave": "Failed to save color",
+    "colorExists": "A color with this name and hex code already exists.",
     "failedDelete": "Failed to delete color",
     "confirmDelete": "Are you sure you want to delete this color?",
     "inUseWarning": "This color is used by filaments and cannot be deleted. Replace it on those filaments or merge it into another color first."

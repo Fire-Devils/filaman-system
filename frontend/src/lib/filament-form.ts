@@ -1,5 +1,5 @@
 import { getAbortSignal, isAbortError } from './abort'
-import { api } from './api'
+import { api, ApiError } from './api'
 import { changedNativeFields, setFormFieldValue } from './detail-edit'
 import { CACHE_KEYS, cachedFetchAllPages, invalidateCachePrefix } from './cache'
 import { normalizeHexCode, toColorSwatchBackground } from './colors'
@@ -439,7 +439,7 @@ export function createFilamentFormController(options: {
           } catch (error) {
             if (isAbortError(error)) return
             button.disabled = false
-            showLookupToast(t('filaments.colorRenameFailed'), 'error')
+            showLookupToast(error instanceof ApiError && error.code === 'color_exists' ? t('filaments.colorNameExists') : t('filaments.colorRenameFailed'), 'error')
           }
         }
         button.addEventListener('click', () => { void save() })

@@ -546,6 +546,7 @@
     "renameColor": "Umbenennen",
     "colorRenamed": "Farbname gespeichert",
     "colorRenameFailed": "Farbe konnte nicht umbenannt werden",
+    "colorNameExists": "Es gibt schon eine Farbe mit diesem Namen und diesem Farbwert.",
     "renameColorHint": "Gilt für alle Filamente mit dieser Farbe.",
     "selectExistingFilamentColors": "Vorhandene Filamentfarben auswählen",
     "clickSelectionOrder": "In Auswahlreihenfolge anklicken",
@@ -986,6 +987,7 @@
     "noColors": "Keine Farben gefunden.",
     "failedLoad": "Farben konnten nicht geladen werden",
     "failedSave": "Farbe konnte nicht gespeichert werden",
+    "colorExists": "Es gibt schon eine Farbe mit diesem Namen und diesem Farbwert.",
     "failedDelete": "Farbe konnte nicht gelöscht werden",
     "confirmDelete": "Möchtest du diese Farbe wirklich löschen?",
     "inUseWarning": "Diese Farbe wird von Filamenten verwendet und kann nicht gelöscht werden. Ersetze sie zuerst bei diesen Filamenten oder führe sie mit einer anderen Farbe zusammen."

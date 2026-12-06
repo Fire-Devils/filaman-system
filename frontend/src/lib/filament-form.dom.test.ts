@@ -1760,4 +1760,28 @@ describe('color rename in the color dialog', () => {
     expect(JSON.parse(String(call[1]!.body))).toEqual({ name: 'Crimson' })
     controller.destroy()
   })
+
+  it('shows a specific toast and keeps the name when the PATCH is rejected as a duplicate', async () => {
+    const fetchStub = vi.mocked(fetch)
+    const fallback = fetchStub.getMockImplementation()!
+    fetchStub.mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.endsWith('/api/v1/colors/11') && init?.method === 'PATCH') {
+        return jsonResponse({ detail: { code: 'color_exists', message: 'A color with this name and hex code already exists' } }, 409)
+      }
+      return fallback(input, init)
+    })
+    vi.mocked(getMe).mockResolvedValueOnce({ id: 1, is_superadmin: true, permissions: [] } as never)
+    const { controller } = await createLoadedController('edit')
+    controller.applyInitialData({ colors: [{ color_id: 11, position: 1 }] })
+    document.querySelector<HTMLButtonElement>('#filament-color-launcher')!.click()
+    await vi.waitFor(() => expect(document.querySelector('#selected-color-rename-list button')).not.toBeNull())
+    const input = document.querySelector<HTMLInputElement>('#selected-color-rename-list input')!
+    input.value = 'Crimson'
+    input.dispatchEvent(new Event('input'))
+    document.querySelector<HTMLButtonElement>('#selected-color-rename-list button')!.click()
+    await vi.waitFor(() => expect(document.body.textContent).toContain('A color with this name and hex code already exists.'))
+    expect(document.querySelector('#color-grid [aria-label="Red (#FF0000)"]')).not.toBeNull()
+    controller.destroy()
+  })
 })

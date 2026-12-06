@@ -545,6 +545,7 @@
     "renameColor": "Renommer",
     "colorRenamed": "Nom de la couleur enregistré",
     "colorRenameFailed": "Impossible de renommer la couleur",
+    "colorNameExists": "Une couleur avec ce nom et cette valeur existe déjà.",
     "renameColorHint": "S'applique à tous les filaments avec cette couleur.",
     "selectExistingFilamentColors": "Sélectionner des couleurs de filament existantes",
     "clickSelectionOrder": "Cliquer dans l’ordre de sélection",
@@ -985,6 +986,7 @@
     "noColors": "Aucune couleur trouvée.",
     "failedLoad": "Échec du chargement des couleurs",
     "failedSave": "Échec de l'enregistrement de la couleur",
+    "colorExists": "Une couleur avec ce nom et cette valeur existe déjà.",
     "failedDelete": "Échec de la suppression de la couleur",
     "confirmDelete": "Voulez-vous vraiment supprimer cette couleur ?",
     "inUseWarning": "Cette couleur est utilisée par des filaments et ne peut pas être supprimée. Remplacez-la dans ces filaments ou fusionnez-la avec une autre couleur au préalable."
