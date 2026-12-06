@@ -44,6 +44,7 @@ export const handbookTargets = {
   spoolWeights: { de: '07-Spulen#gewichte-und-preis', en: '07-Spools#weights-and-price' },
   spoolStatus: { de: '07-Spulen#spulenstatus', en: '07-Spools#spool-status' },
   spoolMoisture: { de: '07-Spulen#feuchte-tracking', en: '07-Spools#moisture-tracking' },
+  spoolUndo: { de: '07-Spulen#ereignisse-ruckgangig-machen', en: '07-Spools#undoing-events' },
   labels: { de: '25-Etiketten-Designer#251-etikettendruck-offnen', en: '25-Label-Designer#251-opening-label-printing' },
 
   locations: { de: '08-Lagerorte', en: '08-Locations' },

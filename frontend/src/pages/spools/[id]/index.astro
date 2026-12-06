@@ -111,9 +111,9 @@ const { id } = Astro.params
   
 
   <PrinterSetup />
-  <div id="undo-events-modal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+  <div id="undo-events-modal" data-help-dialog data-handbook="spoolUndo" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50">
     <div class="fm-card" style="padding: 24px; width: 100%; max-width: 520px; margin: 16px; max-height: 90vh; overflow-y: auto;">
-      <h3 id="undo-events-title" style="margin-bottom: 12px;"></h3>
+      <div class="fm-dialog-head" data-help-slot style="margin-bottom: 12px;"><h3 id="undo-events-title"></h3></div>
       <div id="undo-events-body" style="display: grid; gap: 12px;"></div>
       <div id="undo-events-error" class="fm-alert-error hidden" style="margin-top: 12px;"></div>
       <div style="display: flex; gap: 12px; margin-top: 16px;">
