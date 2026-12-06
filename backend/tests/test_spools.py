@@ -1374,7 +1374,11 @@ class TestSpoolCRUD:
                 select(SpoolEvent).where(SpoolEvent.spool_id == spool.id)
             )
         ).scalars().all()
-        assert len(events) == 0
+        # No weight shift, but the tara change itself is logged (rewindable).
+        assert len(events) == 1
+        assert events[0].event_type == "manual_adjust"
+        assert events[0].meta["adjustment_type"] == "tara_change"
+        assert events[0].meta["changes"] == {"empty_spool_weight_g": [None, 200.0]}
 
     @pytest.mark.asyncio
     async def test_update_spool_tara_to_null_no_shift(self, auth_client, db_session):
@@ -1409,7 +1413,11 @@ class TestSpoolCRUD:
                 select(SpoolEvent).where(SpoolEvent.spool_id == spool.id)
             )
         ).scalars().all()
-        assert len(events) == 0
+        # No weight shift, but the tara change itself is logged (rewindable).
+        assert len(events) == 1
+        assert events[0].event_type == "manual_adjust"
+        assert events[0].meta["adjustment_type"] == "tara_change"
+        assert events[0].meta["changes"] == {"empty_spool_weight_g": [200.0, None]}
 
     @pytest.mark.asyncio
     async def test_update_spool_tara_unchanged_no_event(self, auth_client, db_session):
@@ -1479,7 +1487,11 @@ class TestSpoolCRUD:
                 select(SpoolEvent).where(SpoolEvent.spool_id == spool.id)
             )
         ).scalars().all()
-        assert len(events) == 0
+        # No weight shift, but the tara change itself is logged (rewindable).
+        assert len(events) == 1
+        assert events[0].event_type == "manual_adjust"
+        assert events[0].meta["adjustment_type"] == "tara_change"
+        assert events[0].meta["changes"] == {"empty_spool_weight_g": [200.0, 220.0]}
 
     @pytest.mark.asyncio
     async def test_update_spool_other_field_does_not_touch_remaining(

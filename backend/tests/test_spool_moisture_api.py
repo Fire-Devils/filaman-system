@@ -142,7 +142,11 @@ class TestDryEndpoints:
         assert response.status_code == 200
         body = response.json()
         assert body["event_type"] == "dried"
-        assert body["meta"] == {"temp_c": 55.0, "duration_hours": 6.0}
+        assert body["meta"] == {
+            "temp_c": 55.0,
+            "duration_hours": 6.0,
+            "changes": {"last_dried_at": [None, "2026-11-01T10:00:00+00:00"]},
+        }
         assert body["note"] == "dryer"
         await db_session.refresh(spool)
         assert spool.last_dried_at == datetime(2026, 11, 1, 10, tzinfo=timezone.utc)
@@ -155,7 +159,7 @@ class TestDryEndpoints:
             f"/api/v1/spools/{spool.id}/dry", json={}, headers=_h(csrf)
         )
         assert response.status_code == 200
-        assert response.json()["meta"] is None
+        assert set(response.json()["meta"]) == {"changes"}
         await db_session.refresh(spool)
         assert abs(datetime.now(timezone.utc) - spool.last_dried_at) < timedelta(
             minutes=1
@@ -220,7 +224,10 @@ class TestDryEndpoints:
             .all()
         )
         assert len(events) == 2
-        assert all(e.meta == {"temp_c": 50.0} for e in events)
+        assert all(
+            {k: v for k, v in e.meta.items() if k != "changes"} == {"temp_c": 50.0}
+            for e in events
+        )
 
     @pytest.mark.asyncio
     async def test_bulk_dry_requires_ids(self, auth_client):
