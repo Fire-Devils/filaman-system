@@ -689,8 +689,9 @@ class TestWeighSpool:
         assert spool.remaining_weight_g == 250.0
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("disabled_key", ["moonraker_filaman", "snapmaker_u1"])
     @pytest.mark.parametrize("mode", ["shared", "legacy", "partial", "legacy_error", "stopped", "offline", "mixed"])
-    async def test_weigh_arms_only_one_claim(self, auth_client, db_session, mode):
+    async def test_weigh_arms_only_one_claim(self, auth_client, db_session, mode, disabled_key):
         client, csrf_token = auth_client
         await _create_device(db_session, device_code="ABC123", auto_assign_enabled=True)
         token, _ = await _register_device(client, "ABC123", csrf_token)
@@ -708,7 +709,7 @@ class TestWeighSpool:
             return {"material_type": "PETG", "printer_id": printer_id}
 
         class DisabledDriver:
-            driver_key = "moonraker_filaman"
+            driver_key = disabled_key
 
             def health(self):
                 return {"auto_assign_confirm": "off"}
