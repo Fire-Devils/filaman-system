@@ -502,7 +502,7 @@ import Layout from '../../layouts/Layout.astro'
         return
       }
       tbody.innerHTML = projects.map(project => `<tr>
-        <td class="col-name"><strong>${escapeHtml(project.name)}</strong>${project.is_archived ? ` <span class="fm-pill" style="${statusPillStyle('cancelled')}">${t('printJobs.archived')}</span>` : ''}
+        <td class="col-name"><a href="#" data-action="show-jobs" data-id="${project.id}"><strong>${escapeHtml(project.name)}</strong></a>${project.is_archived ? ` <span class="fm-pill" style="${statusPillStyle('cancelled')}">${t('printJobs.archived')}</span>` : ''}
           ${project.description ? `<div style="color: var(--text-muted); font-size: .85rem;">${escapeHtml(project.description)}</div>` : ''}</td>
         <td class="col-count">${project.job_count}</td>
         <td class="col-weight" style="font-family: monospace;">${formatGrams(project.total_weight_g)}</td>
@@ -549,8 +549,9 @@ import Layout from '../../layouts/Layout.astro'
     })
 
     $('projects-table').addEventListener('click', async (event) => {
-      const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-action]')
+      const button = (event.target as HTMLElement).closest<HTMLElement>('[data-action]')
       if (!button) return
+      if (button.tagName === 'A') event.preventDefault()
       const project = projects.find(item => item.id === Number(button.dataset.id))
       if (!project) return
       if (button.dataset.action === 'edit-project') openProjectDialog(project)
