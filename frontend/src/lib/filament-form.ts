@@ -1,5 +1,5 @@
 import { getAbortSignal, isAbortError } from './abort'
-import { api } from './api'
+import { api, ApiError } from './api'
 import { changedNativeFields, setFormFieldValue } from './detail-edit'
 import { CACHE_KEYS, cachedFetchAllPages, invalidateCachePrefix } from './cache'
 import { normalizeHexCode, toColorSwatchBackground } from './colors'
@@ -20,6 +20,7 @@ import { buildFilamentHeroStyle, buildFilamentSwatchStyle } from './filament-det
 import { filamentSections, type FilamentField } from './filament-fields'
 import { t } from './i18n'
 import { createSpoolProfilePicker, type SpoolProfile } from './filament-spool-profile'
+import { getMe, hasPermission } from './auth'
 import { bindInlineColorEditor } from './inline-color-editor'
 import {
   ADD_MANUFACTURER_VALUE,
@@ -380,11 +381,83 @@ export function createFilamentFormController(options: {
     colorDialogPreview.style.cssText = colors.length ? buildFilamentSwatchStyle(preview) : ''
   }
 
+  let canRenameColors = false
+  let selectedColorsSignature = ''
+  void getMe().then(user => {
+    canRenameColors = !!user && hasPermission(user, 'colors:update')
+    selectedColorsSignature = ''
+    if (!destroyed) renderSelectedColors()
+  })
+
+  function renderSelectedColors(): void {
+    const box = byId('selected-color-rename')
+    const list = byId('selected-color-rename-list')
+    const colors = selectedColorIds.map(id => allColors.find(color => color.id === id)).filter((color): color is Color => !!color)
+    const signature = JSON.stringify([canRenameColors, colors.map(color => [color.id, color.name, color.hex_code])])
+    if (signature === selectedColorsSignature) return
+    selectedColorsSignature = signature
+    box.hidden = colors.length === 0
+    byId('selected-color-rename-title').textContent = t(getColorMode() === 'multi' ? 'filaments.selectedColors' : 'filaments.selectedColor')
+    list.textContent = ''
+    for (const color of colors) {
+      const row = document.createElement('div')
+      row.className = 'filament-selected-color-row'
+      const swatch = document.createElement('span')
+      swatch.className = 'fm-color-swatch'
+      swatch.style.background = toColorSwatchBackground(color.hex_code)
+      const input = document.createElement('input')
+      input.type = 'text'
+      input.className = 'fm-input'
+      input.value = color.name
+      input.maxLength = 100
+      input.readOnly = !canRenameColors
+      input.setAttribute('aria-label', t('filaments.selectedColor'))
+      row.append(swatch, input)
+      if (canRenameColors) {
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = 'fm-btn fm-btn-outline'
+        button.textContent = t('filaments.renameColor')
+        const sync = () => { button.disabled = !input.value.trim() || input.value.trim() === color.name }
+        input.addEventListener('input', sync)
+        sync()
+        const save = async () => {
+          const name = input.value.trim()
+          if (!name || name === color.name || button.disabled) return
+          button.disabled = true
+          try {
+            await api.patch(`/colors/${color.id}`, { name }, { signal: getAbortSignal() })
+            invalidateCachePrefix(CACHE_KEYS.COLORS)
+            if (destroyed) return
+            const index = allColors.findIndex(({ id }) => id === color.id)
+            if (index >= 0) allColors[index] = { ...allColors[index], name }
+            matchingColorSource = null
+            renderColorGrid()
+            renderSelectedColors()
+            syncHeroPreview()
+            showLookupToast(t('filaments.colorRenamed'))
+          } catch (error) {
+            if (isAbortError(error)) return
+            button.disabled = false
+            showLookupToast(error instanceof ApiError && error.code === 'color_exists' ? t('filaments.colorNameExists') : t('filaments.colorRenameFailed'), 'error')
+          }
+        }
+        button.addEventListener('click', () => { void save() })
+        input.addEventListener('keydown', event => {
+          if (event.key === 'Enter') { event.preventDefault(); void save() }
+        })
+        row.append(button)
+      }
+      list.append(row)
+    }
+  }
+
   function openColorDialog(): void {
     if (colorDialog.open) return
     colorDialogInvoker = document.activeElement instanceof HTMLElement ? document.activeElement : null
     colorDialog.showModal()
     colorDialog.classList.add('open')
+    renderSelectedColors()
     renderColorGrid()
     byId<HTMLButtonElement>('filament-color-dialog-close').focus()
   }
@@ -647,6 +720,7 @@ export function createFilamentFormController(options: {
     else selectedColorIds.push(colorId)
     if (shouldClearFilter) clearColorFilter()
     else renderColorGrid()
+    renderSelectedColors()
     syncHeroPreview()
     updateDirtyState()
   }
@@ -667,6 +741,7 @@ export function createFilamentFormController(options: {
     }
     syncExistingColorPickerAvailability()
     renderColorGrid()
+    renderSelectedColors()
     syncHeroPreview()
     updateDirtyState()
   }
@@ -1121,6 +1196,7 @@ export function createFilamentFormController(options: {
         .sort((left, right) => (left.position ?? 0) - (right.position ?? 0))
         .map(({ color_id }) => Number(color_id))
       renderColorGrid()
+      renderSelectedColors()
     }
     if (hasValue('custom_fields') || hasValue('custom_field_definitions')) {
       const fields = data.custom_fields && typeof data.custom_fields === 'object' ? data.custom_fields : {}

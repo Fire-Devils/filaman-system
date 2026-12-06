@@ -1063,13 +1063,13 @@ const { id } = Astro.params
             ${new Date(e.event_at).toLocaleString()}
           </td>
           <td style="padding: 12px; font-family: monospace; font-size: 0.85rem;">
-            ${e.measured_weight_g !== null ? e.measured_weight_g.toFixed(0) + 'g' : ''}
-            ${e.delta_weight_g !== null ? (e.delta_weight_g > 0 ? '+' : '') + e.delta_weight_g.toFixed(0) + 'g' : ''}
+            ${e.measured_weight_g !== null ? formatEventWeight(e.measured_weight_g) + 'g' : ''}
+            ${e.delta_weight_g !== null ? (e.delta_weight_g > 0 ? '+' : '') + formatEventWeight(e.delta_weight_g) + 'g' : ''}
           </td>
           <td style="padding: 12px; font-size: 0.85rem; color: var(--text-muted);">
             ${e.note || '-'}${getEventDetail(e)}
-            ${e.id === undoableSpoolFullId ? `<button type="button" class="fm-btn fm-btn-outline btn-undo-spool-full" data-event-id="${e.id}" style="margin-left: 8px;">${t('spools.undoSpoolFull')}</button>` : ''}
-            ${canUndoEvents ? `<button type="button" class="fm-btn fm-btn-outline btn-undo-from" data-event-id="${e.id}" style="margin-left: 8px;">${t('spools.undoFromHere')}</button>` : ''}
+            ${e.id === undoableSpoolFullId ? `<button type="button" class="fm-btn fm-btn-danger btn-undo-spool-full" data-event-id="${e.id}" style="margin-left: 8px;">${t('spools.undoSpoolFull')}</button>` : ''}
+            ${canUndoEvents ? `<button type="button" class="fm-btn fm-btn-danger btn-undo-from" data-event-id="${e.id}" style="margin-left: 8px;">${t('spools.undoFromHere')}</button>` : ''}
           </td>
         </tr>
       `).join('')
@@ -1273,10 +1273,17 @@ const { id } = Astro.params
       })
     }
 
+    // Small print consumptions (e.g. 0.3 g) would round to "0g"; show decimals below 10 g.
+    function formatEventWeight(value: number) {
+      const abs = Math.abs(value)
+      const digits = abs >= 10 ? 0 : abs >= 1 ? 1 : 2
+      return value.toLocaleString(undefined, { maximumFractionDigits: digits })
+    }
+
     function getEventTypeLabel(e: any) {
       if (e.event_type === 'spool_full') return t('spools.eventSpoolFull')
       if (e.event_type === 'spool_full_undone') return t('spools.eventSpoolFullUndone')
-      return e.event_type
+      return eventTypeLabel(e.event_type, t)
     }
 
     function formatTara(value: number | null | undefined) {

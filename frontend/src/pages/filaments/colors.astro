@@ -524,7 +524,7 @@ import Layout from '../../layouts/Layout.astro'
         
         if (!response.ok) {
           const errorData = await response.json()
-          throw new Error(errorData.message || t('colors.failedSave'))
+          throw new Error((errorData.detail?.code ?? errorData.code) === 'color_exists' ? t('colors.colorExists') : (errorData.message || t('colors.failedSave')))
         }
         
         formState.setBusy(false)
