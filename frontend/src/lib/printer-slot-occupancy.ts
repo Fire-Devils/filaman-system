@@ -166,12 +166,12 @@ export function renderSlotOccupancy(p: OccupancyPrinter | null | undefined, t: T
   const count = units.reduce((n, u) => n + (u.slots || []).length, 0)
   const multi = units.length > 1
   const groups = units.map(u => `${multi ? `<div class="slot-occ-unit-label" style="font-size:0.8rem;color:var(--text-muted);margin:8px 0 6px;">${escapeHtml(u.label)}</div>` : ''}
-            <div class="slot-occ-unit printer-items" data-kind="${escapeHtml(u.kind)}">${(u.slots || []).map(s => slotHtml(s, p, t, warnings, names)).join('')}</div>`).join('')
+            <div class="slot-occ-unit printer-items" data-kind="${escapeHtml(u.kind)}" style="display:grid;gap:var(--field-gap);min-width:0;">${(u.slots || []).map(s => slotHtml(s, p, t, warnings, names)).join('')}</div>`).join('')
   return `
           <section class="fm-card fm-section" id="slot-occupancy">
             <header class="fm-section-header"><h2>${t('printers.slots').replace('{count}', String(count))}</h2></header>
-            <div class="fm-section-body">
-              ${groups}
+            <div class="fm-section-body${multi ? '' : ' printer-items'}">
+              ${multi ? groups : (units[0].slots || []).map(s => slotHtml(s, p, t, warnings, names)).join('')}
             </div>
           </section>`
 }
