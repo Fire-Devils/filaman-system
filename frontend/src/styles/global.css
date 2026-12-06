@@ -3976,7 +3976,7 @@ html.sidebar-collapsed .fm-sidebar .fm-nav-badge { position: absolute; top: 2px;
 .fm-list-toolbar > .fm-help-menu, .fm-admin-toolbar > .fm-help-menu, .dashboard-header > .fm-help-menu { margin-left: auto; }
 .detail-page-toolbar > .fm-help-menu { margin-left: 4px; }
 .fm-help-row > .fm-help-menu { margin-left: auto; }
-.fm-help-menu-list { position: absolute; top: calc(100% + 6px); inset-inline-end: 0; z-index: 60; display: grid; min-width: 13rem; max-width: calc(100vw - 16px); padding: 4px; background: var(--bg-elevated); border: 1px solid color-mix(in srgb, var(--text) 18%, transparent); border-radius: var(--radius-md); box-shadow: 0 0 0 1px rgba(0, 0, 0, .25), var(--shadow-md); }
+.fm-help-menu-list { position: absolute; top: calc(100% + 6px); inset-inline-end: 0; z-index: 60; display: grid; min-width: 13rem; max-width: calc(100vw - 16px); padding: 4px; background: var(--bg-elevated); border: 1px solid color-mix(in srgb, var(--text) 32%, transparent); border-radius: var(--radius-md); box-shadow: 0 0 0 1px rgba(0, 0, 0, .25), var(--shadow-md); }
 .fm-help-menu-item + .fm-help-menu-item:not([hidden]) { border-top: 1px solid var(--border); border-top-left-radius: 0; border-top-right-radius: 0; }
 .fm-help-menu-list[hidden] { display: none; }
 .fm-help-menu-item { display: block; padding: 10px 12px; border-radius: var(--radius-sm); color: var(--text); text-decoration: none; font-size: .875rem; font-weight: 500; white-space: normal; overflow-wrap: anywhere; }
