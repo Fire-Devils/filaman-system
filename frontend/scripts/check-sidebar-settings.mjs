@@ -130,7 +130,7 @@ try {
   assert.equal(await revert.isDisabled(), true)
   assert.ok(await save.evaluate(button => button.getBoundingClientRect().bottom <= innerHeight))
   await page.getByRole('radio', { name: 'Compact' }).check()
-  await page.getByRole('radio', { name: 'Comfortable' }).check()
+  await page.getByRole('radio', { name: 'Auto', exact: true }).check()
   assert.equal(await save.isDisabled(), true, 'Changing spacing back to the saved value clears the draft')
   assert.equal(await revert.isDisabled(), true)
   await page.getByRole('radio', { name: 'Compact' }).check()
@@ -189,7 +189,7 @@ try {
   }
   await assertStickyToolbar()
   await revert.click()
-  assert.equal(await page.getByRole('radio', { name: 'Comfortable' }).isChecked(), true)
+  assert.equal(await page.getByRole('radio', { name: 'Auto', exact: true }).isChecked(), true)
   assert.equal(await save.isDisabled(), true)
   plugins = [installed[0]]
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
