@@ -6,7 +6,7 @@ future code) gets an event with source ``untracked`` holding its value before
 and after, so rewind stays exact. Bulk SQL and direct database edits bypass
 the ORM and are not seen here; rewind refuses when it meets their traces.
 
-Also keeps ``archived_at`` in step when code assigns ``status_id`` directly.
+Also keeps ``archived_at`` and ``opened_at`` in step when code assigns ``status_id`` directly.
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ from app.services.spool_event_log import (
     ARCHIVED_STATUS_KEY,
     CHANGES_KEY,
     CLAIMS_KEY,
+    NEW_STATUS_KEY,
     TRACKED_FIELDS,
     claim,
     dump,
@@ -53,6 +54,22 @@ def _keep_archived_at_in_step(session: Session, spool: Spool, state) -> None:
         spool.archived_at = datetime.now(timezone.utc)
 
 
+def _clear_opened_at_on_new(session: Session, spool: Spool, state) -> None:
+    """A directly assigned status 'new' resets opened_at, unless the date
+    was changed explicitly."""
+    if (
+        spool.opened_at is None
+        or not state.attrs.status_id.history.has_changes()
+        or state.attrs.opened_at.history.has_changes()
+    ):
+        return
+    new_key = _scalar(
+        session, select(SpoolStatus.key).where(SpoolStatus.id == spool.status_id)
+    )
+    if new_key == NEW_STATUS_KEY:
+        spool.opened_at = None
+
+
 def _previous_value(session: Session, spool: Spool, field: str, history) -> Any:
     if history.deleted:
         return history.deleted[0]
@@ -77,6 +94,7 @@ def log_untracked_spool_changes(session: Session, flush_context, instances) -> N
         if not state.persistent:
             continue
         _keep_archived_at_in_step(session, spool, state)
+        _clear_opened_at_on_new(session, spool, state)
         diff: dict[str, list[Any]] = {}
         for field in TRACKED_FIELDS:
             history = state.attrs[field].history

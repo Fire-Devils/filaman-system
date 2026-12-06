@@ -563,8 +563,7 @@ class SpoolService:
 
         await self._handle_auto_opened(spool, event_at, event.id)
 
-        if remaining == 0 and not clamped:
-            await self._handle_auto_empty(spool, remaining, event.id, event_at)
+        await self._handle_auto_empty(spool, remaining, event.id, event_at)
 
         await self.db.commit()
         return event, remaining
@@ -801,11 +800,9 @@ class SpoolService:
         else:
             raise ValueError(f"Invalid adjustment_type: {adjustment_type}")
 
-        clamped = False
         if remaining < 0:
             remaining = 0
             meta["clamped_to_zero"] = True
-            clamped = True
 
         event = await self.log.record(
             spool,
@@ -822,8 +819,7 @@ class SpoolService:
 
         await self._handle_auto_opened(spool, event_at, event.id)
 
-        if remaining == 0 and not clamped:
-            await self._handle_auto_empty(spool, remaining, event.id, event_at)
+        await self._handle_auto_empty(spool, remaining, event.id, event_at)
 
         await self.db.commit()
         return event, remaining
@@ -934,11 +930,9 @@ class SpoolService:
             return event, None
 
         remaining = spool.remaining_weight_g + delta_weight_g
-        clamped = False
         if remaining < 0:
             remaining = 0
             meta["clamped_to_zero"] = True
-            clamped = True
 
         event = await self.log.record(
             spool,
@@ -954,8 +948,7 @@ class SpoolService:
 
         await self._handle_auto_opened(spool, event_at, event.id)
 
-        if remaining == 0 and not clamped:
-            await self._handle_auto_empty(spool, remaining, event.id, event_at)
+        await self._handle_auto_empty(spool, remaining, event.id, event_at)
 
         await self.db.commit()
         return event, remaining
@@ -998,10 +991,9 @@ class SpoolService:
 
         if remaining is not None:
             await self._handle_auto_opened(spool, event_at, existing_event.id)
-            if remaining == 0:
-                await self._handle_auto_empty(
-                    spool, remaining, existing_event.id, event_at
-                )
+            await self._handle_auto_empty(
+                spool, remaining, existing_event.id, event_at
+            )
 
         await self.db.commit()
         return existing_event, spool.remaining_weight_g

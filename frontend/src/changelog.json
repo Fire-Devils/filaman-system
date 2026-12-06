@@ -7,12 +7,16 @@
         "de": [
           { "type": "feature", "text": "Spulen-Ereignisse: Jedes Ereignis speichert jetzt, welche Werte es an der Spule geändert hat. Administratoren können Ereignisse vom neuesten an rückgängig machen, einzeln, ab einem gewählten Ereignis oder alle (in der Spulen-Detailansicht und per API). Gewicht, Status, Lagerort und Daten werden dabei exakt wiederhergestellt." },
           { "type": "improvement", "text": "Spulen-Ereignisse: Änderungen an Status, Lagerort und Leergewicht erscheinen jetzt immer im Verlauf, auch beim Bearbeiten der Spule und beim Löschen eines Lagerorts." },
-          { "type": "fix", "text": "Alle Ereignisse rückgängig machen stellt das Restgewicht jetzt exakt wieder her, auch wenn ein Verbrauch auf 0 g gekappt wurde oder zwischendurch gewogen wurde. Ältere Ereignisse ohne gespeicherte Änderungen werden wie bisher geschätzt." }
+          { "type": "fix", "text": "Alle Ereignisse rückgängig machen stellt das Restgewicht jetzt exakt wieder her, auch wenn ein Verbrauch auf 0 g gekappt wurde oder zwischendurch gewogen wurde. Ältere Ereignisse ohne gespeicherte Änderungen werden wie bisher geschätzt." },
+          { "type": "fix", "text": "Setzt du eine Spule zurück auf „Neu“, wird jetzt auch das Öffnungsdatum gelöscht. Vorher zählte sie weiter als geöffnet, zum Beispiel bei der Feuchte-Schätzung und im Trocknungs-Widget." },
+          { "type": "fix", "text": "Verbrauch, der das Restgewicht auf 0 g kappt, setzt die Spule jetzt immer auf „Leer“, egal ob er in ein früheres Ereignis zusammengeführt wird oder nicht." }
         ],
         "en": [
           { "type": "feature", "text": "Spool events: Every event now stores which spool values it changed. Admins can undo events newest first: one, from a chosen event on, or all of them (in the spool detail view and via API). Weight, status, location and dates are restored exactly." },
           { "type": "improvement", "text": "Spool events: Changes to status, location and empty spool weight now always show up in the history, also when editing the spool and when a location is deleted." },
-          { "type": "fix", "text": "Undoing all events now restores the remaining weight exactly, even when a consumption was capped at 0 g or the spool was weighed in between. Older events without stored changes are estimated as before." }
+          { "type": "fix", "text": "Undoing all events now restores the remaining weight exactly, even when a consumption was capped at 0 g or the spool was weighed in between. Older events without stored changes are estimated as before." },
+          { "type": "fix", "text": "Setting a spool back to \"New\" now also clears its opened date. Previously it still counted as opened, for example in the moisture estimate and the drying widget." },
+          { "type": "fix", "text": "A consumption that caps the remaining weight at 0 g now always sets the spool to \"Empty\", whether or not it is merged into an earlier event." }
         ]
       }
     },

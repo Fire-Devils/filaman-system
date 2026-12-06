@@ -46,6 +46,7 @@ CLAIMS_KEY = "spool_event_claims"
 
 ARCHIVED_STATUS_KEY = "archived"
 # Moving a spool from 'new' to one of these starts its moisture exposure.
+NEW_STATUS_KEY = "new"
 OPENING_STATUS_KEYS = frozenset({"opened", "active", "drying"})
 
 # Event types that change spool state. Written before change tracking existed
@@ -127,7 +128,8 @@ def status_changes(
 ) -> dict[str, Any]:
     """Target values for a status change, including opened_at and archived_at.
 
-    opened_at is set on the first move from 'new' to opened/active/drying.
+    opened_at is set on the first move from 'new' to opened/active/drying and
+    cleared when the spool goes back to 'new'.
     archived_at is set when the spool enters "archived" (re-archiving keeps the
     date, a client date in the future is capped at now) and cleared when it
     leaves.
@@ -136,6 +138,8 @@ def status_changes(
     new_key = new_status.key
     if old_key == "new" and new_key in OPENING_STATUS_KEYS and spool.opened_at is None:
         changes["opened_at"] = at
+    elif new_key == NEW_STATUS_KEY and spool.opened_at is not None:
+        changes["opened_at"] = None
     if new_key == ARCHIVED_STATUS_KEY:
         if old_key != ARCHIVED_STATUS_KEY:
             changes["archived_at"] = min(

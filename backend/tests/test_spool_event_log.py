@@ -418,3 +418,74 @@ async def test_backdated_event_at_does_not_matter_for_undo(auth_client, db_sessi
     assert resp.status_code == 200
     assert resp.json()["after"]["remaining_weight_g"] == 740.0
     assert [e.id for e in await _events(db_session, spool_id)] == [newer]
+
+
+# --- status side effects ----------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_back_to_new_clears_opened_at_and_undo_restores_it(auth_client, db_session):
+    opened_at = datetime(2026, 11, 1, 8, 0, tzinfo=timezone.utc)
+    client, hdr, spool = await _setup(
+        auth_client, db_session, status_key="opened", opened_at=opened_at
+    )
+    spool_id = spool.id
+    before = await _state(db_session, spool_id)
+    new = await _get_status(db_session, "new")
+    resp = await client.patch(
+        f"/api/v1/spools/{spool_id}", json={"status_id": new.id}, headers=hdr
+    )
+    assert resp.status_code == 200
+    state = await _state(db_session, spool_id)
+    assert state["opened_at"] is None
+    events = await _events(db_session, spool_id)
+    assert len(events) == 1 and events[0].event_type == "new"
+    assert events[0].meta["changes"]["opened_at"][1] is None
+
+    resp = await _undo(client, hdr, spool_id, events[0].id)
+    assert resp.status_code == 200
+    assert await _state(db_session, spool_id) == before
+
+
+@pytest.mark.asyncio
+async def test_set_status_service_back_to_new_clears_opened_at(auth_client, db_session):
+    opened_at = datetime(2026, 11, 1, 8, 0, tzinfo=timezone.utc)
+    _, _, spool = await _setup(
+        auth_client, db_session, status_key="active", opened_at=opened_at
+    )
+    service, fresh = await _svc(db_session, spool.id)
+    new = await _get_status(db_session, "new")
+    await service.set_status(fresh, new, datetime.now(timezone.utc))
+    await db_session.commit()
+    assert (await _state(db_session, spool.id))["opened_at"] is None
+
+
+@pytest.mark.asyncio
+async def test_capped_consumption_sets_empty_and_undo_restores(auth_client, db_session):
+    client, hdr, spool = await _setup(
+        auth_client, db_session, status_key="active", remaining_weight_g=30.0
+    )
+    spool_id = spool.id
+    before = await _state(db_session, spool_id)
+    event_id = await _consume(db_session, spool_id, 50.0)  # capped at 0 g
+    events = await _events(db_session, spool_id)
+    assert [e.event_type for e in events] == ["print_consumption", "empty"]
+    assert events[1].id > events[0].id and events[1].meta["auto"] is True
+    assert (await _state(db_session, spool_id))["remaining_weight_g"] == 0.0
+    spool_row = await db_session.get(Spool, spool_id)
+    assert (await _get_status(db_session, "empty")).id == spool_row.status_id
+
+    resp = await _undo(client, hdr, spool_id, event_id)
+    assert resp.status_code == 200
+    assert await _state(db_session, spool_id) == before
+
+
+@pytest.mark.asyncio
+async def test_capped_and_merged_consumption_behave_the_same(auth_client, db_session):
+    _, _, spool = await _setup(
+        auth_client, db_session, status_key="active", remaining_weight_g=30.0
+    )
+    await _consume(db_session, spool.id, 10.0)
+    await _consume(db_session, spool.id, 50.0)  # merged, capped at 0 g
+    events = await _events(db_session, spool.id)
+    assert [e.event_type for e in events] == ["print_consumption", "empty"]
