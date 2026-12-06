@@ -5,11 +5,13 @@
       "date": "",
       "changes": {
         "de": [
+          { "type": "feature", "text": "Druckerseite: Neue Karte „Slot-Belegung“ zeigt Toolheads, AMS-Einheiten und AFC/MMU-Lanes mit der geladenen Spule." },
           { "type": "fix", "text": "Slot-Ansicht: Meldet ein Drucker eine Spule, die es in FilaMan nicht gibt, bleiben die übrigen Slots jetzt sichtbar. Vorher fiel die ganze Belegung des Druckers weg." },
           { "type": "fix", "text": "Automatische Zuweisung: Steht die Bestätigung beim Snapmaker-U1-Treiber auf „aus“, wird der Drucker wie beim Moonraker-Treiber übersprungen." },
           { "type": "feature", "text": "Neue Sprache: Ukrainisch, unter Einstellungen > Sprache wählbar. Dazu eine überarbeitete russische Übersetzung. Beides von Pahentij (#339), danke!" }
         ],
         "en": [
+          { "type": "feature", "text": "Printer page: New \"Slot occupancy\" card shows toolheads, AMS units and AFC/MMU lanes with the loaded spool." },
           { "type": "fix", "text": "Slot view: If a printer reports a spool that does not exist in FilaMan, the remaining slots now stay visible. Previously the printer's entire slot layout disappeared." },
           { "type": "fix", "text": "Automatic assignment: If confirmation is set to \"off\" for the Snapmaker U1 driver, the printer is skipped, as with the Moonraker driver." },
           { "type": "feature", "text": "New language: Ukrainian, selectable under Settings > Language. Plus a revised Russian translation. Both by Pahentij (#339), thank you!" }

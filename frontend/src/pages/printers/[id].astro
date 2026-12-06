@@ -35,6 +35,7 @@ export function getStaticPaths() {
     import { copyText } from '../../lib/clipboard'
     import { toOpaqueRgbHex } from '../../lib/colors'
     import { escapeHtml } from '../../lib/extra-fields'
+    import { renderSlotOccupancy, type OccupancyPrinter } from '../../lib/printer-slot-occupancy'
     import { bindFormState } from '../../lib/form-state'
     import { buildDriverConfigPayload, isStructuredProp, renderDriverConfigFields, type DriverSchema, type FieldValue } from '../../lib/driver-config-form'
     await initI18n()
@@ -55,6 +56,7 @@ export function getStaticPaths() {
     let printerMissing = false
     let configState: ReturnType<typeof bindFormState> | null = null
     let driverHealth: DriverHealth | null = null
+    let slotOccupancy: OccupancyPrinter | null = null
     let debugOpen = false
     let debugLog: DebugEntry[] = []
     let debugPollTimer: number | null = null
@@ -375,6 +377,7 @@ export function getStaticPaths() {
             </div>
           </section>`
       }
+      const slotOccupancySection = driverHealth?.running ? renderSlotOccupancy(slotOccupancy, t) : ''
       // Debug console section (hidden by default)
       let debugConsoleSection = ''
       if (debugOpen) {
@@ -439,6 +442,7 @@ export function getStaticPaths() {
         ${configSection}
         ${paramsSection}
         ${connectionSection}
+        ${slotOccupancySection}
         ${amsSection}
         ${slotsSection}
         ${debugConsoleSection}
@@ -800,6 +804,16 @@ export function getStaticPaths() {
       healthApplied = request
       const changed = driverHealth?.connected !== latest?.connected || driverHealth?.running !== latest?.running
       driverHealth = latest
+      slotOccupancy = null
+      if (latest?.running) {
+        try {
+          const res = await fetch(`/api/v1/display/printers/${id}`, { credentials: 'include', signal: getAbortSignal() })
+          if (res.ok) {
+            const body = await res.json()
+            slotOccupancy = (body?.printers || [])[0] || null
+          }
+        } catch { /* card stays hidden */ }
+      }
       return changed
     }
 
