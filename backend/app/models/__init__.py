@@ -101,3 +101,6 @@ __all__ = [
     "UserRole",
     "UserSession",
 ]
+
+# Registers the catch-all that logs spool changes made outside SpoolEventLog.
+import app.core.spool_event_listener  # noqa: E402,F401

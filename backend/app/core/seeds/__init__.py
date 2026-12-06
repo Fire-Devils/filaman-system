@@ -122,6 +122,11 @@ PERMISSIONS = [
         "category": "spool_events",
     },
     {
+        "key": "spool_events:undo",
+        "description": "Undo spool events newest first, restoring the spool's state before them",
+        "category": "spool_events",
+    },
+    {
         "key": "spool_events:create_status",
         "description": "Create spool status changes",
         "category": "spool_events",

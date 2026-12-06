@@ -1,6 +1,22 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "feature", "text": "Spulen-Ereignisse: Jedes Ereignis speichert jetzt, welche Werte es an der Spule geändert hat. Administratoren können Ereignisse vom neuesten an rückgängig machen, einzeln, ab einem gewählten Ereignis oder alle (API, Oberfläche folgt). Gewicht, Status, Lagerort und Daten werden dabei exakt wiederhergestellt." },
+          { "type": "improvement", "text": "Spulen-Ereignisse: Änderungen an Status, Lagerort und Leergewicht erscheinen jetzt immer im Verlauf, auch beim Bearbeiten der Spule und beim Löschen eines Lagerorts." },
+          { "type": "fix", "text": "Alle Ereignisse rückgängig machen stellt das Restgewicht jetzt exakt wieder her, auch wenn ein Verbrauch auf 0 g gekappt wurde oder zwischendurch gewogen wurde. Ältere Ereignisse ohne gespeicherte Änderungen werden wie bisher geschätzt." }
+        ],
+        "en": [
+          { "type": "feature", "text": "Spool events: Every event now stores which spool values it changed. Admins can undo events newest first: one, from a chosen event on, or all of them (API, UI to follow). Weight, status, location and dates are restored exactly." },
+          { "type": "improvement", "text": "Spool events: Changes to status, location and empty spool weight now always show up in the history, also when editing the spool and when a location is deleted." },
+          { "type": "fix", "text": "Undoing all events now restores the remaining weight exactly, even when a consumption was capped at 0 g or the spool was weighed in between. Older events without stored changes are estimated as before." }
+        ]
+      }
+    },
+    {
       "version": "3.6.0",
       "date": "",
       "changes": {

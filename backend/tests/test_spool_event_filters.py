@@ -180,7 +180,9 @@ async def test_log_matches_both_displayed_weights_on_an_accepted_adjustment(
         ("gt", "700", "", 1),
         ("lt", "0", "", 1),
         ("between", "-10", "-20", 1),
-        ("isEmpty", "", "", 25),
+        # 25 from the fixture, plus the two direct writes above (weight, then
+        # status after the autoflush), which the catch-all logs without a weight.
+        ("isEmpty", "", "", 27),
         ("isNotEmpty", "", "", 6),
     ]:
         response = await client.get(

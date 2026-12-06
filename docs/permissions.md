@@ -40,6 +40,12 @@ The print job log follows the same rule: `GET /print-jobs`, `/print-projects` an
 deleting is admin only. Completing a job books spool consumption itself, so it
 does not additionally need `spool_events:create_consumption`.
 
+Events are undone newest first, never picked out of the middle (see
+[spool-event-log.md](spool-event-log.md)). `POST /spools/{id}/events/undo` undoes
+`from_event_id` and every newer event; without it, all events of the spool (for a
+spool that was assigned by mistake). It needs `spool_events:undo`, admin only by
+default. `dry_run: true` previews the result; a real undo needs `confirm: true`.
+
 Consequences, on purpose:
 
 - A `viewer` can read everything, no matter which read keys the role holds.
