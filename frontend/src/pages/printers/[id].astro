@@ -46,7 +46,7 @@ export function getStaticPaths() {
     }
 
     interface SlotAssignment { present?: boolean; spool_id?: number | null; spool_name?: string | null; material_type?: string | null; color_hex?: string | null; tray_color?: string | null; tray_type?: string | null; tray_info_idx?: string | null; setting_id?: string | null; cali_idx?: number | null; nozzle_temp_min?: number | null; nozzle_temp_max?: number | null }
-    interface PrinterRecord { id: number; name: string; driver_key: string; is_active: boolean; driver_config?: Record<string, unknown> | null; nozzle_diameter_mm?: number | null; nozzle_hardened?: boolean | null; printer_manufacturer?: string | null; printer_model?: string | null; slots?: { slot_no: number; warnings?: { code: string; level: string; nozzle_diameter_mm?: number; min_nozzle_mm?: number }[]; is_active?: boolean; name?: string | null; assignment?: SlotAssignment | null }[] }
+    interface PrinterRecord { id: number; name: string; driver_key: string; is_active: boolean; driver_config?: Record<string, unknown> | null; nozzle_diameter_mm?: number | null; nozzle_hardened?: boolean | null; printer_manufacturer?: string | null; printer_model?: string | null; slots?: { slot_no: number; custom_fields?: Record<string, unknown> | null; warnings?: { code: string; level: string; nozzle_diameter_mm?: number; min_nozzle_mm?: number }[]; is_active?: boolean; name?: string | null; assignment?: SlotAssignment | null }[] }
     interface DriverHealth { running?: boolean; connected?: boolean; printer_model?: string; external_spool?: boolean; ams_type?: string; sync_actions?: { action: string; label: string; label_de?: string; variant?: string }[]; ams_units?: { ams_id: number; tray_count: number; serial?: string; humidity?: number | null; temp?: number | null }[] }
     interface DebugEntry { ts: string; dir: string; topic: string; payload: unknown }
     const dialogs = window as unknown as AppDialogs
@@ -209,9 +209,13 @@ export function getStaticPaths() {
           </section>`
       }
 
+      // Bambu drivers keep the detailed tray list; every other driver shows the occupancy card instead.
+      // Without live data (driver stopped) the stored slot list is the fallback.
+      const isBambu = printer.driver_key.startsWith('bambu')
+      const slotOccupancySection = driverHealth?.running && !isBambu ? renderSlotOccupancy(slotOccupancy, t, printer.slots) : ''
       let slotsSection = ''
       const activeSlots = printer.slots?.filter(slot => slot.is_active !== false) ?? []
-      if (activeSlots.length > 0) {
+      if (!slotOccupancySection && activeSlots.length > 0) {
         const slotItems = activeSlots
           .sort((a, b) => a.slot_no - b.slot_no)
           .map((s) => {
@@ -377,7 +381,6 @@ export function getStaticPaths() {
             </div>
           </section>`
       }
-      const slotOccupancySection = driverHealth?.running ? renderSlotOccupancy(slotOccupancy, t) : ''
       // Debug console section (hidden by default)
       let debugConsoleSection = ''
       if (debugOpen) {
