@@ -17,7 +17,7 @@ type Translate = (key: string) => string
 
 export interface SlotWarning { code: string; level: string; nozzle_diameter_mm?: number; min_nozzle_mm?: number }
 /** The slice of a FilaMan printer slot needed to match it to a display-payload slot. */
-export interface PrinterSlotRef { slot_no: number; custom_fields?: Record<string, unknown> | null; warnings?: SlotWarning[] }
+export interface PrinterSlotRef { slot_no: number; name?: string | null; custom_fields?: Record<string, unknown> | null; warnings?: SlotWarning[] }
 
 const TOOLHEAD_UNIT_ID = -1
 
@@ -65,56 +65,113 @@ function isActive(s: OccupancySlot, p: OccupancyPrinter): boolean {
   return !!s.active
 }
 
-function slotHtml(s: OccupancySlot, p: OccupancyPrinter, t: Translate, warnings: Map<string, SlotWarning[]>): string {
-  const hexes = amsSwatchHexes(s.colors, s.color)
-  const fill = s.empty || !hexes.length ? 'transparent' : amsSwatchFill(hexes, s.color_style)
-  const swatch = `<span class="slot-occ-swatch" style="display:inline-block;width:18px;height:18px;border-radius:50%;border:1px solid var(--border);flex:none;background:${fill};"></span>`
-  const spoolId = Number(s.spool_id)
-  const linked = s.spool_id != null && Number.isFinite(spoolId) && spoolId > 0
-  const state = s.empty ? t('printers.slotEmptyLower') : t('printers.slotLoaded')
-  const material = s.empty ? '' : [s.material, isHexColorName(s.color_name) ? '' : s.color_name].filter(Boolean).join(' · ')
-  let spool = ''
-  if (!s.empty) {
-    if (linked) {
-      const name = [s.manufacturer, s.filament].filter(Boolean).join(' ') || `#${spoolId}`
-      spool = `<a href="/spools/${spoolId}" style="color:var(--accent);text-decoration:none;font-weight:500;">${escapeHtml(name)}</a>`
-    } else {
-      spool = `<span style="color:var(--text-muted);">${escapeHtml(t('printers.slotNoSpool'))}</span>`
-    }
-  }
-  const active = isActive(s, p)
-    ? `<span class="slot-occ-active" style="padding:1px 8px;font-size:0.7rem;border-radius:999px;background:var(--bg-soft);color:var(--success-text);">${escapeHtml(t('printers.slotActive'))}</span>`
-    : ''
-  const badge = s.empty
-    ? `<span style="padding:2px 8px;font-size:0.7rem;border-radius:999px;background:var(--bg-soft);color:var(--text-muted);">${escapeHtml(state)}</span>`
-    : `<span style="padding:2px 8px;font-size:0.7rem;border-radius:999px;background:var(--bg-soft);color:var(--success-text);">${escapeHtml(state)}</span>`
-  const warningsHtml = (warnings.get(`${s.ams_id}-${s.slot}`) || []).map((w) => {
+/** Everything the per-slot card shows; both the stored-slot list and the live occupancy card feed it. */
+export interface SlotCardData {
+  /** Plain text, escaped here. */
+  name: string
+  present: boolean
+  /** CSS `background` value of the colour dot; '' = no dot. */
+  colorBackground?: string
+  spoolId?: number | null
+  spoolName?: string | null
+  /** Material line below a linked spool. */
+  materialType?: string
+  /** Italic material shown when a loaded slot has no linked spool. */
+  trayMaterial?: string
+  warnings?: SlotWarning[]
+  /** Pre-escaped extra markup below the warnings (tray details). */
+  extraHtml?: string
+  active?: boolean
+}
+
+export function slotWarningsHtml(warnings: SlotWarning[] | undefined, t: Translate): string {
+  return (warnings ?? []).map((w) => {
     const text = w.code === 'abrasive_soft_nozzle'
       ? t(w.level === 'warning' ? 'printers.warnAbrasiveSoft' : 'printers.warnAbrasiveUnknown')
       : t('printers.warnNozzleTooSmall').replace('{min}', String(w.min_nozzle_mm ?? '')).replace('{diameter}', String(w.nozzle_diameter_mm ?? ''))
-    return `<div class="slot-warning" role="alert" style="margin-top:6px;font-size:0.8rem;color:#b45309;">⚠ ${escapeHtml(text)}</div>`
+    return `<div class="slot-warning" role="alert" style="margin-top:6px;font-size:0.8rem;color:#b45309;">\u26a0 ${escapeHtml(text)}</div>`
   }).join('')
-  return `<div class="printer-item slot-occ-slot" data-empty="${s.empty ? '1' : '0'}">
-    <div style="display:flex;align-items:center;gap:8px;">${swatch}<strong>${escapeHtml(s.label)}</strong>${active}<span style="margin-left:auto;">${badge}</span></div>
-    ${material ? `<div style="font-size:0.8rem;color:var(--text-muted);margin-top:4px;">${escapeHtml(material)}</div>` : ''}
-    ${spool ? `<div style="font-size:0.85rem;margin-top:4px;">${spool}</div>` : ''}
-    ${warningsHtml}
-  </div>`
 }
 
-/** The "Slot occupancy" card, or '' when there is nothing to show. */
+/** One slot card (name + badge, colour dot + spool link or italic material, warnings). */
+export function renderSlotCard(c: SlotCardData, t: Translate): string {
+  const colorDot = c.colorBackground
+    ? `<span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:${c.colorBackground};border:1px solid var(--border);flex-shrink:0;"></span>`
+    : ''
+  let occupiedHtml: string
+  if (c.present) {
+    if (c.spoolId && c.spoolName) {
+      occupiedHtml = `
+                  <div style="display:flex;align-items:center;gap:6px;margin-top:6px;">
+                    ${colorDot}
+                    <a href="/spools/${c.spoolId}" style="color:var(--accent);text-decoration:none;font-size:0.85rem;font-weight:500;" onclick="event.stopPropagation()">${escapeHtml(c.spoolName)}</a>
+                  </div>
+                  <div style="font-size:0.75rem;color:var(--text-muted);margin-top:2px;">${escapeHtml(c.materialType || '')}</div>`
+    } else {
+      const trayMaterial = c.trayMaterial ? escapeHtml(c.trayMaterial) : t('printers.unknownFilament')
+      occupiedHtml = `
+                  <div style="display:flex;align-items:center;gap:6px;margin-top:6px;">
+                    ${colorDot}
+                    <span style="font-size:0.85rem;color:var(--text-muted);font-style:italic;">${trayMaterial}</span>
+                  </div>`
+    }
+  } else {
+    occupiedHtml = `<div style="font-size:0.85rem;color:var(--text-muted);margin-top:6px;">${t('printers.slotEmpty')}</div>`
+  }
+  const presentBadge = c.present
+    ? `<span style="padding:2px 8px;font-size:0.7rem;border-radius:999px;background:var(--bg-soft);color:var(--success-text);">${t('printers.slotOccupied')}</span>`
+    : `<span style="padding:2px 8px;font-size:0.7rem;border-radius:999px;background:var(--bg-soft);color:var(--text-muted);">${t('printers.slotEmpty')}</span>`
+  const chip = c.active
+    ? ` <span class="slot-occ-active" style="margin-left:6px;padding:1px 8px;font-size:0.7rem;font-weight:400;border-radius:999px;background:var(--bg-soft);color:var(--success-text);">${escapeHtml(t('printers.slotActive'))}</span>`
+    : ''
+  return `
+              <div class="printer-item">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <div style="font-weight:600;font-size:0.95rem;">${escapeHtml(c.name)}${chip}</div>
+                  ${presentBadge}
+                </div>
+                ${occupiedHtml}
+                ${slotWarningsHtml(c.warnings, t)}
+                ${c.extraHtml || ''}
+              </div>`
+}
+
+function slotHtml(s: OccupancySlot, p: OccupancyPrinter, t: Translate, warnings: Map<string, SlotWarning[]>, names: Map<string, string>): string {
+  const hexes = amsSwatchHexes(s.colors, s.color)
+  const fill = s.empty || !hexes.length ? '' : amsSwatchFill(hexes, s.color_style)
+  const spoolId = Number(s.spool_id)
+  const linked = s.spool_id != null && Number.isFinite(spoolId) && spoolId > 0
+  const material = [s.material, isHexColorName(s.color_name) ? '' : s.color_name].filter(Boolean).join(' \u00b7 ')
+  const key = `${s.ams_id}-${s.slot}`
+  return renderSlotCard({
+    name: names.get(key) || s.label,
+    present: !s.empty,
+    colorBackground: fill,
+    spoolId: linked ? spoolId : null,
+    spoolName: linked ? ([s.manufacturer, s.filament].filter(Boolean).join(' ') || `#${spoolId}`) : null,
+    materialType: material,
+    trayMaterial: material,
+    warnings: warnings.get(key),
+    active: isActive(s, p),
+  }, t)
+}
+
+/** The slot list in the same look as the stored-slot section, or '' when there is nothing to show. */
 export function renderSlotOccupancy(p: OccupancyPrinter | null | undefined, t: Translate, printerSlots?: PrinterSlotRef[] | null): string {
   const units = occupancyUnits(p)
   if (!p || !units.length) return ''
   const warnings = warningsBySlot(printerSlots)
-  const groups = units.map(u => `
-    <div class="slot-occ-unit" data-kind="${escapeHtml(u.kind)}" style="margin-bottom:12px;">
-      <h3 style="font-size:0.95rem;margin:0 0 8px;">${escapeHtml(u.label)}</h3>
-      <div class="printer-items">${(u.slots || []).map(s => slotHtml(s, p, t, warnings)).join('')}</div>
-    </div>`).join('')
+  const names = new Map<string, string>()
+  for (const s of printerSlots || []) if (s.name) names.set(slotKey(s), s.name)
+  const count = units.reduce((n, u) => n + (u.slots || []).length, 0)
+  const multi = units.length > 1
+  const groups = units.map(u => `${multi ? `<div class="slot-occ-unit-label" style="font-size:0.8rem;color:var(--text-muted);margin:8px 0 6px;">${escapeHtml(u.label)}</div>` : ''}
+            <div class="slot-occ-unit printer-items" data-kind="${escapeHtml(u.kind)}">${(u.slots || []).map(s => slotHtml(s, p, t, warnings, names)).join('')}</div>`).join('')
   return `
-    <section class="fm-card fm-section" id="slot-occupancy">
-      <header class="fm-section-header"><h2>${escapeHtml(t('printers.slotOccupancy'))}</h2></header>
-      <div class="fm-section-body">${groups}</div>
-    </section>`
+          <section class="fm-card fm-section" id="slot-occupancy">
+            <header class="fm-section-header"><h2>${t('printers.slots').replace('{count}', String(count))}</h2></header>
+            <div class="fm-section-body">
+              ${groups}
+            </div>
+          </section>`
 }

@@ -35,7 +35,7 @@ export function getStaticPaths() {
     import { copyText } from '../../lib/clipboard'
     import { toOpaqueRgbHex } from '../../lib/colors'
     import { escapeHtml } from '../../lib/extra-fields'
-    import { renderSlotOccupancy, type OccupancyPrinter } from '../../lib/printer-slot-occupancy'
+    import { renderSlotOccupancy, renderSlotCard, type OccupancyPrinter } from '../../lib/printer-slot-occupancy'
     import { bindFormState } from '../../lib/form-state'
     import { buildDriverConfigPayload, isStructuredProp, renderDriverConfigFields, type DriverSchema, type FieldValue } from '../../lib/driver-config-form'
     await initI18n()
@@ -221,43 +221,7 @@ export function getStaticPaths() {
           .map((s) => {
             const a = s.assignment
             const isExt = s.slot_no >= 1000
-            const slotLabel = escapeHtml(s.name || (isExt ? t('printers.externalSlot') : t('printers.slotLabel').replace('{no}', String(s.slot_no))))
-
-            // Color indicator from assignment
-            let colorDot = ''
             const colorHex = toOpaqueRgbHex(a?.color_hex, '') || toOpaqueRgbHex(a?.tray_color, '')
-            if (colorHex) {
-              colorDot = `<span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:${colorHex};border:1px solid var(--border);flex-shrink:0;"></span>`
-            }
-
-            // Occupied info
-            let occupiedHtml = ''
-            if (a && a.present) {
-              if (a.spool_id && a.spool_name) {
-                occupiedHtml = `
-                  <div style="display:flex;align-items:center;gap:6px;margin-top:6px;">
-                    ${colorDot}
-                    <a href="/spools/${a.spool_id}" style="color:var(--accent);text-decoration:none;font-size:0.85rem;font-weight:500;" onclick="event.stopPropagation()">${escapeHtml(a.spool_name)}</a>
-                  </div>
-                  <div style="font-size:0.75rem;color:var(--text-muted);margin-top:2px;">${escapeHtml(a.material_type || '')}</div>`
-              } else {
-                const trayMaterial = a.tray_type ? escapeHtml(a.tray_type) : t('printers.unknownFilament')
-                occupiedHtml = `
-                  <div style="display:flex;align-items:center;gap:6px;margin-top:6px;">
-                    ${colorDot}
-                    <span style="font-size:0.85rem;color:var(--text-muted);font-style:italic;">${trayMaterial}</span>
-                  </div>`
-              }
-            } else {
-              occupiedHtml = `<div style="font-size:0.85rem;color:var(--text-muted);margin-top:6px;">${t('printers.slotEmpty')}</div>`
-            }
-
-            // Status badge
-            const presentBadge = a?.present
-              ? `<span style="padding:2px 8px;font-size:0.7rem;border-radius:999px;background:var(--bg-soft);color:var(--success-text);">${t('printers.slotOccupied')}</span>`
-              : `<span style="padding:2px 8px;font-size:0.7rem;border-radius:999px;background:var(--bg-soft);color:var(--text-muted);">${t('printers.slotEmpty')}</span>`
-
-            // Tray details (meta fields)
             let trayDetailsHtml = ''
             if (a && a.present) {
               const details: string[] = []
@@ -273,24 +237,17 @@ export function getStaticPaths() {
                 trayDetailsHtml = `<div style="display:flex;gap:10px;flex-wrap:wrap;font-size:0.7rem;color:var(--text-muted);margin-top:4px;">${details.join('<span style="opacity:0.3;">|</span>')}</div>`
               }
             }
-
-            const warningsHtml = (s.warnings ?? []).map((w) => {
-              const text = w.code === 'abrasive_soft_nozzle'
-                ? t(w.level === 'warning' ? 'printers.warnAbrasiveSoft' : 'printers.warnAbrasiveUnknown')
-                : t('printers.warnNozzleTooSmall').replace('{min}', String(w.min_nozzle_mm ?? '')).replace('{diameter}', String(w.nozzle_diameter_mm ?? ''))
-              return `<div class="slot-warning" role="alert" style="margin-top:6px;font-size:0.8rem;color:#b45309;">⚠ ${escapeHtml(text)}</div>`
-            }).join('')
-
-            return `
-              <div class="printer-item">
-                <div style="display:flex;justify-content:space-between;align-items:center;">
-                  <div style="font-weight:600;font-size:0.95rem;">${slotLabel}</div>
-                  ${presentBadge}
-                </div>
-                ${occupiedHtml}
-                ${warningsHtml}
-                ${trayDetailsHtml}
-              </div>`
+            return renderSlotCard({
+              name: s.name || (isExt ? t('printers.externalSlot') : t('printers.slotLabel').replace('{no}', String(s.slot_no))),
+              present: !!a?.present,
+              colorBackground: colorHex,
+              spoolId: a?.spool_id,
+              spoolName: a?.spool_name,
+              materialType: a?.material_type || '',
+              trayMaterial: a?.tray_type || '',
+              warnings: s.warnings,
+              extraHtml: trayDetailsHtml,
+            }, t)
           })
           .join('')
 
