@@ -1,50 +1,38 @@
 {
   "versions": [
     {
-      "version": "UNRELEASED",
-      "date": "",
-      "changes": {
-        "de": [
-          { "type": "improvement", "text": "Filament-Formular: Im Farbauswahl-Dialog lässt sich der Name der ausgewählten Farbe jetzt direkt umbenennen (gilt für alle Filamente mit dieser Farbe)." }
-          ,
-          { "type": "improvement", "text": "Spulenseite: Im Spulen-Protokoll stehen die Ereignistypen jetzt als lesbarer Text in der eingestellten Sprache (z. B. „Druck“, „Umlagerung“) statt als interner Name wie print_consumption. Die Knöpfe zum Rückgängigmachen sind rot hervorgehoben." }
-          , { "type": "improvement", "text": "Spulen-Protokoll: Kleine Gewichte unter 10 g zeigen jetzt Nachkommastellen (z. B. −0,3 g) statt gerundet „−0g“." }
-          , { "type": "improvement", "text": "Hilfe-Menü (Fragezeichen im Seitenkopf): Das aufgeklappte Menü hat jetzt einen deutlich sichtbaren Rahmen und eine Trennlinie zwischen den Einträgen." }
-          , { "type": "improvement", "text": "Druckjobs: Im Dialog „Druck abschließen“ kannst du dem Druck jetzt ein Projekt zuordnen oder direkt ein neues anlegen. Praktisch für Drucke aus dem Slicer-Link, die ohne Projekt ankommen." },
-          { "type": "improvement", "text": "Druckjobs: Ein Klick auf einen Projektnamen zeigt alle Drucke dieses Projekts. Der Projektfilter steht in der Adresse (?project=), so lässt sich die gefilterte Liste als Lesezeichen speichern oder teilen." },
-          { "type": "fix", "text": "Farben: Eine Farbe mit gleichem Namen und Farbwert wie eine vorhandene lässt sich nicht mehr anlegen. Statt eines Serverfehlers erscheint jetzt ein verständlicher Hinweis." }
-          , { "type": "fix", "text": "Dialoge: Der Hilfe-Knopf (Fragezeichen) steht nicht mehr zwischen „Speichern“ und „Abbrechen“, sondern links vor den Knöpfen. Im Dialog „Druck abschließen“ steht hinter den Grammfeldern jetzt die Einheit „g“." }
-          , { "type": "fix", "text": "Seitenleiste: Kein großer Leerraum mehr zwischen Versionsnummer und „Made with …“, wenn kein Update verfügbar ist." }
-          , { "type": "fix", "text": "Dashboard und Support-Seite nutzen jetzt die volle Breite des Browsers wie alle anderen Seiten." }
-          , { "type": "improvement", "text": "Seitenleiste: Der Zeilenabstand steht standardmäßig auf „Automatisch“ (kompakt nur, wenn der Platz nicht reicht). Eine selbst gewählte Einstellung bleibt erhalten." }
-        ],
-        "en": [
-          { "type": "improvement", "text": "Filament form: The color selection dialog now lets you rename the selected color directly (applies to all filaments with this color)." }
-          ,
-          { "type": "improvement", "text": "Spool page: The spool log now shows event types as readable text in your language (e.g. \"Print\", \"Moved\") instead of internal names like print_consumption. The undo buttons are highlighted in red." }
-          , { "type": "improvement", "text": "Spool log: Small weights below 10 g now show decimals (e.g. -0.3 g) instead of a rounded \"-0g\"." }
-          , { "type": "improvement", "text": "Help menu (question mark in the page header): The open menu now has a clearly visible border and a divider between its entries." }
-          , { "type": "improvement", "text": "Print jobs: The \"Complete print\" dialog now lets you assign a project to the print or create a new one right there. Handy for Slicer Link prints, which arrive without a project." },
-          { "type": "improvement", "text": "Print jobs: Clicking a project name shows all prints of that project. The project filter is kept in the address (?project=), so the filtered list can be bookmarked or shared." },
-          { "type": "fix", "text": "Colors: A color with the same name and hex value as an existing one can no longer be created. Instead of a server error you now get a clear message." }
-          , { "type": "fix", "text": "Dialogs: The help button (question mark) no longer sits between \"Save\" and \"Cancel\" but left of the buttons. In the \"Complete print\" dialog the gram fields now show the unit \"g\"." }
-          , { "type": "fix", "text": "Sidebar: No more large gap between the version number and \"Made with …\" when no update is available." }
-          , { "type": "fix", "text": "Dashboard and support page now use the full browser width like all other pages." }
-          , { "type": "improvement", "text": "Sidebar: Row spacing now defaults to \"Auto\" (compact only when space runs out). A spacing you chose yourself is kept." }
-        ]
-      }
-    },
-    {
       "version": "3.7.1",
       "date": "",
       "changes": {
         "de": [
-          { "type": "improvement", "text": "Filament- und Spulenseite: Ein Klick auf das Spulenbild öffnet es jetzt als Popup über der Seite, statt die Seite zu verlassen. Mit Strg-Klick öffnet es sich weiter in einem neuen Tab." }
-          , { "type": "fix", "text": "Spulenseite: Unter Druckereinstellungen steht der gemerkte Lagerort der Drucker-Plugins (Snapmaker U1, Moonraker, Bambuddy) jetzt als „Lagerort vor dem Einlegen“ mit dem Namen des Lagerorts, statt als interner Rohwert." }
+          { "type": "improvement", "text": "Filament-Formular: Im Farbauswahl-Dialog lässt sich der Name der ausgewählten Farbe jetzt direkt umbenennen (gilt für alle Filamente mit dieser Farbe)." },
+          { "type": "improvement", "text": "Spulenseite: Im Spulen-Protokoll stehen die Ereignistypen jetzt als lesbarer Text in der eingestellten Sprache (z. B. „Druck“, „Umlagerung“) statt als interner Name wie print_consumption. Die Knöpfe zum Rückgängigmachen sind rot hervorgehoben." },
+          { "type": "improvement", "text": "Spulen-Protokoll: Kleine Gewichte unter 10 g zeigen jetzt Nachkommastellen (z. B. −0,3 g) statt gerundet „−0g“." },
+          { "type": "improvement", "text": "Hilfe-Menü (Fragezeichen im Seitenkopf): Das aufgeklappte Menü hat jetzt einen deutlich sichtbaren Rahmen und eine Trennlinie zwischen den Einträgen." },
+          { "type": "improvement", "text": "Druckjobs: Im Dialog „Druck abschließen“ kannst du dem Druck jetzt ein Projekt zuordnen oder direkt ein neues anlegen. Praktisch für Drucke aus dem Slicer-Link, die ohne Projekt ankommen." },
+          { "type": "improvement", "text": "Druckjobs: Ein Klick auf einen Projektnamen zeigt alle Drucke dieses Projekts. Der Projektfilter steht in der Adresse (?project=), so lässt sich die gefilterte Liste als Lesezeichen speichern oder teilen." },
+          { "type": "fix", "text": "Farben: Eine Farbe mit gleichem Namen und Farbwert wie eine vorhandene lässt sich nicht mehr anlegen. Statt eines Serverfehlers erscheint jetzt ein verständlicher Hinweis." },
+          { "type": "fix", "text": "Dialoge: Der Hilfe-Knopf (Fragezeichen) steht nicht mehr zwischen „Speichern“ und „Abbrechen“, sondern links vor den Knöpfen. Im Dialog „Druck abschließen“ steht hinter den Grammfeldern jetzt die Einheit „g“." },
+          { "type": "fix", "text": "Seitenleiste: Kein großer Leerraum mehr zwischen Versionsnummer und „Made with …“, wenn kein Update verfügbar ist." },
+          { "type": "fix", "text": "Dashboard und Support-Seite nutzen jetzt die volle Breite des Browsers wie alle anderen Seiten." },
+          { "type": "improvement", "text": "Seitenleiste: Der Zeilenabstand steht standardmäßig auf „Automatisch“ (kompakt nur, wenn der Platz nicht reicht). Eine selbst gewählte Einstellung bleibt erhalten." },
+          { "type": "improvement", "text": "Filament- und Spulenseite: Ein Klick auf das Spulenbild öffnet es jetzt als Popup über der Seite, statt die Seite zu verlassen. Mit Strg-Klick öffnet es sich weiter in einem neuen Tab." },
+          { "type": "fix", "text": "Spulenseite: Unter Druckereinstellungen steht der gemerkte Lagerort der Drucker-Plugins (Snapmaker U1, Moonraker, Bambuddy) jetzt als „Lagerort vor dem Einlegen“ mit dem Namen des Lagerorts, statt als interner Rohwert." }
         ],
         "en": [
-          { "type": "improvement", "text": "Filament and spool pages: Clicking the spool picture now opens it in a popup over the page instead of leaving the page. Ctrl-click still opens it in a new tab." }
-          , { "type": "fix", "text": "Spool page: Under printer settings, the location remembered by printer plugins (Snapmaker U1, Moonraker, Bambuddy) now shows as \"Location before loading\" with the location name instead of an internal raw value." }
+          { "type": "improvement", "text": "Filament form: The color selection dialog now lets you rename the selected color directly (applies to all filaments with this color)." },
+          { "type": "improvement", "text": "Spool page: The spool log now shows event types as readable text in your language (e.g. \"Print\", \"Moved\") instead of internal names like print_consumption. The undo buttons are highlighted in red." },
+          { "type": "improvement", "text": "Spool log: Small weights below 10 g now show decimals (e.g. -0.3 g) instead of a rounded \"-0g\"." },
+          { "type": "improvement", "text": "Help menu (question mark in the page header): The open menu now has a clearly visible border and a divider between its entries." },
+          { "type": "improvement", "text": "Print jobs: The \"Complete print\" dialog now lets you assign a project to the print or create a new one right there. Handy for Slicer Link prints, which arrive without a project." },
+          { "type": "improvement", "text": "Print jobs: Clicking a project name shows all prints of that project. The project filter is kept in the address (?project=), so the filtered list can be bookmarked or shared." },
+          { "type": "fix", "text": "Colors: A color with the same name and hex value as an existing one can no longer be created. Instead of a server error you now get a clear message." },
+          { "type": "fix", "text": "Dialogs: The help button (question mark) no longer sits between \"Save\" and \"Cancel\" but left of the buttons. In the \"Complete print\" dialog the gram fields now show the unit \"g\"." },
+          { "type": "fix", "text": "Sidebar: No more large gap between the version number and \"Made with …\" when no update is available." },
+          { "type": "fix", "text": "Dashboard and support page now use the full browser width like all other pages." },
+          { "type": "improvement", "text": "Sidebar: Row spacing now defaults to \"Auto\" (compact only when space runs out). A spacing you chose yourself is kept." },
+          { "type": "improvement", "text": "Filament and spool pages: Clicking the spool picture now opens it in a popup over the page instead of leaving the page. Ctrl-click still opens it in a new tab." },
+          { "type": "fix", "text": "Spool page: Under printer settings, the location remembered by printer plugins (Snapmaker U1, Moonraker, Bambuddy) now shows as \"Location before loading\" with the location name instead of an internal raw value." }
         ]
       }
     },
