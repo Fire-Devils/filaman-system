@@ -3000,6 +3000,8 @@
     "notSorted": "без сортування"
   },
   "printerSetup": {
+    "originalLocation": "Місце зберігання до завантаження",
+    "noLocation": "Без місця зберігання",
     "driverLabel": "Драйвер",
     "profilesTitle": "Профілі слайсера",
     "driverDisabled": "Драйвер вимкнено",

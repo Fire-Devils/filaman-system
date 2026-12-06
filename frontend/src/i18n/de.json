@@ -3001,6 +3001,8 @@
     "notSorted": "nicht sortiert"
   },
   "printerSetup": {
+    "originalLocation": "Lagerort vor dem Einlegen",
+    "noLocation": "Kein Lagerort",
     "driverLabel": "Treiber",
     "profilesTitle": "Slicer-Profile",
     "driverDisabled": "Treiber deaktiviert",

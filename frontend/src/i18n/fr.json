@@ -3000,6 +3000,8 @@
     "notSorted": "non trié"
   },
   "printerSetup": {
+    "originalLocation": "Emplacement avant chargement",
+    "noLocation": "Aucun emplacement",
     "driverLabel": "Pilote",
     "profilesTitle": "Profils de découpage",
     "driverDisabled": "Pilote désactivé",

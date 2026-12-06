@@ -1,8 +1,11 @@
 /** Shared printer setup for filament settings and physical-spool exceptions. */
-import { api } from './api'
+import { api, fetchAllPages } from './api'
 import { escapeHtml, hasOwnFieldValue, setOwnFieldValue, type SystemExtraFieldDef } from './extra-fields'
 import { getMe, hasPermission } from './auth'
 import { initPerModelProfilePicker } from './cloud-profile-picker'
+
+export const ORIGINAL_LOCATION_NONE = '__none__'
+export const isOriginalLocationKey = (key: string) => key === 'original_location_id' || key.endsWith('_original_location_id')
 
 export type ParameterValues = Record<string, string | null>
 export type ParameterDraft = Record<string, string | null>
@@ -137,6 +140,11 @@ export function initPrinterSetup(opts: PrinterSetupOptions) {
   const driverStatus = (printer: Printer) => plugins.find(item => item.driver_key === printer.driver_key)?.is_active === false ? tr('driverDisabled') : printer.is_active === false ? tr('printerDisabled') : tr('printerEnabled')
   const toValues = (rows: ParamRecord[]): ParameterValues => Object.fromEntries(rows.map(row => [row.param_key, row.param_value]))
   const read = <T,>(path: string) => api.get<T>(path, { signal })
+  let locationNames: Promise<Map<string, string>> | undefined
+  const loadLocationNames = () => locationNames ??= fetchAllPages<{ id: number; name: string }>('/api/v1/locations', signal)
+    .then(data => new Map(data.items.map(item => [String(item.id), item.name])), () => new Map<string, string>())
+  const originalLocationText = (value: string | null) => value === ORIGINAL_LOCATION_NONE ? tr('noLocation') : blank(value) ? '—' : currentLocationNames.get(String(value)) ?? `#${value}`
+  let currentLocationNames = new Map<string, string>()
   const blank = (value: string | null) => value === '' || value === null
   const numericBounds = (field: SystemExtraFieldDef) => `${field.config?.min_bound != null ? ` min="${escapeHtml(String(field.config.min_bound))}"` : ''}${field.config?.max_bound != null ? ` max="${escapeHtml(String(field.config.max_bound))}"` : ''}`
   const display = (field: SystemExtraFieldDef, value: string | null) => blank(value) ? '—' : field.field_type === 'checkbox' ? opts.t(value === 'true' || value === '1' ? 'common.yes' : 'common.no') : String(value)
@@ -191,10 +199,11 @@ export function initPrinterSetup(opts: PrinterSetupOptions) {
     const canEdit = editableField(state, key)
     const id = `printer-param-${state.printer.id}-${encodeURIComponent(key)}`
     const unit = fieldUnit(field)
-    const label = key === 'bambu_nozzle_temp_min' ? tr('nozzleMin') : key === 'bambu_nozzle_temp_max' ? tr('nozzleMax') : key === 'bambu_k_value' ? tr('pressureAdvance') : key === 'bambu_default_nozzle_mm' ? tr('fallbackNozzle') : field.label
+    const label = key === 'bambu_nozzle_temp_min' ? tr('nozzleMin') : key === 'bambu_nozzle_temp_max' ? tr('nozzleMax') : key === 'bambu_k_value' ? tr('pressureAdvance') : key === 'bambu_default_nozzle_mm' ? tr('fallbackNozzle') : isOriginalLocationKey(key) ? tr('originalLocation') : field.label
     const value = resolved.value ?? ''
     const number = field.field_type === 'number'
-    let control = `<strong class="printer-setup-value${blank(resolved.value) ? ' is-empty' : ''}">${escapeHtml(display(field, resolved.value))}</strong>`
+    const original = isOriginalLocationKey(key)
+    let control = `<strong class="printer-setup-value${blank(resolved.value) ? ' is-empty' : ''}">${escapeHtml(original ? originalLocationText(resolved.value) : display(field, resolved.value))}</strong>`
     if (canEdit) {
       const attributes = `id="${id}" data-setup-value="${escapeHtml(key)}" aria-label="${escapeHtml(label)}"`
       if (field.field_type === 'checkbox') control = `<input type="checkbox" ${attributes} ${value === 'true' || value === '1' ? 'checked' : ''}>`
@@ -293,6 +302,11 @@ export function initPrinterSetup(opts: PrinterSetupOptions) {
       const declared = new Set(fields.map(field => field.key))
       state.fields = [...fields, ...[...new Set([...Object.keys(next), ...Object.keys(nextInherited)])]
         .filter(key => !declared.has(key)).map(key => ({ key, label: key, field_type: 'text', readOnly: true }))]
+      if (state.fields.some(field => isOriginalLocationKey(field.key))) {
+        const names = await loadLocationNames()
+        if (disposed || epoch !== state.epoch) return
+        currentLocationNames = names
+      }
       state.loaded = true
       state.error = ''
     } catch (error) {

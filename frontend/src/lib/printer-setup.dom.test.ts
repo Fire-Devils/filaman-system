@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getMe } from './auth'
-import { initPrinterSetup } from './printer-setup'
+import { initPrinterSetup, isOriginalLocationKey } from './printer-setup'
 import { initPerModelProfilePicker } from './cloud-profile-picker'
 import { setLang, t } from './i18n'
 import type { SystemExtraFieldDef } from './extra-fields'
@@ -11,7 +11,7 @@ vi.mock('./cloud-profile-picker', () => ({ initPerModelProfilePicker: vi.fn(asyn
 const controllers: ReturnType<typeof initPrinterSetup>[] = []
 afterEach(() => { controllers.splice(0).forEach(c => c.dispose()); document.body.innerHTML = ''; vi.unstubAllGlobals(); vi.clearAllMocks() })
 
-async function setup(options: { entityType?: 'spool' | 'filament'; readonly?: boolean; permissions?: string[]; noPrinters?: boolean; inactivePlugin?: boolean; range?: boolean; sameDriver?: boolean; editing?: boolean; noDefinitions?: boolean } = {}) {
+async function setup(options: { entityType?: 'spool' | 'filament'; readonly?: boolean; permissions?: string[]; noPrinters?: boolean; inactivePlugin?: boolean; range?: boolean; sameDriver?: boolean; editing?: boolean; noDefinitions?: boolean; locations?: 'ok' | 'fail' } = {}) {
   setLang('en')
   vi.mocked(getMe).mockResolvedValue({ is_superadmin: false, permissions: options.permissions ?? (options.readonly ? ['spools:read', 'filaments:read'] : ['spools:update', 'filaments:update', 'admin:plugins_manage', 'printers:update']) } as Awaited<ReturnType<typeof getMe>>)
   let printers = options.noPrinters ? [] : [{ id: 1, name: 'Printer One', driver_key: 'bambuddy', is_active: true }, { id: 2, name: 'Printer Two', driver_key: options.sameDriver ? 'bambuddy' : 'other', is_active: true }]
@@ -40,6 +40,7 @@ async function setup(options: { entityType?: 'spool' | 'filament'; readonly?: bo
     const body = init?.body ? JSON.parse(String(init.body)) : undefined
     calls.push({ path, method, body })
     if (method === 'GET' && path.startsWith('/api/v1/printers?')) return Response.json({ items: printers, total: printers.length })
+    if (path.startsWith('/api/v1/locations')) { if (options.locations === 'fail') return Response.json({}, { status: 500 }); return Response.json({ items: [{ id: 5, name: 'Shelf A' }], total: 1 }) }
     if (path === '/api/v1/admin/system/plugins') return Response.json([{ name: 'Bambuddy', driver_key: 'bambuddy', is_active: !options.inactivePlugin }])
     if (path.includes('/parameter-fields?')) return Response.json(options.noDefinitions || (path.includes('/printers/2/') && !options.sameDriver) ? [] : definitions)
     if (method === 'PUT') {
@@ -268,6 +269,30 @@ describe('shared printer setup', () => {
     expect(ui.mount.querySelectorAll('[data-parameter="bambu_k_value"]')).toHaveLength(2)
     expect(ui.calls.some(call => call.path === '/api/v1/printers/1/parameter-fields?target_type=spool_printer_param')).toBe(true)
     expect(ui.calls.some(call => call.path.includes('/system-extra-fields'))).toBe(false)
+  })
+  it('shows plugin original-location params readable', async () => {
+    expect(isOriginalLocationKey('moonraker_original_location_id')).toBe(true)
+    expect(isOriginalLocationKey('original_location_id')).toBe(true)
+    expect(isOriginalLocationKey('location_id')).toBe(false)
+    const ui = await setup({ noDefinitions: true })
+    ui.own.snapmaker_u1_original_location_id = '__none__'
+    ui.own.original_location_id = '5'
+    ui.own.moonraker_original_location_id = '99'
+    await ui.controller.refresh()
+    const f = ui.field('snapmaker_u1_original_location_id')
+    expect(f.textContent).toContain('Location before loading')
+    expect(f.textContent).not.toContain('snapmaker_u1')
+    expect(f.textContent).toContain('No location')
+    expect(f.querySelector('input')).toBeNull()
+    expect(ui.field('original_location_id').textContent).toContain('Shelf A')
+    expect(ui.field('moonraker_original_location_id').textContent).toContain('#99')
+    expect(ui.calls.filter(c => c.path.startsWith('/api/v1/locations')).length).toBe(1)
+  })
+  it('falls back to the id when locations cannot be loaded', async () => {
+    const ui = await setup({ noDefinitions: true, locations: 'fail' })
+    ui.own.original_location_id = '5'
+    await ui.controller.refresh()
+    expect(ui.field('original_location_id').textContent).toContain('#5')
   })
   it('retains saved values as read-only when their plugin definitions are missing', async () => {
     const ui = await setup({ noDefinitions: true })

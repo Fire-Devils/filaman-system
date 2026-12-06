@@ -3000,6 +3000,8 @@
     "notSorted": "not sorted"
   },
   "printerSetup": {
+    "originalLocation": "Location before loading",
+    "noLocation": "No location",
     "driverLabel": "Driver",
     "profilesTitle": "Slicer profiles",
     "driverDisabled": "Driver disabled",

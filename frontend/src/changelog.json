@@ -6,9 +6,11 @@
       "changes": {
         "de": [
           { "type": "improvement", "text": "Filament- und Spulenseite: Ein Klick auf das Spulenbild öffnet es jetzt als Popup über der Seite, statt die Seite zu verlassen. Mit Strg-Klick öffnet es sich weiter in einem neuen Tab." }
+          , { "type": "fix", "text": "Spulenseite: Unter Druckereinstellungen steht der gemerkte Lagerort der Drucker-Plugins (Snapmaker U1, Moonraker, Bambuddy) jetzt als „Lagerort vor dem Einlegen“ mit dem Namen des Lagerorts, statt als interner Rohwert." }
         ],
         "en": [
           { "type": "improvement", "text": "Filament and spool pages: Clicking the spool picture now opens it in a popup over the page instead of leaving the page. Ctrl-click still opens it in a new tab." }
+          , { "type": "fix", "text": "Spool page: Under printer settings, the location remembered by printer plugins (Snapmaker U1, Moonraker, Bambuddy) now shows as \"Location before loading\" with the location name instead of an internal raw value." }
         ]
       }
     },
