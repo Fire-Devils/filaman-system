@@ -5,9 +5,11 @@
       "date": "",
       "changes": {
         "de": [
+          { "type": "fix", "text": "Automatische Zuweisung: Steht die Bestätigung beim Snapmaker-U1-Treiber auf „aus“, wird der Drucker wie beim Moonraker-Treiber übersprungen." },
           { "type": "feature", "text": "Neue Sprache: Ukrainisch, unter Einstellungen > Sprache wählbar. Dazu eine überarbeitete russische Übersetzung. Beides von Pahentij (#339), danke!" }
         ],
         "en": [
+          { "type": "fix", "text": "Automatic assignment: If confirmation is set to \"off\" for the Snapmaker U1 driver, the printer is skipped, as with the Moonraker driver." },
           { "type": "feature", "text": "New language: Ukrainian, selectable under Settings > Language. Plus a revised Russian translation. Both by Pahentij (#339), thank you!" }
         ]
       }
