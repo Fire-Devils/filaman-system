@@ -14,6 +14,7 @@
           , { "type": "fix", "text": "Dialoge: Der Hilfe-Knopf (Fragezeichen) steht nicht mehr zwischen „Speichern“ und „Abbrechen“, sondern links vor den Knöpfen. Im Dialog „Druck abschließen“ steht hinter den Grammfeldern jetzt die Einheit „g“." }
           , { "type": "fix", "text": "Seitenleiste: Kein großer Leerraum mehr zwischen Versionsnummer und „Made with …“, wenn kein Update verfügbar ist." }
           , { "type": "fix", "text": "Dashboard und Support-Seite nutzen jetzt die volle Breite des Browsers wie alle anderen Seiten." }
+          , { "type": "improvement", "text": "Seitenleiste: Der Zeilenabstand steht standardmäßig auf „Automatisch“ (kompakt nur, wenn der Platz nicht reicht). Eine selbst gewählte Einstellung bleibt erhalten." }
         ],
         "en": [
           { "type": "improvement", "text": "Filament form: The color selection dialog now lets you rename the selected color directly (applies to all filaments with this color)." }
@@ -25,6 +26,7 @@
           , { "type": "fix", "text": "Dialogs: The help button (question mark) no longer sits between \"Save\" and \"Cancel\" but left of the buttons. In the \"Complete print\" dialog the gram fields now show the unit \"g\"." }
           , { "type": "fix", "text": "Sidebar: No more large gap between the version number and \"Made with …\" when no update is available." }
           , { "type": "fix", "text": "Dashboard and support page now use the full browser width like all other pages." }
+          , { "type": "improvement", "text": "Sidebar: Row spacing now defaults to \"Auto\" (compact only when space runs out). A spacing you chose yourself is kept." }
         ]
       }
     },

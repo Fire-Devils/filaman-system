@@ -30,7 +30,7 @@ export interface AccountSidebarPreferences {
 }
 
 export function defaultSidebarPreferences(): SidebarPreferences {
-  return { navigation: [], plugins: [], compact: false, hover: true, remember: false, showColorMode: true }
+  return { navigation: [], plugins: [], compact: null, hover: true, remember: false, showColorMode: true }
 }
 
 export function readLegacySidebarPreferences(storage: Storage): SidebarPreferences | null {
@@ -50,7 +50,7 @@ export function readLegacySidebarPreferences(storage: Storage): SidebarPreferenc
   return {
     navigation,
     plugins: validRows(saved?.plugins, sidebarPluginLimit),
-    compact: saved?.compact === true,
+    compact: typeof saved?.compact === 'boolean' ? saved.compact : null,
     hover: saved?.hover !== false,
     remember: saved?.remember === true,
     showColorMode: saved?.showColorMode !== false,
