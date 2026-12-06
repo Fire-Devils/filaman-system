@@ -360,9 +360,9 @@ import Layout from '../../layouts/Layout.astro'
       $<HTMLInputElement>('complete-new-project').value = ''
       syncCompleteProjectSelect()
       $('complete-rows').innerHTML = job.usages.map(usage => `
-        <label style="display: grid; grid-template-columns: 1fr 7rem; gap: 8px; align-items: center;">
+        <label style="display: grid; grid-template-columns: 1fr 9rem; gap: 8px; align-items: center;">
           <span>${escapeHtml(usage.spool_name || (usage.slot_no != null ? `${t('printJobs.slot')} ${usage.slot_no}` : '–'))}${usage.spool_id ? ` <small style="color: var(--text-muted);">#${usage.spool_id}</small>` : ''}</span>
-          <input class="fm-input complete-grams" inputmode="decimal" data-usage-id="${usage.id}" value="${completePrefill(job, usage)}" aria-label="${t('printJobs.usedGrams')}" />
+          <span style="display: flex; align-items: stretch; gap: 6px; min-width: 0;"><input class="fm-input complete-grams" inputmode="decimal" style="min-width: 0;" data-usage-id="${usage.id}" value="${completePrefill(job, usage)}" aria-label="${t('printJobs.usedGrams')}" /><span class="fm-input-unit-label">g</span></span>
         </label>`).join('')
       completeDialog.open()
     }
@@ -406,13 +406,13 @@ import Layout from '../../layouts/Layout.astro'
     function addUsageRow(spoolId = '', grams = '') {
       const row = document.createElement('div')
       row.className = 'job-usage-row'
-      row.style.cssText = 'display: grid; grid-template-columns: 1fr 7rem auto; gap: 8px; align-items: center;'
+      row.style.cssText = 'display: grid; grid-template-columns: 1fr 9rem auto; gap: 8px; align-items: center;'
       row.innerHTML = `
         <select class="fm-select usage-spool" aria-label="${t('printJobs.spool')}">
           <option value="">${t('printJobs.selectSpool')}</option>
           ${spools.map(s => `<option value="${s.id}">${escapeHtml(spoolLabel(s))}</option>`).join('')}
         </select>
-        <input class="fm-input usage-grams" inputmode="decimal" placeholder="g" aria-label="${t('printJobs.usedGrams')}" />
+        <span style="display: flex; align-items: stretch; gap: 6px; min-width: 0;"><input class="fm-input usage-grams" inputmode="decimal" style="min-width: 0;" aria-label="${t('printJobs.usedGrams')}" /><span class="fm-input-unit-label">g</span></span>
         <button type="button" class="fm-btn fm-btn-outline usage-remove" aria-label="${t('common.delete')}">&times;</button>`
       row.querySelector<HTMLSelectElement>('.usage-spool')!.value = spoolId
       row.querySelector<HTMLInputElement>('.usage-grams')!.value = grams
