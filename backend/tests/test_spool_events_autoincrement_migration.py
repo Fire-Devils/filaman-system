@@ -5,7 +5,7 @@ from alembic.config import Config
 
 from alembic import command
 
-PREVIOUS = "f1a7c3d9e052"
+PREVIOUS = "a2b9c4d7e813"
 REVISION = "b5d2e8f4a137"
 NOW = "CURRENT_TIMESTAMP"
 

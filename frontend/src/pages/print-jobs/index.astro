@@ -133,6 +133,7 @@ import Layout from '../../layouts/Layout.astro'
     <form id="complete-form" class="fm-compact-form">
       <p id="complete-name" style="font-weight: 600; margin: 0;"></p>
       <p style="color: var(--text-muted); margin: 0;" data-i18n="printJobs.completeHint">Adjust the grams actually used per spool. They are deducted from the spools.</p>
+      <p id="complete-measured-hint" class="hidden" style="color: var(--text-muted); margin: 0;" data-i18n="printJobs.completeMeasuredHint">The printer has already booked the consumption. FilaMan takes the measured values and deducts nothing more.</p>
       <div id="complete-rows" style="display: grid; gap: 8px;"></div>
       <label class="fm-label" style="display: flex; align-items: center; gap: 8px;">
         <input type="checkbox" id="complete-success" checked />
@@ -178,7 +179,7 @@ import Layout from '../../layouts/Layout.astro'
     import { initColumnReorder } from '../../lib/column-reorder'
     import { mountPanel } from '../../lib/panel-navigation'
     import {
-      buildCompletePayload, buildCreatePayload, formatGrams, statusPillStyle,
+      buildCompletePayload, buildCreatePayload, completePrefill, formatGrams, statusPillStyle, usesMeasured,
       type PrintJob, type PrintProject,
     } from '../../lib/print-jobs'
 
@@ -335,10 +336,11 @@ import Layout from '../../layouts/Layout.astro'
       $('complete-name').textContent = job.name
       $('complete-error').classList.add('hidden')
       $<HTMLInputElement>('complete-success').checked = true
+      $('complete-measured-hint').classList.toggle('hidden', !job.usages.some(usage => usesMeasured(job, usage)))
       $('complete-rows').innerHTML = job.usages.map(usage => `
         <label style="display: grid; grid-template-columns: 1fr 7rem; gap: 8px; align-items: center;">
           <span>${escapeHtml(usage.spool_name || (usage.slot_no != null ? `${t('printJobs.slot')} ${usage.slot_no}` : '–'))}${usage.spool_id ? ` <small style="color: var(--text-muted);">#${usage.spool_id}</small>` : ''}</span>
-          <input class="fm-input complete-grams" inputmode="decimal" data-usage-id="${usage.id}" value="${usage.planned_weight_g}" aria-label="${t('printJobs.usedGrams')}" />
+          <input class="fm-input complete-grams" inputmode="decimal" data-usage-id="${usage.id}" value="${completePrefill(job, usage)}" aria-label="${t('printJobs.usedGrams')}" />
         </label>`).join('')
       completeDialog.open()
     }

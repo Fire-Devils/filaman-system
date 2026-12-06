@@ -6,7 +6,7 @@ expected_newest_event_id) could name a different event later. MySQL and
 PostgreSQL never reuse ids; only SQLite needs the table rebuilt.
 
 Revision ID: b5d2e8f4a137
-Revises: f1a7c3d9e052
+Revises: a2b9c4d7e813
 Create Date: 2026-12-06 10:00:00.000000
 """
 
@@ -15,7 +15,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "b5d2e8f4a137"
-down_revision: str | Sequence[str] | None = "f1a7c3d9e052"
+down_revision: str | Sequence[str] | None = "a2b9c4d7e813"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
