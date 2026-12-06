@@ -224,8 +224,7 @@ const panel = pagePanel ?? (Astro.url.pathname.replace(/\/$/, '') === '/settings
               <a
                 id="sidebar-version-update"
                 href="/admin"
-                class="invisible"
-                style="display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; font-size: 0.65rem; font-weight: 600; color: var(--info-text, #93c5fd); background: var(--info-bg, rgba(59, 130, 246, 0.15)); border: 1px solid var(--info-border, rgba(59, 130, 246, 0.4)); border-radius: 9999px; text-decoration: none; transition: opacity var(--transition);"
+                style="display: none; align-items: center; gap: 5px; padding: 2px 8px; font-size: 0.65rem; font-weight: 600; color: var(--info-text, #93c5fd); background: var(--info-bg, rgba(59, 130, 246, 0.15)); border: 1px solid var(--info-border, rgba(59, 130, 246, 0.4)); border-radius: 9999px; text-decoration: none; transition: opacity var(--transition);"
               >
                 <span class="fm-dot" style="background: #60a5fa; width: 6px; height: 6px;"></span>
                 <span id="sidebar-version-update-text">Update</span>
@@ -637,7 +636,7 @@ const panel = pagePanel ?? (Astro.url.pathname.replace(/\/$/, '') === '/settings
         const updateBadge = document.getElementById('sidebar-version-update') as HTMLAnchorElement | null
         const updateText = document.getElementById('sidebar-version-update-text')
         if (!updateBadge || !updateText) return
-        updateBadge.classList.toggle('invisible', !data.update_available)
+        updateBadge.style.display = data.update_available ? 'inline-flex' : 'none'
         if (!data.update_available) return
 
         const isAdmin = Boolean(user?.is_superadmin || (user?.permissions || []).some((p: string) => p.startsWith('admin:')))
