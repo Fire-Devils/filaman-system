@@ -7,12 +7,16 @@
         "de": [
           { "type": "improvement", "text": "Protokoll-Seite: Gewichte werden jetzt auf höchstens zwei Nachkommastellen gerundet (z. B. −364,75 g) statt mit langen Rohwerten wie −364.7524454132843 g angezeigt." },
           { "type": "fix", "text": "Spulenseite: Ereignisse mit gleicher Uhrzeit stehen im Spulen-Protokoll jetzt in der Reihenfolge, in der „Ab hier rückgängig“ sie zurücknimmt. Das automatische „Geöffnet“ steht also über dem Verbrauch, der es ausgelöst hat. Die Knöpfe zum Rückgängigmachen haben eine eigene Spalte „Aktionen“ (#343)." },
-          { "type": "fix", "text": "Spulenseite: „Ab hier rückgängig“ bei einem automatischen Ereignis wie „Geöffnet“ nimmt jetzt auch den Verbrauch zurück, der es ausgelöst hat. Vorher blieb der Verbrauch stehen, während die Spule wieder als neu galt." }
+          { "type": "fix", "text": "Spulenseite: „Ab hier rückgängig“ bei einem automatischen Ereignis wie „Geöffnet“ nimmt jetzt auch den Verbrauch zurück, der es ausgelöst hat. Vorher blieb der Verbrauch stehen, während die Spule wieder als neu galt." },
+          { "type": "improvement", "text": "Druckerseite: Die Debug-Konsole des Treibers lässt sich jetzt pausieren, ohne dass neue Meldungen verloren gehen, und mit „Als Datei speichern“ als JSON-Datei herunterladen. Seriennummer, IP- und MAC-Adressen, Zugangscodes und ähnliche Angaben werden dabei maskiert." },
+          { "type": "improvement", "text": "Support: An ein Ticket und an jede Antwort lässt sich jetzt eine JSON-Datei mit Diagnosedaten anhängen (höchstens 2 MB), zum Beispiel der Export der Debug-Konsole. FilaMan maskiert die Datei vor dem Senden noch einmal." }
         ],
         "en": [
           { "type": "improvement", "text": "Log page: Weights are now rounded to at most two decimal places (e.g. −364.75 g) instead of showing long raw values like −364.7524454132843 g." },
           { "type": "fix", "text": "Spool page: Events with the same time are now listed in the spool history in the order “Undo from here” reverts them, so the automatic “Opened” appears above the consumption that triggered it. The undo buttons now have their own “Actions” column (#343)." },
-          { "type": "fix", "text": "Spool page: “Undo from here” on an automatic event such as “Opened” now also reverts the consumption that triggered it. Before, the consumption stayed while the spool was set back to new." }
+          { "type": "fix", "text": "Spool page: “Undo from here” on an automatic event such as “Opened” now also reverts the consumption that triggered it. Before, the consumption stayed while the spool was set back to new." },
+          { "type": "improvement", "text": "Printer page: The driver debug console can now be paused without losing new messages, and saved as a JSON file with “Save as file”. Serial number, IP and MAC addresses, access codes and similar details are masked." },
+          { "type": "improvement", "text": "Support: A ticket and every reply can now carry one JSON file with diagnostic data (up to 2 MB), for example the debug console export. FilaMan masks the file again before sending." }
         ]
       }
     },
