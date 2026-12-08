@@ -15,7 +15,9 @@ from typing import Any
 from app.core.log_redaction import Redactor
 
 MAX_DATA_FILE_BYTES = 2 * 1024 * 1024
-MAX_DEPTH = 64
+# Same limits as the FilaMan-DB (check_data_file there): deeper or larger files are refused.
+MAX_DEPTH = 32
+MAX_VALUES = 1_000_000
 MASK = "***"
 
 # Same words as backend/app/core/log_redaction.py and frontend/src/lib/debug-log-export.ts.
@@ -55,9 +57,28 @@ def _mask_string(text: str, redactor: Redactor) -> str:
     return _TOPIC_DEVICE_RE.sub(r"\1device/" + MASK, redactor.redact(text))
 
 
+def check_shape(value: Any) -> None:
+    """Refuse nesting deeper than MAX_DEPTH or more than MAX_VALUES values (iterative, no recursion)."""
+    stack: list[tuple[Any, int]] = [(value, 1)]
+    count = 0
+    while stack:
+        item, depth = stack.pop()
+        count += 1
+        if count > MAX_VALUES:
+            raise ValueError("data_file_invalid")
+        if isinstance(item, dict):
+            if depth > MAX_DEPTH:
+                raise ValueError("data_file_invalid")
+            stack.extend((v, depth + 1) for v in item.values())
+        elif isinstance(item, list):
+            if depth > MAX_DEPTH:
+                raise ValueError("data_file_invalid")
+            stack.extend((v, depth + 1) for v in item)
+
+
 def redact_json(value: Any, redactor: Redactor, depth: int = 0) -> Any:
     if depth > MAX_DEPTH:
-        return MASK
+        raise ValueError("data_file_invalid")
     if isinstance(value, str):
         return _mask_string(value, redactor)
     if isinstance(value, dict):
@@ -82,6 +103,7 @@ def build_data_file(raw: bytes, filename: str | None, redactor: Redactor) -> Dat
         raise ValueError("data_file_invalid") from None
     if not isinstance(parsed, (dict, list)):
         raise ValueError("data_file_invalid")
+    check_shape(parsed)
     try:
         masked = redact_json(parsed, redactor)
         data = json.dumps(masked, ensure_ascii=False, separators=(",", ":")).encode("utf-8")

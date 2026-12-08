@@ -255,3 +255,23 @@ async def test_attachments_shape_with_kind_data_file_is_read_too(auth_client, fa
     await client.post(f"{BASE}/sync", headers=_h(csrf))
     detail = (await client.get(f"{BASE}/tickets/{ticket['id']}")).json()
     assert [(a["kind"], a["filename"], a["size_bytes"]) for a in detail["attachments"]] == [("data_file", "alt.json", 99)]
+
+
+def test_refuses_nesting_deeper_than_the_db_allows():
+    ok = json.dumps(_nested(32)).encode()
+    df.build_data_file(ok, "a.json", Redactor())
+    with pytest.raises(ValueError, match="data_file_invalid"):
+        df.build_data_file(json.dumps(_nested(33)).encode(), "a.json", Redactor())
+
+
+def test_refuses_too_many_values(monkeypatch):
+    monkeypatch.setattr(df, "MAX_VALUES", 10)
+    with pytest.raises(ValueError, match="data_file_invalid"):
+        df.build_data_file(json.dumps(list(range(20))).encode(), "a.json", Redactor())
+
+
+def _nested(depth: int):
+    value: object = 1
+    for _ in range(depth):
+        value = [value]
+    return value
