@@ -295,6 +295,20 @@ class SpoolEventLog:
         if found.scalar_one_or_none() is None:
             raise SpoolEventLogError("event_not_found", 404, {"event_id": event_id})
 
+    async def _resolve_trigger(self, spool: Spool, event_id: int) -> int:
+        """Follow ``trigger_event_id`` of automatic events back to the cause."""
+        for _ in range(20):
+            event = await self.db.get(SpoolEvent, event_id)
+            meta = (event.meta if event else None) or {}
+            trigger_id = meta.get("trigger_event_id")
+            if not meta.get("auto") or not isinstance(trigger_id, int) or trigger_id >= event_id:
+                break
+            trigger = await self.db.get(SpoolEvent, trigger_id)
+            if trigger is None or trigger.spool_id != spool.id:
+                break
+            event_id = trigger_id
+        return event_id
+
     async def is_fully_tracked(self, spool_id: int) -> bool:
         """True if every event of the spool can be undone exactly."""
         result = await self.db.execute(
@@ -321,8 +335,12 @@ class SpoolEventLog:
         error nothing must be committed. Raises SpoolEventLogError:
         event_not_found (404), not_reversible, untracked_change,
         status_missing (409).
+
+        If ``first_event_id`` is an automatic event (``meta.auto`` with a
+        ``trigger_event_id``), the undo starts at the event that caused it.
         """
         await self._require_event(spool, first_event_id)
+        first_event_id = await self._resolve_trigger(spool, first_event_id)
         result = await self.db.execute(
             select(SpoolEvent)
             .where(SpoolEvent.spool_id == spool.id, SpoolEvent.id >= first_event_id)

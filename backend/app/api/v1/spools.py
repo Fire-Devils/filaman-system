@@ -1814,7 +1814,8 @@ async def undo_spool_events(
     Each event records its fields before and after; undoing it puts "before"
     back and deletes the event. To undo a single wrong booking, pass the newest
     event; automatic events it caused (opened, empty) go with it. Undoing all
-    events is meant for a spool assigned by mistake.
+    events is meant for a spool assigned by mistake. If ``from_event_id`` is an
+    automatic event, the undo starts at the event that triggered it.
 
     All or nothing. 409 if an event was written before change tracking
     (``not_reversible``, partial undo only), a field no longer holds the value
