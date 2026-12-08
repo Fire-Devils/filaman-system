@@ -37,6 +37,7 @@ export function getStaticPaths() {
     import { escapeHtml } from '../../lib/extra-fields'
     import { renderSlotOccupancy, renderSlotCard, type OccupancyPrinter } from '../../lib/printer-slot-occupancy'
     import { bindFormState } from '../../lib/form-state'
+    import { buildDebugExport, debugExportFilename } from '../../lib/debug-log-export'
     import { buildDriverConfigPayload, isStructuredProp, renderDriverConfigFields, type DriverSchema, type FieldValue } from '../../lib/driver-config-form'
     await initI18n()
 
@@ -60,6 +61,8 @@ export function getStaticPaths() {
     let debugOpen = false
     let debugLog: DebugEntry[] = []
     let debugPollTimer: number | null = null
+    let debugPaused = false
+    let debugPending: DebugEntry[] = []
     let healthPollTimer: number | null = null
     let lastDebugTs: string | null = null
     
@@ -363,6 +366,9 @@ export function getStaticPaths() {
             <header class="fm-section-header">
               <h2>${t('printers.debugConsoleTitle')}</h2>
               <div class="fm-list-controls">
+                ${debugPaused ? `<span id="debug-pause-hint" style="font-size:0.8rem;color:var(--text-muted);">${t('printers.debugPausedHint', { count: debugPending.length })}</span>` : ''}
+                <button id="btn-pause-debug" class="fm-btn fm-btn-outline" style="font-size: 0.85rem;">${debugPaused ? t('printers.debugResume') : t('printers.debugPause')}</button>
+                <button id="btn-export-debug" class="fm-btn fm-btn-outline" style="font-size: 0.85rem;" ${debugLog.length + debugPending.length === 0 ? 'disabled' : ''}>${t('printers.debugExport')}</button>
                 <button id="btn-clear-debug" class="fm-btn fm-btn-outline" style="font-size: 0.85rem;">${t('printers.clearLog')}</button>
                 <button id="btn-close-debug" class="fm-btn fm-btn-outline" style="font-size: 0.85rem;">${t('common.close')}</button>
               </div>
@@ -512,6 +518,8 @@ export function getStaticPaths() {
         debugOpen = true
         lastDebugTs = null
         debugLog = []
+        debugPaused = false
+        debugPending = []
         try {
           await fetch(`/api/v1/printers/${id}/driver/action`, {
             method: 'POST',
@@ -527,6 +535,8 @@ export function getStaticPaths() {
 
       document.getElementById('btn-close-debug')?.addEventListener('click', async () => {
         debugOpen = false
+        debugPaused = false
+        debugPending = []
         stopDebugPolling()
         try {
           await fetch(`/api/v1/printers/${id}/driver/action`, {
@@ -551,8 +561,35 @@ export function getStaticPaths() {
           })
         } catch { /* ignore */ }
         debugLog = []
+        debugPending = []
+        debugPaused = false
         lastDebugTs = null
         renderPrinter()
+      })
+
+      document.getElementById('btn-pause-debug')?.addEventListener('click', () => {
+        if (debugPaused) {
+          debugLog = debugLog.concat(debugPending).slice(-500)
+          debugPending = []
+        }
+        debugPaused = !debugPaused
+        renderPrinter()
+      })
+
+      document.getElementById('btn-export-debug')?.addEventListener('click', () => {
+        const all = debugLog.concat(debugPending)
+        if (all.length === 0) return
+        const now = new Date()
+        const data = buildDebugExport(all, { printerId: id, driverKey: printer?.driver_key, now })
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = debugExportFilename(id, now)
+        document.body.appendChild(a)
+        a.click()
+        a.remove()
+        setTimeout(() => URL.revokeObjectURL(url), 1000)
       })
 
       // Export params button
@@ -794,7 +831,15 @@ export function getStaticPaths() {
           const response = await fetch(url, { credentials: 'include', signal: getAbortSignal() })
           if (response.ok) {
             const entries: DebugEntry[] = await response.json()
-            if (entries.length > 0) {
+            if (entries.length > 0 && debugPaused) {
+              debugPending = debugPending.concat(entries)
+              if (debugPending.length > 500) debugPending = debugPending.slice(-500)
+              lastDebugTs = entries[entries.length - 1].ts
+              const hint = document.getElementById('debug-pause-hint')
+              if (hint) hint.textContent = t('printers.debugPausedHint', { count: debugPending.length })
+              const exp = document.getElementById('btn-export-debug') as HTMLButtonElement | null
+              if (exp) exp.disabled = false
+            } else if (entries.length > 0) {
               debugLog = debugLog.concat(entries)
               // Keep only last 500
               if (debugLog.length > 500) debugLog = debugLog.slice(-500)
