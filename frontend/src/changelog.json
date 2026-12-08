@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "improvement", "text": "Protokoll-Seite: Gewichte werden jetzt auf höchstens zwei Nachkommastellen gerundet (z. B. −364,75 g) statt mit langen Rohwerten wie −364.7524454132843 g angezeigt." }
+        ],
+        "en": [
+          { "type": "improvement", "text": "Log page: Weights are now rounded to at most two decimal places (e.g. −364.75 g) instead of showing long raw values like −364.7524454132843 g." }
+        ]
+      }
+    },
+    {
       "version": "3.7.1",
       "date": "",
       "changes": {

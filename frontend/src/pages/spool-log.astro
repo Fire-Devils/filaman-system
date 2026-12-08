@@ -150,8 +150,8 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
             <time datetime="${escapeHtml(e.event_at)}">${new Date(e.event_at).toLocaleDateString()}<br />${new Date(e.event_at).toLocaleTimeString()}</time>
           </td>
           <td class="col-weight" style="font-variant-numeric: tabular-nums;">
-            ${e.measured_weight_g !== null ? e.measured_weight_g + ' g' : ''}
-            ${e.delta_weight_g !== null ? (e.delta_weight_g > 0 ? '+' : '') + e.delta_weight_g + ' g' : ''}
+            ${e.measured_weight_g !== null ? formatLogWeight(e.measured_weight_g) + ' g' : ''}
+            ${e.delta_weight_g !== null ? (e.delta_weight_g > 0 ? '+' : '') + formatLogWeight(e.delta_weight_g) + ' g' : ''}
           </td>
           <td class="col-note" style="color: var(--text-muted);">${escapeHtml(e.note) || '-'}</td>
         </tr>
@@ -175,6 +175,11 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
         const title = escapeHtml(c.name || '')
         return `<span title="${title}" style="display: inline-block; width: 18px; height: 18px; border-radius: 50%; background: ${toColorSwatchBackground(hex)}; border: 2px solid var(--border); vertical-align: middle; margin-right: 6px;"></span>`
       }).join('')
+    }
+
+    // Verbrauchswerte kommen als Rohwert mit vielen Nachkommastellen (Ticket #14).
+    function formatLogWeight(value: number) {
+      return value.toLocaleString(undefined, { maximumFractionDigits: 2 })
     }
 
     function renderMfrColorCell(

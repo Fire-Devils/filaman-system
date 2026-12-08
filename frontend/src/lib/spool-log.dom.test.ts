@@ -104,6 +104,17 @@ it('labels events of permanently deleted spools', async () => {
   expect(document.querySelector('#events-table .col-filament a')).toBeNull()
 })
 
+it('rounds event weights to two decimals', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ total: 1, page: 1, page_size: 50, items: [{
+    id: 3, spool_id: 8, event_type: 'print_consumption', event_at: '2026-01-01T12:00:00Z',
+    measured_weight_g: null, delta_weight_g: -364.7524454132843, note: null, colors: [],
+  }] })))
+  await boot()
+  await vi.waitFor(() => expect(document.querySelector('#events-table .col-weight')?.textContent).toContain('g'))
+  const text = document.querySelector('#events-table .col-weight')!.textContent!.trim()
+  expect(text).toBe(`${(-364.75).toLocaleString()} g`)
+})
+
 it('shows short translated labels for backend event types and the raw text for unknown ones', () => {
   i18n.setLang('de')
   const label = (type: string) => eventStyle.eventTypeLabel(type, i18n.t)
