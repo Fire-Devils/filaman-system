@@ -49,3 +49,31 @@ describe('redactDebugEntries keeps version strings', () => {
     expect(p.url).toBe('http://x.x.x.x/x')
   })
 })
+
+describe('redactDebugEntries covers more secrets', () => {
+  it('masks the printer in the topic even when the payload has no sn', () => {
+    const [e] = redactDebugEntries([{ ts: 't', dir: 'in', topic: 'device/SOMEPRINTER42/report', payload: { print: {} } }])
+    expect(e.topic).toBe('device/***/report')
+  })
+  it('masks camelCase and compound keys, keeps look-alikes', () => {
+    const [e] = redactDebugEntries([{ ts: 't', dir: 'in', topic: 'x', payload: {
+      accessCode: 'a', lan_access_code: 'b', apiKey: 'c', printerSerial: 'd', ipAddress: 'e', mac: 'f', userName: 'g',
+      snow: 8192, tray_now: '0', info: '240002006', ship: 1, tip: 2,
+    } }])
+    const p = e.payload as Record<string, unknown>
+    for (const k of ['accessCode', 'lan_access_code', 'apiKey', 'printerSerial', 'ipAddress', 'mac', 'userName']) expect(p[k]).toBe('***')
+    expect(p.snow).toBe(8192)
+    expect(p.tray_now).toBe('0')
+    expect(p.info).toBe('240002006')
+    expect(p.ship).toBe(1)
+    expect(p.tip).toBe(2)
+  })
+  it('masks Bambu serial shapes, MAC, IPv6, e-mail and URL credentials in any string', () => {
+    const [e] = redactDebugEntries([{ ts: 't', dir: 'in', topic: 'x', payload: {
+      msg: 'printer 01P00A123456789 at fe80::1 mac AA:BB:CC:DD:EE:FF mail a.b@example.com ftp://bblp:12345678@host/x',
+    } }])
+    const msg = (e.payload as Record<string, string>).msg
+    expect(msg).not.toMatch(/01P00A123456789|fe80::1|AA:BB:CC|a\.b@example|bblp|12345678/)
+    expect(msg).toContain('ftp://***@')
+  })
+})
