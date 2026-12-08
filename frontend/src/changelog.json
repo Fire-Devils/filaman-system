@@ -5,10 +5,12 @@
       "date": "",
       "changes": {
         "de": [
-          { "type": "improvement", "text": "Protokoll-Seite: Gewichte werden jetzt auf höchstens zwei Nachkommastellen gerundet (z. B. −364,75 g) statt mit langen Rohwerten wie −364.7524454132843 g angezeigt." }
+          { "type": "improvement", "text": "Protokoll-Seite: Gewichte werden jetzt auf höchstens zwei Nachkommastellen gerundet (z. B. −364,75 g) statt mit langen Rohwerten wie −364.7524454132843 g angezeigt." },
+          { "type": "fix", "text": "Spulenseite: Ereignisse mit gleicher Uhrzeit stehen im Spulen-Protokoll jetzt in der Reihenfolge, in der „Ab hier rückgängig“ sie zurücknimmt. Das automatische „Geöffnet“ steht also über dem Verbrauch, der es ausgelöst hat. Die Knöpfe zum Rückgängigmachen haben eine eigene Spalte „Aktionen“ (#343)." }
         ],
         "en": [
-          { "type": "improvement", "text": "Log page: Weights are now rounded to at most two decimal places (e.g. −364.75 g) instead of showing long raw values like −364.7524454132843 g." }
+          { "type": "improvement", "text": "Log page: Weights are now rounded to at most two decimal places (e.g. −364.75 g) instead of showing long raw values like −364.7524454132843 g." },
+          { "type": "fix", "text": "Spool page: Events with the same time are now listed in the spool history in the order “Undo from here” reverts them, so the automatic “Opened” appears above the consumption that triggered it. The undo buttons now have their own “Actions” column (#343)." }
         ]
       }
     },
