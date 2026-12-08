@@ -112,3 +112,5 @@ class SupportAttachment(Base):
     size: Mapped[int] = mapped_column(Integer, nullable=False)
     width: Mapped[int | None] = mapped_column(Integer, nullable=True)
     height: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # File name shown for JSON data files (screenshots have none).
+    display_name: Mapped[str | None] = mapped_column(String(120), nullable=True)

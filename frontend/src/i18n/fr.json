@@ -1100,6 +1100,8 @@
     "debugPause": "Pause",
     "debugResume": "Reprendre",
     "debugExport": "Enregistrer en fichier",
+    "debugExportHint": "Vous pouvez joindre ce fichier à un ticket dans le support.",
+    "debugExportHintLink": "Aller au support",
     "debugPausedHint": "En pause – {count} nouveaux messages",
     "noDebugMessages": "Aucun message pour l'instant",
     "incoming": "IN",
@@ -3707,6 +3709,19 @@
         "count": "« {name} » n'a pas été ajouté : {count} images au maximum sont autorisées."
       }
     },
+    "dataFile": {
+      "label": "Joindre un fichier JSON (facultatif)",
+      "hint": "p. ex. le fichier de « Enregistrer en fichier » de la console de débogage. Les numéros de série, les identifiants et les adresses IP sont masqués avant l'envoi.",
+      "choose": "Choisir un fichier JSON",
+      "removeShort": "Retirer",
+      "chosen": "{name} ({size})",
+      "rejected": {
+        "name": "« {name} » n'est pas un fichier .json.",
+        "size": "« {name} » dépasse {mb} Mo.",
+        "empty": "« {name} » est vide.",
+        "json": "« {name} » ne contient pas de JSON valide (objet ou liste)."
+      }
+    },
     "logs": {
       "heading": "Journal envoyé avec le ticket",
       "intro": "Pour un bogue, FilaMan envoie ces données :",
@@ -3799,6 +3814,9 @@
       "resetDone": "La connexion au support a été reconfigurée."
     },
     "error": {
+      "data_file_too_large": "Le fichier JSON dépasse 2 Mo.",
+      "data_file_invalid": "Le fichier JSON n'est pas un JSON valide (objet ou liste, UTF-8).",
+      "too_many_data_files": "Un seul fichier JSON est autorisé.",
       "support_key_invalid": "FilaMan-DB refuse la connexion au support (clé non valide).",
       "support_key_undecryptable": "La clé de support enregistrée ne peut pas être lue.",
       "keyInvalidAdmin": "En tant qu'admin, vous pouvez reconfigurer la connexion. Les tickets existants ne sont alors plus affichés que localement.",

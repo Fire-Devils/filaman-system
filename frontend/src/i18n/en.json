@@ -1100,6 +1100,8 @@
     "debugPause": "Pause",
     "debugResume": "Resume",
     "debugExport": "Save as file",
+    "debugExportHint": "You can attach this file to a ticket in the support.",
+    "debugExportHintLink": "Go to support",
     "debugPausedHint": "Paused – {count} new messages",
     "noDebugMessages": "No messages yet",
     "incoming": "IN",
@@ -3707,6 +3709,19 @@
         "count": "\"{name}\" was not added: at most {count} images are allowed."
       }
     },
+    "dataFile": {
+      "label": "Attach a JSON file (optional)",
+      "hint": "e.g. the file from \"Save as file\" in the debug console. Serial numbers, credentials and IP addresses are masked before sending.",
+      "choose": "Choose JSON file",
+      "removeShort": "Remove",
+      "chosen": "{name} ({size})",
+      "rejected": {
+        "name": "\"{name}\" is not a .json file.",
+        "size": "\"{name}\" is larger than {mb} MB.",
+        "empty": "\"{name}\" is empty.",
+        "json": "\"{name}\" does not contain valid JSON (object or list)."
+      }
+    },
     "logs": {
       "heading": "Log sent along",
       "intro": "For a bug, FilaMan sends this data along:",
@@ -3799,6 +3814,9 @@
       "resetDone": "The support connection has been set up again."
     },
     "error": {
+      "data_file_too_large": "The JSON file is larger than 2 MB.",
+      "data_file_invalid": "The JSON file is not valid JSON (object or list, UTF-8).",
+      "too_many_data_files": "Only one JSON file is allowed.",
       "support_key_invalid": "FilaMan-DB rejects the support connection (invalid key).",
       "support_key_undecryptable": "The stored support key cannot be read.",
       "keyInvalidAdmin": "As an admin you can set the connection up again. Existing tickets are then only shown locally.",

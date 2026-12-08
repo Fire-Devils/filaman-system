@@ -18,13 +18,14 @@ from sqlalchemy import select
 from app.api.deps import DBSession, RequirePermission, require_auth, resolve_user_permissions
 from app.models import User
 from app.services import support_service as svc
+from app.services.support_datafile import sanitize_filename
 from app.services.support_log_service import collect_support_log
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/support", tags=["Support"])
 
-MAX_REQUEST_BYTES = 8 * 1024 * 1024
+MAX_REQUEST_BYTES = 10 * 1024 * 1024
 MAX_PAYLOAD_CHARS = 200_000
 
 
@@ -96,7 +97,9 @@ def _bad(field: str, message: str) -> HTTPException:
     return svc.error(422, "validation_error", message, fields=[field])
 
 
-async def _read_form(request: Request, payload: str, screenshots: list[UploadFile]) -> tuple[dict[str, Any], list[bytes]]:
+async def _read_form(
+    request: Request, payload: str, screenshots: list[UploadFile], data_files: list[UploadFile] | None = None
+) -> tuple[dict[str, Any], list[bytes], tuple[bytes, str | None] | None]:
     length = request.headers.get("content-length")
     if length and length.isdigit() and int(length) > MAX_REQUEST_BYTES:
         raise svc.error(413, "request_too_large", "The request is too large")
@@ -120,7 +123,20 @@ async def _read_form(request: Request, payload: str, screenshots: list[UploadFil
                 raise svc.error(413, "screenshot_too_large", "Screenshots may be at most 2 MB")
             chunks.append(chunk)
         images.append(b"".join(chunks))
-    return data, images
+    data_file: tuple[bytes, str | None] | None = None
+    if data_files:
+        if len(data_files) > 1:
+            raise svc.error(422, "too_many_data_files", "At most one data file")
+        upload = data_files[0]
+        chunks = []
+        total = 0
+        while chunk := await upload.read(64 * 1024):
+            total += len(chunk)
+            if total > svc.MAX_DATA_FILE_BYTES:
+                raise svc.error(413, "data_file_too_large", "The data file may be at most 2 MB")
+            chunks.append(chunk)
+        data_file = (b"".join(chunks), upload.filename)
+    return data, images, data_file
 
 
 def _ticket_data(model: TicketIn, user: User) -> dict[str, Any]:
@@ -198,16 +214,18 @@ async def create_ticket(
     db: DBSession,
     payload: Annotated[str, Form()],
     screenshots: Annotated[list[UploadFile], File()] = [],  # noqa: B006
+    data_file: Annotated[list[UploadFile], File()] = [],  # noqa: B006
 ):
     uid = user.id
-    raw, files = await _read_form(request, payload, screenshots)
+    raw, files, raw_data_file = await _read_form(request, payload, screenshots, data_file)
     try:
         model = TicketIn.model_validate(raw)
     except ValidationError as exc:
         raise _validation_error(exc) from None
     data = _ticket_data(model, user)
     images = await svc.inspect_images(files)
-    ticket = await svc.create_ticket(db, user, data=data, images=images)
+    prepared = await svc.prepare_data_file(db, *raw_data_file) if raw_data_file else None
+    ticket = await svc.create_ticket(db, user, data=data, images=images, data_file=prepared)
     await svc.send_ticket(db, uid, ticket)
     return await svc.present(db, uid, ticket)
 
@@ -227,10 +245,11 @@ async def add_message(
     db: DBSession,
     payload: Annotated[str, Form()],
     screenshots: Annotated[list[UploadFile], File()] = [],  # noqa: B006
+    data_file: Annotated[list[UploadFile], File()] = [],  # noqa: B006
 ):
     uid = user.id
     ticket = await svc.load_ticket(db, uid, ticket_id)
-    raw, files = await _read_form(request, payload, screenshots)
+    raw, files, raw_data_file = await _read_form(request, payload, screenshots, data_file)
     try:
         model = MessageIn.model_validate(raw)
     except ValidationError as exc:
@@ -241,12 +260,14 @@ async def add_message(
     if model.attach_log and not model.logs_confirmed:
         raise svc.error(422, "log_confirmation_required", "Confirm that you have read what is sent along")
     images = await svc.inspect_images(files)
+    prepared = await svc.prepare_data_file(db, *raw_data_file) if raw_data_file else None
     await svc.add_message(
         db,
         user,
         ticket,
         data={"body": body, "attach_log": model.attach_log, "browser_errors": model.browser_errors},
         images=images,
+        data_file=prepared,
     )
     await svc.send_draft_messages(db, uid, ticket)
     return await svc.present(db, uid, ticket)
@@ -300,7 +321,20 @@ async def get_attachment(ticket_id: int, attachment_id: int, user: SupportUser, 
     uid = user.id
     # Ownership is checked before anything is read or fetched.
     ticket = await svc.load_ticket(db, uid, ticket_id)
-    data, content_type = await svc.read_attachment(db, user, ticket, attachment_id)
+    data, content_type, data_name = await svc.read_attachment(db, user, ticket, attachment_id)
+    if data_name is not None:
+        safe = sanitize_filename(data_name)
+        return Response(
+            content=data,
+            media_type="application/json",
+            headers={
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "private, no-store",
+                "Content-Disposition": f'attachment; filename="{safe}"',
+                "Content-Security-Policy": "default-src 'none'; sandbox",
+                "Cross-Origin-Resource-Policy": "same-origin",
+            },
+        )
     return Response(
         content=data,
         media_type=content_type,

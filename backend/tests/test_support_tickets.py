@@ -91,6 +91,8 @@ class FakeSupportDB:
                 else [],
                 "messages": [],
             }
+            if b'name="data_file"' in request.content:
+                ticket["data_files"] = [{"id": 8, "kind": "data_file", "filename": "dbg.json", "size_bytes": 5}]
             self.tickets[ticket["id"]] = ticket
             return httpx.Response(201, json=ticket)
         match = re.fullmatch(r"/tickets/(\d+)/messages", path)
@@ -100,7 +102,10 @@ class FakeSupportDB:
             if not any(m["client_ref"] == payload["client_ref"] for m in ticket["messages"]):
                 ticket["messages"].append(
                     {"id": len(ticket["messages"]) + 1, "client_ref": payload["client_ref"], "author": "sender",
-                     "body": payload["body"], "created_at": self._now(), "attachments": []}
+                     "body": payload["body"], "created_at": self._now(),
+                     "attachments": [],
+                     "data_files": [{"id": 9, "kind": "data_file", "filename": "dbg.json", "size_bytes": 5}]
+                     if b'name="data_file"' in request.content else []}
                 )
             return httpx.Response(201, json=ticket)
         match = re.fullmatch(r"/tickets/(\d+)/close", path)
@@ -120,6 +125,8 @@ class FakeSupportDB:
             )
         match = re.fullmatch(r"/tickets/(\d+)/attachments/(\d+)", path)
         if request.method == "GET" and match:
+            if match.group(2) in ("8", "9"):
+                return httpx.Response(200, content=b'{"a":1}', headers={"content-type": "application/json"})
             return httpx.Response(200, content=_png(), headers={"content-type": "image/png"})
         return httpx.Response(404, json={"detail": {"code": "support_ticket_not_found", "message": "x"}})
 
@@ -790,12 +797,12 @@ async def test_body_is_limited_before_parsing_even_without_login(client, path, c
     part = b"x" * (1024 * 1024)
 
     async def body():
-        for _ in range(9):
+        for _ in range(11):
             yield part
 
     resp = await client.post(
         f"{BASE}/{path}",
-        content=body() if chunked else part * 9,
+        content=body() if chunked else part * 11,
         headers={"content-type": "multipart/form-data; boundary=b"},
     )
     assert resp.status_code == 413

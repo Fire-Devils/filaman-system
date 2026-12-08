@@ -1101,6 +1101,8 @@
     "debugPause": "Pause",
     "debugResume": "Weiter",
     "debugExport": "Als Datei speichern",
+    "debugExportHint": "Die Datei kannst du im Support an ein Ticket anhängen.",
+    "debugExportHintLink": "Zum Support",
     "debugPausedHint": "Pausiert – {count} neue Meldungen",
     "noDebugMessages": "Noch keine Nachrichten",
     "incoming": "IN",
@@ -3731,6 +3733,19 @@
         "count": "„{name}“ wurde nicht hinzugefügt: Es sind höchstens {count} Bilder erlaubt."
       }
     },
+    "dataFile": {
+      "label": "JSON-Datei anhängen (optional)",
+      "hint": "z. B. die Datei aus „Als Datei speichern“ der Debug-Konsole. Seriennummern, Zugangsdaten und IP-Adressen werden vor dem Senden geschwärzt.",
+      "choose": "JSON-Datei auswählen",
+      "removeShort": "Entfernen",
+      "chosen": "{name} ({size})",
+      "rejected": {
+        "name": "„{name}“ ist keine .json-Datei.",
+        "size": "„{name}“ ist größer als {mb} MB.",
+        "empty": "„{name}“ ist leer.",
+        "json": "„{name}“ enthält kein gültiges JSON (Objekt oder Liste)."
+      }
+    },
     "logs": {
       "heading": "Mitgesendetes Log",
       "intro": "Bei einem Fehler sendet FilaMan diese Daten mit:",
@@ -3823,6 +3838,9 @@
       "resetDone": "Die Support-Verbindung wurde neu eingerichtet."
     },
     "error": {
+      "data_file_too_large": "Die JSON-Datei ist größer als 2 MB.",
+      "data_file_invalid": "Die JSON-Datei ist kein gültiges JSON (Objekt oder Liste, UTF-8).",
+      "too_many_data_files": "Es ist nur eine JSON-Datei erlaubt.",
       "support_key_invalid": "Die Support-Verbindung wird von der FilaMan-DB abgelehnt (Schlüssel ungültig).",
       "support_key_undecryptable": "Der gespeicherte Support-Schlüssel kann nicht gelesen werden.",
       "keyInvalidAdmin": "Als Admin kannst du die Verbindung neu einrichten. Bisherige Tickets werden danach nur noch lokal angezeigt.",

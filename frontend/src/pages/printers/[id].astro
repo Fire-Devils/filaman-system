@@ -373,6 +373,7 @@ export function getStaticPaths() {
                 <button id="btn-close-debug" class="fm-btn fm-btn-outline" style="font-size: 0.85rem;">${t('common.close')}</button>
               </div>
             </header>
+            <p id="debug-export-hint" class="fm-field-hint" style="margin: 0 1rem 0.5rem;">${t('printers.debugExportHint')} <a href="/support">${t('printers.debugExportHintLink')}</a></p>
             <div class="fm-section-body"><div id="debug-log-container" style="background: var(--bg-deep, var(--bg-soft)); border-radius: 8px; max-height: 400px; overflow-y: auto; font-family: monospace;">
               ${logHtml}
             </div></div>

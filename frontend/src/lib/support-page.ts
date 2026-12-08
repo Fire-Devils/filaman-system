@@ -7,7 +7,7 @@
 import { handbookUrlForKey, supportHandbookTopics } from './handbook'
 import {
   BODY_MAX, DB_HOST, STEPS_MAX, isKeyErrorCode, LOG_KINDS, MAX_SCREENSHOTS, MAX_SCREENSHOT_BYTES, NAME_MAX, PRIVACY_URL, SCREENSHOT_TYPES, TICKET_TYPES, TITLE_MAX,
-  acceptScreenshots, buildCreatePayload, buildFormData, buildMessagePayload, canClose, canReply, describeSupportError, hasOutdated,
+  MAX_DATA_FILE_BYTES, acceptScreenshots, buildCreatePayload, buildFormData, checkDataFile, formatKb, isDataFile, buildMessagePayload, canClose, canReply, describeSupportError, hasOutdated,
   outdatedHints, safeAttachmentUrl, seconds, sortTickets, validateReply, validateTicketForm,
   type Attachment, type ErrorInfo, type Problem, type Problems, type SendError, type SupportStatus, type TicketDetail, type TicketForm,
   type TicketMessage, type TicketSummary, type TicketType, type VersionInfo,
@@ -402,6 +402,45 @@ export async function initSupportPage(deps: SupportDeps, signal: AbortSignal): P
     }
   }
 
+  /* ── JSON data file (one, optional) ─────────────────────────────────── */
+
+  interface DataPicker { root: HTMLElement; file: () => File | null; reset: () => void }
+
+  function dataFilePicker(): DataPicker {
+    let current: File | null = null
+    const inputId = nextId('support-data')
+    const input = el('input', { type: 'file', id: inputId, class: 'support-file-input', accept: '.json,application/json' })
+    const hint = el('p', { class: 'fm-field-hint', id: `${inputId}-hint` }, t('support.dataFile.hint'))
+    input.setAttribute('aria-describedby', hint.id)
+    const problems = el('p', { class: 'support-field-error', role: 'alert' })
+    const chosen = el('p', { class: 'support-data-file-chosen' })
+    const remove = el('button', { type: 'button', class: 'fm-btn fm-btn-outline', hidden: true }, t('support.dataFile.removeShort'))
+    const root = el('div', { class: 'support-field support-data-file' },
+      el('span', { class: 'fm-label', id: `${inputId}-title` }, t('support.dataFile.label')), hint, input,
+      el('label', { class: 'fm-btn fm-btn-outline support-file-button', for: inputId }, t('support.dataFile.choose')), problems, chosen, remove)
+
+    function show() {
+      chosen.textContent = current ? t('support.dataFile.chosen', { name: current.name, size: formatKb(current.size) }) : ''
+      remove.hidden = !current
+    }
+    remove.addEventListener('click', () => { current = null; show(); input.focus() })
+    input.addEventListener('change', () => {
+      const incoming = Array.from(input.files ?? [])[0]
+      input.value = ''
+      if (!incoming) return
+      void checkDataFile(incoming).then(reason => {
+        if (reason) {
+          problems.textContent = t(`support.dataFile.rejected.${reason}`, { name: incoming.name, mb: MAX_DATA_FILE_BYTES / 1024 / 1024 })
+          return
+        }
+        problems.textContent = ''
+        current = incoming
+        show()
+      })
+    })
+    return { root, file: () => current, reset: () => { current = null; problems.textContent = ''; show() } }
+  }
+
   /* ── Log disclosure (bug tickets and replies) ───────────────────────── */
 
   function logList(): HTMLElement {
@@ -439,11 +478,12 @@ export async function initSupportPage(deps: SupportDeps, signal: AbortSignal): P
     detailView.replaceChildren()
     if (preset?.report !== undefined) state.report = preset.report
     const picker = screenshotPicker()
+    const dataPicker = dataFilePicker()
     const form: TicketForm = {
       type: preset?.type ?? null, handbookKey: null, title: '', body: '', steps: '',
       senderName: state.status?.display_name ?? '', logsConfirmed: false,
     }
-    state.dirty = () => Boolean(form.title.trim() || form.body.trim() || form.steps.trim() || picker.files().length)
+    state.dirty = () => Boolean(form.title.trim() || form.body.trim() || form.steps.trim() || picker.files().length || dataPicker.file())
     let questionConfirmed = false
     let attempted = false
     let sending = false
@@ -559,7 +599,7 @@ export async function initSupportPage(deps: SupportDeps, signal: AbortSignal): P
     const summary = el('div', { class: 'support-summary', role: 'alert' })
     const submit = el('button', { type: 'submit', class: 'fm-btn fm-btn-primary' }, t('support.create.submit'))
     const cancel = el('button', { type: 'button', class: 'fm-btn fm-btn-outline' }, t('common.cancel'))
-    ticketForm.append(stale, titleField.root, bodyField.root, stepsField.root, nameField.root, picker.root, logSection, privacy, summary,
+    ticketForm.append(stale, titleField.root, bodyField.root, stepsField.root, nameField.root, picker.root, dataPicker.root, logSection, privacy, summary,
       el('div', { class: 'support-actions' }, submit, cancel))
 
     function currentBrowserErrors(): ClientError[] {
@@ -633,7 +673,7 @@ export async function initSupportPage(deps: SupportDeps, signal: AbortSignal): P
           const payload = buildCreatePayload(form, {
             language: deps.lang(), browserErrors: currentBrowserErrors(), page: state.report?.page, requestId: state.report?.request_id,
           })
-          const detail = await api.create(buildFormData(payload, picker.files()))
+          const detail = await api.create(buildFormData(payload, picker.files(), dataPicker.file()))
           if (signal.aborted) return
           state.report = null
           state.dirty = null
@@ -720,11 +760,23 @@ export async function initSupportPage(deps: SupportDeps, signal: AbortSignal): P
   }
 
   function attachmentList(attachments: Attachment[] | undefined): HTMLElement | null {
-    const items = (attachments ?? []).map(item => ({ item, url: safeAttachmentUrl(item.url) })).filter(entry => entry.url)
+    const items = (attachments ?? []).filter(item => !isDataFile(item)).map(item => ({ item, url: safeAttachmentUrl(item.url) })).filter(entry => entry.url)
     if (!items.length) return null
     return el('ul', { class: 'support-attachments' }, ...items.map(({ url }, index) => el('li', {},
       el('a', { href: url as string, target: '_blank', rel: 'noopener noreferrer' },
         el('img', { src: url as string, alt: t('support.detail.attachmentAlt', { n: index + 1 }), loading: 'lazy' })))))
+  }
+
+  /** Download links of JSON data files; the name comes from outside, so it goes in as text only. */
+  function dataFileList(attachments: Attachment[] | undefined): HTMLElement | null {
+    const items = (attachments ?? []).filter(isDataFile).map(item => ({ item, url: safeAttachmentUrl(item.url) })).filter(entry => entry.url)
+    if (!items.length) return null
+    return el('ul', { class: 'support-data-files' }, ...items.map(({ item, url }) => {
+      const name = typeof item.filename === 'string' && item.filename ? item.filename : 'data.json'
+      const link = el('a', { href: url as string, download: name, rel: 'noopener noreferrer' })
+      link.textContent = `${name} (${formatKb(item.size_bytes ?? item.size)})`
+      return el('li', {}, link)
+    }))
   }
 
   function block(label: string, text: string | null | undefined): HTMLElement | null {
@@ -741,7 +793,7 @@ export async function initSupportPage(deps: SupportDeps, signal: AbortSignal): P
         el('time', { datetime: message.created_at }, fmtDate(message.created_at)), draft ? pill(t('support.badge.draftMessage'), 'draft') : null),
       el('p', { class: 'support-text' }, message.body),
       message.attach_log ? el('p', { class: 'fm-field-hint' }, t('support.detail.logSent')) : null,
-      attachmentList(message.attachments))
+      attachmentList(message.attachments), dataFileList(message.attachments))
     if (draft) {
       const error = sendErrorText(message.send_error)
       if (error) article.append(el('p', { class: 'support-send-error', role: 'status' }, error))
@@ -807,7 +859,7 @@ export async function initSupportPage(deps: SupportDeps, signal: AbortSignal): P
       : null
     const thread = el('div', { class: 'support-thread' },
       block(t('support.detail.description'), ticket.body), block(t('support.detail.steps'), ticket.steps), handbook,
-      ticket.has_log ? el('p', { class: 'fm-field-hint' }, t('support.detail.logSent')) : null, attachmentList(ticket.attachments),
+      ticket.has_log ? el('p', { class: 'fm-field-hint' }, t('support.detail.logSent')) : null, attachmentList(ticket.attachments), dataFileList(ticket.attachments),
       el('h3', { class: 'support-thread-title' }, t('support.detail.messages')),
       ticket.messages?.length ? el('div', {}, ...ticket.messages.map(message => messageView(ticket, message))) : el('p', { class: 'fm-field-hint' }, t('support.detail.noMessages')))
 
@@ -833,6 +885,7 @@ export async function initSupportPage(deps: SupportDeps, signal: AbortSignal): P
 
   function replyForm(ticket: TicketDetail): HTMLElement {
     const picker = screenshotPicker()
+    const dataPicker = dataFilePicker()
     const id = nextId('support-reply')
     const textarea = el('textarea', { id, class: 'fm-input support-textarea', rows: 5, maxlength: BODY_MAX })
     const problem = el('p', { class: 'support-field-error', role: 'alert', id: `${id}-error` })
@@ -845,11 +898,11 @@ export async function initSupportPage(deps: SupportDeps, signal: AbortSignal): P
     const summary = el('div', { class: 'support-summary', role: 'alert' })
     const form = el('form', { class: 'support-form support-reply', novalidate: true },
       el('h3', {}, t('support.reply.heading')),
-      el('div', { class: 'support-field' }, el('label', { class: 'fm-label', for: id }, t('support.reply.label')), textarea, problem), picker.root,
+      el('div', { class: 'support-field' }, el('label', { class: 'fm-label', for: id }, t('support.reply.label')), textarea, problem), picker.root, dataPicker.root,
       ticket.type === 'bug' ? el('div', { class: 'support-field' }, el('label', { class: 'support-check', for: attachId }, attach, el('span', {}, t('support.reply.attachLog'))), logBox) : null,
       summary, el('div', { class: 'support-actions' }, submit, closeButton()))
     form.addEventListener('paste', picker.paste)
-    state.dirty = () => Boolean(textarea.value.trim() || picker.files().length)
+    state.dirty = () => Boolean(textarea.value.trim() || picker.files().length || dataPicker.file())
     let sending = false
     form.addEventListener('submit', event => {
       event.preventDefault()
@@ -873,7 +926,7 @@ export async function initSupportPage(deps: SupportDeps, signal: AbortSignal): P
           const payload = buildMessagePayload({
             body: textarea.value, attachLog, logsConfirmed: confirm.input.checked, browserErrors: deps.clientErrors(),
           })
-          const detail = await api.reply(ticket.id, buildFormData(payload, picker.files()))
+          const detail = await api.reply(ticket.id, buildFormData(payload, picker.files(), dataPicker.file()))
           if (signal.aborted) return
           await afterSave(detail, 'replied')
         } catch (error) {

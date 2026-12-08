@@ -22,6 +22,7 @@ export const NAME_MAX = 100
 export const REPLY_MIN = 2
 export const MAX_SCREENSHOTS = 3
 export const MAX_SCREENSHOT_BYTES = 2 * 1024 * 1024
+export const MAX_DATA_FILE_BYTES = 2 * 1024 * 1024
 export const SCREENSHOT_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const
 export const HANDBOOK_KEY_PATTERN = /^[\w.:/#-]{1,100}$/
 export const PRIVACY_URL = 'https://db.filaman.app/datenschutz'
@@ -50,7 +51,51 @@ export interface TicketSummary {
   draft_message_count: number
 }
 
-export interface Attachment { id: string | number; content_type: string; size: number; width?: number | null; height?: number | null; url: string }
+export interface Attachment {
+  id: string | number
+  /** 'data_file' for a JSON data file; missing or anything else means screenshot. */
+  kind?: string
+  content_type?: string
+  size?: number
+  width?: number | null
+  height?: number | null
+  /** Data files only. */
+  filename?: string
+  size_bytes?: number
+  url: string
+}
+
+export const isDataFile = (item: Pick<Attachment, 'kind'>): boolean => item.kind === 'data_file'
+
+export type DataFileRejection = 'name' | 'size' | 'empty' | 'json'
+
+function readText(file: Blob): Promise<string> {
+  if (typeof file.text === 'function') return file.text()
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result ?? ''))
+    reader.onerror = () => reject(reader.error)
+    reader.readAsText(file)
+  })
+}
+
+/** Client-side check of the optional JSON data file; null means it can be sent. The server checks again. */
+export async function checkDataFile(file: File): Promise<DataFileRejection | null> {
+  if (!/\.json$/i.test(file.name)) return 'name'
+  if (file.size === 0) return 'empty'
+  if (file.size > MAX_DATA_FILE_BYTES) return 'size'
+  try {
+    const value: unknown = JSON.parse(await readText(file))
+    return value !== null && typeof value === 'object' ? null : 'json'
+  } catch {
+    return 'json'
+  }
+}
+
+export function formatKb(bytes: number | undefined): string {
+  const kb = Math.max(1, Math.round((bytes ?? 0) / 1024))
+  return `${kb} KB`
+}
 
 export interface TicketMessage {
   id: string | number
@@ -196,10 +241,11 @@ export function buildMessagePayload(input: { body: string; attachLog: boolean; l
   return payload
 }
 
-export function buildFormData(payload: Record<string, unknown>, files: File[]): FormData {
+export function buildFormData(payload: Record<string, unknown>, files: File[], dataFile?: File | null): FormData {
   const data = new FormData()
   data.append('payload', JSON.stringify(payload))
   for (const file of files) data.append('screenshots', file, file.name)
+  if (dataFile) data.append('data_file', dataFile, dataFile.name)
   return data
 }
 
@@ -210,6 +256,7 @@ export interface ErrorInfo { key: string; vars?: Record<string, string | number>
 const KNOWN_CODES = new Set([
   'support_key_invalid', 'support_key_undecryptable', 'support_ticket_disconnected', 'support_rate_limited', 'support_too_many_drafts',
   'support_sync_cooldown', 'support_log_failed', 'log_confirmation_required', 'validation_error',
+  'data_file_too_large', 'data_file_invalid', 'too_many_data_files',
 ])
 
 export const isKeyErrorCode = (code: unknown): boolean => code === 'support_key_invalid' || code === 'support_key_undecryptable'
