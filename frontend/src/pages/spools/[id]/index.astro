@@ -136,11 +136,12 @@ const { id } = Astro.params
             <th data-i18n="spools.eventDate">Date</th>
             <th data-i18n="spools.eventWeight">Weight</th>
             <th data-i18n="common.note">Note</th>
+            <th style="width: 1%;" data-i18n="common.actions">Actions</th>
           </tr>
         </thead>
         <tbody id="events-table">
           <tr>
-            <td colspan="4" style="text-align: center; color: var(--text-muted);" data-i18n="common.loading">Loading...</td>
+            <td colspan="5" style="text-align: center; color: var(--text-muted);" data-i18n="common.loading">Loading...</td>
           </tr>
         </tbody>
       </table>
@@ -1043,7 +1044,7 @@ const { id } = Astro.params
       if (events.length === 0) {
         tbody.innerHTML = `
           <tr>
-            <td colspan="4" style="text-align: center; color: var(--text-muted);">${t('spools.noEvents')}</td>
+            <td colspan="5" style="text-align: center; color: var(--text-muted);">${t('spools.noEvents')}</td>
           </tr>
         `
         return
@@ -1068,8 +1069,12 @@ const { id } = Astro.params
           </td>
           <td style="padding: 12px; font-size: 0.85rem; color: var(--text-muted);">
             ${e.note || '-'}${getEventDetail(e)}
-            ${e.id === undoableSpoolFullId ? `<button type="button" class="fm-btn fm-btn-danger btn-undo-spool-full" data-event-id="${e.id}" style="margin-left: 8px;">${t('spools.undoSpoolFull')}</button>` : ''}
-            ${canUndoEvents ? `<button type="button" class="fm-btn fm-btn-danger btn-undo-from" data-event-id="${e.id}" style="margin-left: 8px;">${t('spools.undoFromHere')}</button>` : ''}
+          </td>
+          <td style="padding: 12px;">
+            <span class="fm-row-actions">
+              ${e.id === undoableSpoolFullId ? `<button type="button" class="fm-btn fm-btn-danger btn-undo-spool-full" data-event-id="${e.id}">${t('spools.undoSpoolFull')}</button>` : ''}
+              ${canUndoEvents ? `<button type="button" class="fm-btn fm-btn-danger btn-undo-from" data-event-id="${e.id}">${t('spools.undoFromHere')}</button>` : ''}
+            </span>
           </td>
         </tr>
       `).join('')

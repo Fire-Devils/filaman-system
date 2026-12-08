@@ -1746,7 +1746,7 @@ async def list_spool_events(
     result = await db.execute(
         select(SpoolEvent)
         .where(SpoolEvent.spool_id == spool_id)
-        .order_by(SpoolEvent.event_at.desc())
+        .order_by(SpoolEvent.event_at.desc(), SpoolEvent.id.desc())
         .offset((page - 1) * page_size)
         .limit(page_size)
     )

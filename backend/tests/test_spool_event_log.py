@@ -111,6 +111,18 @@ async def test_consumption_still_merges_over_its_automatic_events(auth_client, d
 
 
 @pytest.mark.asyncio
+async def test_event_list_shows_automatic_events_above_their_trigger(auth_client, db_session):
+    client, _, spool = await _setup(auth_client, db_session, status_key="new")
+    await _consume(db_session, spool.id, 10.0, at=NOW)  # also auto-opens, same event_at
+
+    resp = await client.get(f"/api/v1/spools/{spool.id}/events")
+
+    assert resp.status_code == 200
+    # Newest first, in the order "undo from here" walks them.
+    assert [e["event_type"] for e in resp.json()["items"]] == ["opened", "print_consumption"]
+
+
+@pytest.mark.asyncio
 async def test_patch_status_and_location_are_always_logged(auth_client, db_session):
     client, hdr, spool = await _setup(auth_client, db_session, status_key="opened")
     location = await _create_location(db_session, name="AMS 1")
