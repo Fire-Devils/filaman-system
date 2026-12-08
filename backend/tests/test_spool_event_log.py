@@ -501,3 +501,54 @@ async def test_capped_and_merged_consumption_behave_the_same(auth_client, db_ses
     await _consume(db_session, spool.id, 50.0)  # merged, capped at 0 g
     events = await _events(db_session, spool.id)
     assert [e.event_type for e in events] == ["print_consumption", "empty"]
+
+
+# --- undo from an automatic event starts at its trigger ---------------------------
+
+
+@pytest.mark.asyncio
+async def test_undo_from_auto_event_starts_at_trigger(auth_client, db_session):
+    client, hdr, spool = await _setup(auth_client, db_session, status_key="new")
+    spool_id = spool.id
+    before = await _state(db_session, spool_id)
+    await _consume(db_session, spool_id, 10.0)
+    events = await _events(db_session, spool_id)
+    opened = next(e for e in events if (e.meta or {}).get("auto"))
+    assert len(events) == 2
+
+    resp = await _undo(client, hdr, spool_id, opened.id, confirm=True)
+    assert resp.status_code == 200
+    assert resp.json()["undone_count"] == 2
+    assert await _events(db_session, spool_id) == []
+    assert await _state(db_session, spool_id) == before
+
+
+@pytest.mark.asyncio
+async def test_undo_from_auto_event_dry_run_shows_trigger(auth_client, db_session):
+    client, hdr, spool = await _setup(auth_client, db_session, status_key="new")
+    spool_id = spool.id
+    await _consume(db_session, spool_id, 10.0)
+    events = await _events(db_session, spool_id)
+    opened = next(e for e in events if (e.meta or {}).get("auto"))
+    opened_id, types = opened.id, {e.event_type for e in events}
+
+    resp = await _undo(client, hdr, spool_id, opened_id, confirm=False, dry_run=True)
+    assert resp.status_code == 200
+    assert resp.json()["undone_count"] == 2
+    assert {u["event_type"] for u in resp.json()["undone"]} == types
+    assert len(await _events(db_session, spool_id)) == 2
+
+
+@pytest.mark.asyncio
+async def test_undo_from_auto_event_with_missing_trigger(auth_client, db_session):
+    client, hdr, spool = await _setup(auth_client, db_session, status_key="new")
+    spool_id = spool.id
+    await _consume(db_session, spool_id, 10.0)
+    events = await _events(db_session, spool_id)
+    opened = next(e for e in events if (e.meta or {}).get("auto"))
+    opened.meta = {**opened.meta, "trigger_event_id": 999999}
+    await db_session.commit()
+
+    resp = await _undo(client, hdr, spool_id, opened.id)
+    assert resp.status_code == 200
+    assert resp.json()["undone_count"] == 1
