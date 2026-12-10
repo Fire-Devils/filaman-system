@@ -1277,7 +1277,15 @@ import FormDialog from '../../components/FormDialog.astro'
     //  Initialisierung
     // ----------------------------------------------------------------
     
-    void loadPlugins()
+    void (async () => {
+      const loaded = await loadPlugins()
+      if (loaded !== true || !plugins.length) return
+      try {
+        await refreshUpdateActions()
+      } catch (err) {
+        if (!panelSignal.aborted && !isAbortError(err)) console.warn('Automatic update check failed:', err)
+      }
+    })()
     })
   </script>
 </Layout>

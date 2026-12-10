@@ -110,6 +110,13 @@ beforeEach(() => {
   }))
 })
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); document.body.replaceChildren() })
+it('shows available updates on open without a message or a click', async () => {
+  updates = [{ plugin_key: 'example', version: '2.0.0', release_id: 'example-release', update_available: true }]
+  await boot()
+  await vi.waitFor(() => expect(document.querySelector('.btn-update')).not.toBeNull())
+  expect(document.querySelector('#plugin-message')?.textContent ?? '').toBe('')
+})
+
 it('reports successful update checks inline without an Error dialog or mutation', async () => {
   await boot()
   document.querySelector<HTMLButtonElement>('#btn-check-updates')!.click()
@@ -166,8 +173,6 @@ it('asks once for Update All, installs sequentially, and leaves a failed update 
   ]
   await boot()
   const all = document.querySelector<HTMLButtonElement>('#btn-update-all')!
-  expect(all.hidden).toBe(true)
-  document.querySelector<HTMLButtonElement>('#btn-check-updates')!.click()
   await vi.waitFor(() => expect(all.hidden).toBe(false))
   confirm.mockResolvedValueOnce(false)
   all.click()
@@ -603,7 +608,6 @@ it.each([
   updates = [{ plugin_key: 'example', version: '2.0.0', description: 'Example', publisher: 'Example author', repository_url: 'https://github.com/example/plugin', min_filaman_version: '2.0.3', is_compatible: true, release_id: 'example-release', update_available: true }]
   installError = response
   await boot()
-  document.querySelector<HTMLButtonElement>('#btn-check-updates')!.click()
   await vi.waitFor(() => expect(document.querySelector('.btn-update')).not.toBeNull())
   document.querySelector<HTMLButtonElement>('.btn-update')!.click()
   const row = document.querySelector('.btn-update')!.closest('tr')!

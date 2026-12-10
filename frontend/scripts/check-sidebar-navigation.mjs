@@ -288,7 +288,7 @@ try {
   }
 
   await clickNav('/admin')
-  await clickNav('/admin/system', page.locator('main a[href="/admin/system"]'))
+  await clickNav('/admin/system', page.locator('main a.fm-nav-row[href="/admin/system"]'))
   const filaBrainPath = '/plugin-view?p=filabrain'
   const filaBrainRow = page.locator('#plugins-table').getByRole('link', { name: 'FilaBrain', exact: true })
   await clickNav(filaBrainPath, filaBrainRow)
@@ -306,7 +306,7 @@ try {
   await page.locator('main[data-panel="admin"][data-panel-authorized]').waitFor()
   assert.equal(await uninstallDialog.evaluate(dialog => dialog.open), false)
   assert.deepEqual(pluginDeletes, [], 'Back during the plugin data prompt must not send a DELETE request')
-  await clickNav('/admin/system', page.locator('main a[href="/admin/system"]'))
+  await clickNav('/admin/system', page.locator('main a.fm-nav-row[href="/admin/system"]'))
   await clickNav(filaBrainPath)
   await page.locator('#plugin-frame[src="/plugin-page/filabrain"]').waitFor()
   await clickNav('/settings')

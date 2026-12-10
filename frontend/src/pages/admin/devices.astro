@@ -5,9 +5,11 @@ import FormDialog from '../../components/FormDialog.astro'
 ---
 <Layout title="FilaMan - Admin Devices">
   <div class="fm-admin-page">
-    <AdminHeader titleKey="admin.deviceTokens" title="Device Tokens">
+    <AdminHeader titleKey="admin.devices" title="Devices">
       <button type="button" id="btn-new" class="fm-btn fm-btn-primary" data-i18n="admin.createDevice">Create Device</button>
     </AdminHeader>
+    <section class="dev-group" aria-labelledby="dev-group-devices">
+    <h2 id="dev-group-devices" class="fm-nav-group-title" data-i18n="admin.devices">Devices</h2>
     <div class="fm-card fm-admin-table fm-table-scroll fm-devices-table">
       <table class="fm-table">
         <thead><tr>
@@ -18,11 +20,12 @@ import FormDialog from '../../components/FormDialog.astro'
         <tbody id="devices-table"><tr><td colspan="8" data-i18n="common.loading">Loading...</td></tr></tbody>
       </table>
     </div>
-  </div>
+    </section>
 
-  <section class="fm-card fm-admin-table" id="firmware-section" style="padding:0;margin-top:var(--section-gap, 16px)">
-    <div class="fm-admin-actions" style="padding:12px 16px;justify-content:space-between">
-      <strong data-i18n="admin.deviceFirmware">Firmware</strong>
+    <section class="dev-group" aria-labelledby="dev-group-firmware">
+    <h2 id="dev-group-firmware" class="fm-nav-group-title" data-i18n="admin.deviceFirmware">Firmware</h2>
+  <div class="fm-card fm-admin-table fm-devices-card" id="firmware-section" style="padding:0">
+    <div class="fm-admin-actions" style="padding:12px 16px;justify-content:flex-end">
       <span>
         <input type="file" id="firmware-file" accept=".bin" class="fm-visually-hidden" />
         <button type="button" id="firmware-github" class="fm-btn fm-btn-outline" data-i18n="admin.firmwareGithub">Load from GitHub</button>
@@ -42,7 +45,9 @@ import FormDialog from '../../components/FormDialog.astro'
       </tr></thead>
       <tbody id="firmware-table"><tr><td colspan="5" data-i18n="common.loading">Loading...</td></tr></tbody>
     </table></div>
-  </section>
+  </div>
+    </section>
+  </div>
 
   <template id="device-editor-template">
     <form id="edit-form" class="fm-inline-editor fm-compact-form">
@@ -82,6 +87,9 @@ import FormDialog from '../../components/FormDialog.astro'
     <div id="fw-notes-body" style="display:grid;gap:16px" aria-live="polite"></div>
   </FormDialog>
   <style>
+    .dev-group { display: grid; gap: 0; margin-bottom: 24px; min-width: 0; }
+    .dev-group > .fm-nav-group-title { margin-bottom: 8px; }
+    .fm-devices-card { min-width: 0; max-width: 100%; }
     .device-edit-heading { justify-content: flex-end; }
     .device-edit-heading strong { margin-right: auto; }
     #edit-auto-timeout { width: 7rem; }

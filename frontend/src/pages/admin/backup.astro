@@ -5,37 +5,40 @@ import FormSection from '../../components/FormSection.astro'
 ---
 
 <Layout title="FilaMan - Database Backup">
-  <div class="fm-admin-page fm-admin-page-compact fm-admin-stack">
+  <div class="fm-admin-page fm-admin-stack">
   <AdminHeader titleKey="admin.databaseBackup" title="Database Backup &amp; Restore" />
-  <!-- Export Section -->
+  <section class="bk-group" aria-labelledby="bk-group-full">
+    <h2 id="bk-group-full" class="fm-nav-group-title" data-i18n="admin.backupGroupFull">Complete backup</h2>
+    <div class="bk-row">
   <FormSection titleKey="admin.backupExport" title="Export Backup">
-    <p style="color: var(--text-muted); margin-bottom: 16px; font-size: 0.875rem;" data-i18n="admin.backupExportDesc">
+    <p class="fm-field-hint" data-i18n="admin.backupExportDesc">
       Create a complete backup of all data (users, spools, filaments, settings, etc.) as JSON file.
     </p>
-    <div style="display: flex; align-items: center; gap: 12px; padding: 12px; background: var(--warning-bg); border: 1px solid var(--warning-border); border-radius: 8px; margin-bottom: 16px;">
-      <span style="font-size: 1.25rem;">⚠️</span>
-      <div style="font-size: 0.875rem; color: var(--warning-text);">
+    <div class="bk-note bk-note-warning">
+      <span class="bk-note-icon" aria-hidden="true">⚠️</span>
+      <div>
         <strong data-i18n="admin.backupWarningTitle">Warning:</strong>
         <span data-i18n="admin.backupWarningText">This file contains sensitive data (passwords, API keys). Store it securely!</span>
       </div>
     </div>
-    <button id="btn-export-backup" class="fm-btn fm-btn-primary" data-i18n="admin.backupExportBtn">
+    <div class="bk-bottom"><button id="btn-export-backup" class="fm-btn fm-btn-primary" data-i18n="admin.backupExportBtn">
       Export Backup
-    </button>
+    </button></div>
   </FormSection>
 
   <!-- Import Section -->
   <FormSection titleKey="admin.backupImport" title="Import Backup">
-    <p style="color: var(--text-muted); margin-bottom: 16px; font-size: 0.875rem;" data-i18n="admin.backupImportDesc">
+    <p class="fm-field-hint" data-i18n="admin.backupImportDesc">
       Restore a previously exported backup. This will replace all existing data.
     </p>
-    <div style="display: flex; align-items: center; gap: 12px; padding: 12px; background: var(--error-bg); border: 1px solid var(--error-border); border-radius: 8px; margin-bottom: 16px;">
-      <span style="font-size: 1.25rem;">🚨</span>
-      <div style="font-size: 0.875rem; color: var(--error-text);">
+    <div class="bk-note bk-note-error">
+      <span class="bk-note-icon" aria-hidden="true">🚨</span>
+      <div>
         <strong data-i18n="admin.backupDangerTitle">Danger:</strong>
         <span data-i18n="admin.backupDangerText">This will DELETE ALL existing data! An automatic backup will be created first.</span>
       </div>
     </div>
+    <div class="bk-bottom">
     <div class="fm-backup-file-row">
       <div>
         <label style="display: block; margin-bottom: 4px; font-weight: 500; font-size: 0.875rem;">
@@ -58,40 +61,45 @@ import FormSection from '../../components/FormSection.astro'
       </div>
       <p id="import-status" style="margin-top: 8px; font-size: 0.875rem; color: var(--text-muted);"></p>
     </div>
+    </div>
   </FormSection>
 
-  <!-- Inventory Backup Section -->
-  <h2 style="font-size: 1.5rem; font-weight: 700; margin: 12px 0 0; font-family: var(--font-serif);" data-i18n="admin.inventoryBackup">Inventory Data Only</h2>
-  
+    </div>
+  </section>
+
+  <section class="bk-group" aria-labelledby="bk-group-inventory">
+    <h2 id="bk-group-inventory" class="fm-nav-group-title" data-i18n="admin.backupGroupInventory">Inventory only</h2>
+    <div class="bk-row">
   <!-- Inventory Export Section -->
   <FormSection titleKey="admin.inventoryExport" title="Export Inventory">
-    <p style="color: var(--text-muted); margin-bottom: 16px; font-size: 0.875rem;" data-i18n="admin.inventoryExportDesc">
+    <p class="fm-field-hint" data-i18n="admin.inventoryExportDesc">
       Export only inventory data (manufacturers, filaments, spools, printers). No users, passwords, or API keys.
     </p>
-    <div style="display: flex; align-items: center; gap: 12px; padding: 12px; background: var(--success-bg); border: 1px solid var(--success-border); border-radius: 8px; margin-bottom: 16px;">
-      <span style="font-size: 1.25rem;">✓</span>
-      <div style="font-size: 0.875rem; color: var(--success-text);">
+    <div class="bk-note bk-note-success">
+      <span class="bk-note-icon" aria-hidden="true">✓</span>
+      <div>
         <strong data-i18n="admin.inventorySafeTitle">Safe to share:</strong>
         <span data-i18n="admin.inventorySafeText">Contains no sensitive authentication data.</span>
       </div>
     </div>
-    <button id="btn-export-inventory" class="fm-btn fm-btn-primary" data-i18n="admin.inventoryExportBtn">
+    <div class="bk-bottom"><button id="btn-export-inventory" class="fm-btn fm-btn-primary" data-i18n="admin.inventoryExportBtn">
       Export Inventory
-    </button>
+    </button></div>
   </FormSection>
 
   <!-- Inventory Import Section -->
   <FormSection titleKey="admin.inventoryImport" title="Import Inventory">
-    <p style="color: var(--text-muted); margin-bottom: 16px; font-size: 0.875rem;" data-i18n="admin.inventoryImportDesc">
+    <p class="fm-field-hint" data-i18n="admin.inventoryImportDesc">
       Import inventory data from another FilaMan instance. Users and settings are preserved.
     </p>
-    <div style="display: flex; align-items: center; gap: 12px; padding: 12px; background: var(--warning-bg); border: 1px solid var(--warning-border); border-radius: 8px; margin-bottom: 16px;">
-      <span style="font-size: 1.25rem;">⚠️</span>
-      <div style="font-size: 0.875rem; color: var(--warning-text);">
+    <div class="bk-note bk-note-warning">
+      <span class="bk-note-icon" aria-hidden="true">⚠️</span>
+      <div>
         <strong data-i18n="admin.inventoryWarningTitle">Warning:</strong>
         <span data-i18n="admin.inventoryWarningText">This will DELETE existing inventory data! Users and settings remain unchanged.</span>
       </div>
     </div>
+    <div class="bk-bottom">
     <div class="fm-backup-file-row">
       <div>
         <label style="display: block; margin-bottom: 4px; font-weight: 500; font-size: 0.875rem;">
@@ -114,7 +122,11 @@ import FormSection from '../../components/FormSection.astro'
       </div>
       <p id="inventory-import-status" style="margin-top: 8px; font-size: 0.875rem; color: var(--text-muted);"></p>
     </div>
+    </div>
   </FormSection>
+
+    </div>
+  </section>
 
   <!-- SQLite Backup Files Section -->
   <div id="sqlite-backups-section" style="display:none"><FormSection titleKey="admin.sqliteBackups" title="SQLite Backups" id="sqlite-backups-title">
@@ -140,6 +152,21 @@ import FormSection from '../../components/FormSection.astro'
 
   </div>
   <style>
+    .bk-group { display: grid; gap: 8px; }
+    .bk-group > .fm-nav-group-title { margin-bottom: 0; }
+    .bk-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--section-gap); align-items: stretch; }
+    @media (min-width: 900px) { .bk-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .bk-row :global(.fm-section) { display: flex; flex-direction: column; min-width: 0; }
+    .bk-row :global(.fm-section-body) { flex: 1; display: flex; flex-direction: column; gap: 12px; }
+    .bk-row :global(.fm-section-body) > p { margin: 0; }
+    .bk-bottom { margin-top: auto; display: grid; gap: 8px; justify-items: start; }
+    .bk-bottom .fm-backup-file-row { width: 100%; }
+    .bk-bottom .fm-btn { width: auto; }
+    .bk-note { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: var(--radius-sm); border: 1px solid; font-size: 0.8125rem; }
+    .bk-note-warning { background: var(--warning-bg); border-color: var(--warning-border); color: var(--warning-text); }
+    .bk-note-error { background: var(--error-bg); border-color: var(--error-border); color: var(--error-text); }
+    .bk-note-success { background: var(--success-bg); border-color: var(--success-border); color: var(--success-text); }
+    .bk-note-icon { font-size: 1rem; line-height: 1; }
     @container detail-page (max-width: 40rem) {
       #sqlite-backups-table-wrap { position: relative; }
       #sqlite-backups-table-wrap table, #sqlite-backups-tbody { display: block; }

@@ -62,11 +62,11 @@ try {
     return { href: svg.querySelector('use').getAttribute('href'), width: box.width, height: box.height, glyphWidth: glyph.width, glyphHeight: glyph.height }
   }))
   console.log(JSON.stringify({ spriteRequests, icons }, null, 2))
-  assert.equal(icons.length, 8, 'all Admin navigation cards are covered')
+  assert.equal(icons.length, 10, 'all Admin navigation rows are covered')
   for (const icon of icons) {
     assert.ok(icon.glyphWidth > 0 && icon.glyphHeight > 0, `${icon.href}: glyph survives an upgrade from a cached old sprite`)
-    assert.equal(icon.width, 22, `${icon.href}: icon retains its intended width`)
-    assert.equal(icon.height, 22, `${icon.href}: icon retains its intended height`)
+    assert.equal(icon.width, 18, `${icon.href}: icon retains its intended width`)
+    assert.equal(icon.height, 18, `${icon.href}: icon retains its intended height`)
   }
   assert.ok(spriteRequests > 1, 'upgrade fetches the current sprite despite the old immutable cache entry')
   if (process.env.SCREENSHOT_PATH) await page.locator('.admin-navigation').screenshot({ path: process.env.SCREENSHOT_PATH })
@@ -95,7 +95,7 @@ try {
   for (const path of ['/admin', '/filamentdb/']) {
     await page.goto(`${origin}${path}`)
     await page.locator('main .fm-help-btn').waitFor()
-    if (path === '/admin') await page.locator('#firmware-update-text').filter({ hasText: '2.8.1' }).waitFor()
+    if (path === '/admin') await page.locator('#firmware-update-base').filter({ hasText: 'Update available' }).waitFor()
     else await page.locator('[data-state-item="plugin"][data-ok="true"]').waitFor()
     const widths = await page.locator('main').evaluate(main => ({
       panelOverflow: main.scrollWidth - main.clientWidth,

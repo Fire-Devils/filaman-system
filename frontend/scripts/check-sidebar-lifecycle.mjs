@@ -78,7 +78,7 @@ try {
       && !button.disabled && button.getAttribute('aria-disabled') !== 'true'
   })
   const patch = () => page.waitForRequest(request => request.method() === 'PATCH' && request.url().includes('/me/preferences/sidebar'))
-  const settingsLink = page.locator('a.fm-settings-link[href="/settings/sidebar"]')
+  const settingsLink = page.locator('a.fm-nav-row[href="/settings/sidebar"]')
   const firstRead = Promise.withResolvers()
   holdRead = firstRead.promise
   try {

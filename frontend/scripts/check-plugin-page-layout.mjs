@@ -353,7 +353,7 @@ try {
   plugins[1].author = 'A long plugin author name with many words that is valid metadata for the Plugins page'
   releases[0].version = longVersion
   await page.reload({ waitUntil: 'networkidle' })
-  await page.locator('#btn-check-updates').click()
+  // The page checks for updates on open, so the update button appears without a click.
   await page.getByRole('button', { name: `Update to v${longVersion}` }).waitFor()
 
   for (const width of [320, 1024, 1440]) {

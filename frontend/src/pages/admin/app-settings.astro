@@ -1,23 +1,36 @@
 ---
 import Layout from '../../layouts/Layout.astro'
 import FormSection from '../../components/FormSection.astro'
+import AdminHeader from '../../components/AdminHeader.astro'
 ---
 <Layout title="FilaMan - App Settings">
 <div class="fm-settings-page">
-  <header class="fm-list-toolbar">
-    <div><a href="/admin" class="fm-admin-back">&larr; <span data-i18n="admin.backToAdmin">Back to Admin</span></a><h1 data-i18n="admin.appSettingsTitle">App Settings</h1></div>
+  <AdminHeader titleKey="admin.appSettingsTitle" title="App Settings">
     <button type="submit" form="app-settings-form" id="save-btn" disabled class="fm-btn fm-btn-primary" data-i18n="admin.appSettingsSave">Save</button>
-  </header>
-  <form id="app-settings-form" class="fm-settings-grid">
+  </AdminHeader>
+  <div class="as-layout">
+  <nav class="as-jump" aria-label="Sections" data-i18n-aria-label="admin.settingsJumpMenu">
+    <a href="#grp-login" data-i18n="admin.settingsGroupLogin">Sign-in</a>
+    <a href="#grp-display" data-i18n="admin.settingsGroupDisplay">Display</a>
+    <a href="#grp-rfid" data-i18n="admin.settingsGroupRfid">RFID &amp; labels</a>
+    <a href="#grp-scale" data-i18n="admin.settingsGroupScale">Scale &amp; weights</a>
+    <a href="#grp-integrations" data-i18n="admin.settingsGroupIntegrations">Integrations</a>
+    <a href="#grp-materials" data-i18n="admin.settingsGroupMaterials">Materials</a>
+  </nav>
+  <div class="as-content">
+  <form id="app-settings-form" class="as-form">
     <div id="form-message" class="hidden fm-settings-wide" role="status"></div>
-    <FormSection titleKey="admin.loginDisabled" title="Disable Login" id="login-title">
+    <section id="grp-login" class="as-group" aria-labelledby="grp-login-title"><h2 id="grp-login-title" class="fm-nav-group-title" data-i18n="admin.settingsGroupLogin">Sign-in</h2>
+    <FormSection titleKey="admin.loginDisabled" title="Disable Login" id="login-title" icon="lock">
       <div class="fm-settings-row">
         <p class="fm-field-hint" id="login-hint" data-i18n="admin.loginDisabledHint">When enabled, all endpoints are accessible without authentication</p>
         <label class="fm-toggle"><input type="checkbox" id="login-disabled" aria-labelledby="login-title" aria-describedby="login-hint" /><span class="fm-toggle-slider"></span></label>
       </div>
       <div id="login-warning" class="fm-alert-error hidden" data-i18n="admin.loginDisabledWarning">Warning: Disabling login removes all authentication. Only use in trusted environments!</div>
     </FormSection>
-    <FormSection titleKey="admin.appSettingsCurrencyLabel" title="Display Currency" id="currency-title">
+    </section>
+    <section id="grp-display" class="as-group" aria-labelledby="grp-display-title"><h2 id="grp-display-title" class="fm-nav-group-title" data-i18n="admin.settingsGroupDisplay">Display</h2>
+    <FormSection titleKey="admin.appSettingsCurrencyLabel" title="Display Currency" id="currency-title" icon="settings">
       <p class="fm-field-hint" data-i18n="admin.appSettingsCurrencyDescription">Select the currency for displaying prices throughout the application</p>
       <select id="currency" aria-labelledby="currency-title" class="fm-select">
           <option value="EUR">EUR — Euro</option>
@@ -36,7 +49,15 @@ import FormSection from '../../components/FormSection.astro'
           <option value="UAH">UAH — Ukrainian Hryvnia</option>
         </select>
     </FormSection>
-    <FormSection titleKey="admin.rfidSettingsTitle" title="RFID Settings">
+    <FormSection titleKey="admin.labelQrBaseUrl" title="Label QR base URL" id="label-qr-title">
+      <input type="url" id="label-qr-base-url" maxlength="2048" class="fm-input"
+        aria-labelledby="label-qr-title" aria-describedby="label-qr-base-url-hint"
+        placeholder="http://192.168.1.50:8080" spellcheck="false" disabled />
+      <p class="fm-field-hint" id="label-qr-base-url-hint" data-i18n="admin.labelQrBaseUrlHint">Enter the FilaMan address phones can reach. Leave blank to use PUBLIC_URL when configured or the default address.</p>
+    </FormSection>
+    </section>
+    <section id="grp-rfid" class="as-group" aria-labelledby="grp-rfid-title"><h2 id="grp-rfid-title" class="fm-nav-group-title" data-i18n="admin.settingsGroupRfid">RFID &amp; labels</h2>
+    <FormSection titleKey="admin.rfidSettingsTitle" title="RFID Settings" icon="device">
       <div class="fm-settings-row">
         <label for="rfid-extended-data-enabled" data-i18n="admin.rfidExtendedDataEnabled">Write extended data</label>
         <label class="fm-toggle"><input type="checkbox" id="rfid-extended-data-enabled" /><span class="fm-toggle-slider"></span></label>
@@ -55,33 +76,44 @@ import FormSection from '../../components/FormSection.astro'
         <p class="fm-field-hint" data-i18n="admin.rfidDisplayColonsHint">Display hexadecimal UIDs as XX:XX:XX. This does not change stored values or matching.</p>
       </div>
     </FormSection>
-    <FormSection titleKey="admin.labelQrBaseUrl" title="Label QR base URL" id="label-qr-title">
-      <input type="url" id="label-qr-base-url" maxlength="2048" class="fm-input"
-        aria-labelledby="label-qr-title" aria-describedby="label-qr-base-url-hint"
-        placeholder="http://192.168.1.50:8080" spellcheck="false" disabled />
-      <p class="fm-field-hint" id="label-qr-base-url-hint" data-i18n="admin.labelQrBaseUrlHint">Enter the FilaMan address phones can reach. Leave blank to use PUBLIC_URL when configured or the default address.</p>
-    </FormSection>
-    <FormSection titleKey="admin.slicerProfileFallbackTitle" title="Slicer Profile Fallback">
-      <p class="fm-field-hint" data-i18n="admin.slicerProfileFallbackDesc">Determines which profile is sent to a Bambu printer's AMS slot when no specific slicer profile resolves for a filament (e.g. a third-party filament with no matching cloud profile for the connected printer model).</p>
-      <div class="fm-settings-row"><label for="bambu-unmatched-fallback" data-i18n="admin.slicerFallbackLabel">Default for unmatched filament</label><select id="bambu-unmatched-fallback" class="fm-select" style="max-width: 320px;">
-        <option value="generic" data-i18n="admin.slicerFallbackGeneric">Generic profile (Generic PLA, PETG, …)</option>
-        <option value="bambu" data-i18n="admin.slicerFallbackBambu">Bambu profile (Bambu PLA Basic, PETG Basic, …)</option>
-      </select></div>
-      <p class="fm-field-hint"><span data-i18n="admin.slicerFallbackHintPre">Choose</span> <strong data-i18n="admin.slicerFallbackHintStrong">Bambu profile</strong> <span data-i18n="admin.slicerFallbackHintPost">if you prefer Bambu's own material profiles for third-party filament instead of the bland Generic ones. Falls back to Generic for materials without a Bambu-brand equivalent.</span></p>
-    </FormSection>
-    <FormSection titleKey="admin.newsTitle" title="News">
-      <div class="fm-settings-row">
-        <label for="news-enabled" data-i18n="admin.newsEnabled">Show news from the FilaMan-DB</label>
-        <label class="fm-toggle"><input type="checkbox" id="news-enabled" /><span class="fm-toggle-slider"></span></label>
-        <p class="fm-field-hint" data-i18n="admin.newsEnabledHint">FilaMan fetches announcements (new features, plugins, important notices) from the FilaMan-DB. The request carries no data about your installation. Off: nothing is fetched and the News page stays empty.</p>
+    </section>
+    <section id="grp-scale" class="as-group" aria-labelledby="grp-scale-title"><h2 id="grp-scale-title" class="fm-nav-group-title" data-i18n="admin.settingsGroupScale">Scale &amp; weights</h2>
+    <FormSection titleKey="admin.defaultsTitle" title="Defaults" icon="weight">
+      <p class="fm-field-hint" data-i18n="admin.defaultsDesc">Global defaults. Individual spools and filaments can override them.</p>
+      <div class="fm-settings-row"><label for="default-empty-spool-weight" data-i18n="admin.defaultEmptySpoolWeightLabel">Default empty spool weight (g)</label>
+        <div class="fm-settings-number"><input type="number" id="default-empty-spool-weight" step="1" min="0" placeholder="250" class="fm-input" aria-describedby="default-empty-hint" /><span>g</span></div>
       </div>
-      <div class="fm-settings-row">
-        <label for="news-stats-enabled" data-i18n="admin.newsStatsEnabled">Anonymously report which news were shown and read</label>
-        <label class="fm-toggle"><input type="checkbox" id="news-stats-enabled" /><span class="fm-toggle-slider"></span></label>
-        <p class="fm-field-hint" data-i18n="admin.newsStatsEnabledHint">Only a random value per news item is sent, so the FilaMan-DB can count how many installations saw and read it. It contains no data about your installation, your users or your inventory. Only applies while news are shown.</p>
+      <p class="fm-field-hint" id="default-empty-hint" data-i18n="admin.defaultEmptySpoolWeightHint">Used for new filaments without an empty spool weight, when the manufacturer has none either.</p>
+      <div class="fm-settings-row"><label for="default-spool-core-weight" data-i18n="spools.spoolCoreWeightLabel">Core / Adapter Weight</label>
+        <div class="fm-settings-number"><input type="number" id="default-spool-core-weight" step="1" min="0" placeholder="0" class="fm-input" aria-describedby="default-core-hint" /><span>g</span></div>
       </div>
+      <p class="fm-field-hint" id="default-core-hint">
+          <span data-i18n="admin.defaultCoreWeightHint">Extra weight added on top of the empty spool weight when calculating remaining filament from a scale reading. Use this for cardboard inner tubes, spool holders, or scale adapters that are always present when weighing a spool.</span>
+          <br><strong data-i18n="admin.defaultCoreWeightFormulaLabel">Formula:</strong> <span data-i18n="admin.defaultCoreWeightFormula">Remaining = Scale reading − Empty spool weight − Core/adapter weight.</span>
+          <br><span data-i18n="admin.defaultCoreWeightDisableHint">Leave blank or set to 0 to disable.</span>
+        </p>
     </FormSection>
-    <FormSection titleKey="admin.mcpTitle" title="AI Assistants (MCP)" class="fm-settings-wide" id="mcp-title">
+    <FormSection titleKey="admin.spoolFullTitle" title="Spool full (scale)" icon="balance">
+      <p class="fm-field-hint" data-i18n="admin.spoolFullDesc">When a full spool is weighed on the device, its empty spool weight is calculated: scale reading − nominal weight − core/adapter weight.</p>
+      <div class="fm-settings-row"><label for="spool-full-nominal" data-i18n="admin.spoolFullNominalLabel">Default nominal weight (g)</label>
+        <div class="fm-settings-number"><input type="number" id="spool-full-nominal" step="1" min="1" placeholder="1000" class="fm-input" aria-describedby="spool-full-nominal-hint" /><span>g</span></div>
+      </div>
+      <p class="fm-field-hint" id="spool-full-nominal-hint" data-i18n="admin.spoolFullNominalHint">Used when the filament has no material weight.</p>
+      <div class="fm-settings-row"><label for="spool-full-tara-min" data-i18n="admin.spoolFullTaraMinLabel">Empty spool weight minimum (g)</label>
+        <div class="fm-settings-number"><input type="number" id="spool-full-tara-min" step="1" min="0" placeholder="100" class="fm-input" aria-describedby="spool-full-tara-hint" /><span>g</span></div>
+      </div>
+      <div class="fm-settings-row"><label for="spool-full-tara-max" data-i18n="admin.spoolFullTaraMaxLabel">Empty spool weight maximum (g)</label>
+        <div class="fm-settings-number"><input type="number" id="spool-full-tara-max" step="1" min="0" placeholder="350" class="fm-input" aria-describedby="spool-full-tara-hint" /><span>g</span></div>
+      </div>
+      <p class="fm-field-hint" id="spool-full-tara-hint" data-i18n="admin.spoolFullTaraRangeHint">A calculated empty spool weight outside this range is rejected.</p>
+      <div class="fm-settings-row"><label for="spool-full-threshold" data-i18n="admin.spoolFullThresholdLabel">Deviation without confirmation (g)</label>
+        <div class="fm-settings-number"><input type="number" id="spool-full-threshold" step="1" min="0" placeholder="5" class="fm-input" aria-describedby="spool-full-threshold-hint" /><span>g</span></div>
+      </div>
+      <p class="fm-field-hint" id="spool-full-threshold-hint" data-i18n="admin.spoolFullThresholdHint">If the new empty spool weight differs from the stored one by more than this, overwriting must be confirmed.</p>
+    </FormSection>
+    </section>
+    <section id="grp-integrations" class="as-group" aria-labelledby="grp-integrations-title"><h2 id="grp-integrations-title" class="fm-nav-group-title" data-i18n="admin.settingsGroupIntegrations">Integrations</h2>
+    <FormSection titleKey="admin.mcpTitle" title="AI Assistants (MCP)" id="mcp-title" icon="plugin">
       <p class="fm-field-hint" data-i18n="admin.mcpDesc">Provides an MCP server at /mcp so AI assistants (Claude, Cursor, VS Code, Codex, Gemini …) can query FilaMan. Sign-in works only with an API key, and the key's permissions apply.</p>
       <div class="fm-settings-row">
         <label for="mcp-enabled" data-i18n="admin.mcpEnabled">Enable MCP server</label>
@@ -112,42 +144,30 @@ import FormSection from '../../components/FormSection.astro'
         <p class="fm-field-hint" data-i18n="admin.mcpWebLimitation">Web connectors in claude.ai or ChatGPT need an OAuth sign-in and a public HTTPS address. This is not supported yet; use a desktop or command-line client instead.</p>
       </div>
     </FormSection>
-    <FormSection titleKey="admin.defaultsTitle" title="Defaults" class="fm-settings-wide">
-      <p class="fm-field-hint" data-i18n="admin.defaultsDesc">Global defaults. Individual spools and filaments can override them.</p>
-      <div class="fm-settings-row"><label for="default-empty-spool-weight" data-i18n="admin.defaultEmptySpoolWeightLabel">Default empty spool weight (g)</label>
-        <div class="fm-settings-number"><input type="number" id="default-empty-spool-weight" step="1" min="0" placeholder="250" class="fm-input" aria-describedby="default-empty-hint" /><span>g</span></div>
+    <FormSection titleKey="admin.newsTitle" title="News">
+      <div class="fm-settings-row">
+        <label for="news-enabled" data-i18n="admin.newsEnabled">Show news from the FilaMan-DB</label>
+        <label class="fm-toggle"><input type="checkbox" id="news-enabled" /><span class="fm-toggle-slider"></span></label>
+        <p class="fm-field-hint" data-i18n="admin.newsEnabledHint">FilaMan fetches announcements (new features, plugins, important notices) from the FilaMan-DB. The request carries no data about your installation. Off: nothing is fetched and the News page stays empty.</p>
       </div>
-      <p class="fm-field-hint" id="default-empty-hint" data-i18n="admin.defaultEmptySpoolWeightHint">Used for new filaments without an empty spool weight, when the manufacturer has none either.</p>
-      <div class="fm-settings-row"><label for="default-spool-core-weight" data-i18n="spools.spoolCoreWeightLabel">Core / Adapter Weight</label>
-        <div class="fm-settings-number"><input type="number" id="default-spool-core-weight" step="1" min="0" placeholder="0" class="fm-input" aria-describedby="default-core-hint" /><span>g</span></div>
+      <div class="fm-settings-row">
+        <label for="news-stats-enabled" data-i18n="admin.newsStatsEnabled">Anonymously report which news were shown and read</label>
+        <label class="fm-toggle"><input type="checkbox" id="news-stats-enabled" /><span class="fm-toggle-slider"></span></label>
+        <p class="fm-field-hint" data-i18n="admin.newsStatsEnabledHint">Only a random value per news item is sent, so the FilaMan-DB can count how many installations saw and read it. It contains no data about your installation, your users or your inventory. Only applies while news are shown.</p>
       </div>
-      <p class="fm-field-hint" id="default-core-hint">
-          <span data-i18n="admin.defaultCoreWeightHint">Extra weight added on top of the empty spool weight when calculating remaining filament from a scale reading. Use this for cardboard inner tubes, spool holders, or scale adapters that are always present when weighing a spool.</span>
-          <br><strong data-i18n="admin.defaultCoreWeightFormulaLabel">Formula:</strong> <span data-i18n="admin.defaultCoreWeightFormula">Remaining = Scale reading − Empty spool weight − Core/adapter weight.</span>
-          <br><span data-i18n="admin.defaultCoreWeightDisableHint">Leave blank or set to 0 to disable.</span>
-        </p>
     </FormSection>
-    <FormSection titleKey="admin.spoolFullTitle" title="Spool full (scale)" class="fm-settings-wide">
-      <p class="fm-field-hint" data-i18n="admin.spoolFullDesc">When a full spool is weighed on the device, its empty spool weight is calculated: scale reading − nominal weight − core/adapter weight.</p>
-      <div class="fm-settings-row"><label for="spool-full-nominal" data-i18n="admin.spoolFullNominalLabel">Default nominal weight (g)</label>
-        <div class="fm-settings-number"><input type="number" id="spool-full-nominal" step="1" min="1" placeholder="1000" class="fm-input" aria-describedby="spool-full-nominal-hint" /><span>g</span></div>
-      </div>
-      <p class="fm-field-hint" id="spool-full-nominal-hint" data-i18n="admin.spoolFullNominalHint">Used when the filament has no material weight.</p>
-      <div class="fm-settings-row"><label for="spool-full-tara-min" data-i18n="admin.spoolFullTaraMinLabel">Empty spool weight minimum (g)</label>
-        <div class="fm-settings-number"><input type="number" id="spool-full-tara-min" step="1" min="0" placeholder="100" class="fm-input" aria-describedby="spool-full-tara-hint" /><span>g</span></div>
-      </div>
-      <div class="fm-settings-row"><label for="spool-full-tara-max" data-i18n="admin.spoolFullTaraMaxLabel">Empty spool weight maximum (g)</label>
-        <div class="fm-settings-number"><input type="number" id="spool-full-tara-max" step="1" min="0" placeholder="350" class="fm-input" aria-describedby="spool-full-tara-hint" /><span>g</span></div>
-      </div>
-      <p class="fm-field-hint" id="spool-full-tara-hint" data-i18n="admin.spoolFullTaraRangeHint">A calculated empty spool weight outside this range is rejected.</p>
-      <div class="fm-settings-row"><label for="spool-full-threshold" data-i18n="admin.spoolFullThresholdLabel">Deviation without confirmation (g)</label>
-        <div class="fm-settings-number"><input type="number" id="spool-full-threshold" step="1" min="0" placeholder="5" class="fm-input" aria-describedby="spool-full-threshold-hint" /><span>g</span></div>
-      </div>
-      <p class="fm-field-hint" id="spool-full-threshold-hint" data-i18n="admin.spoolFullThresholdHint">If the new empty spool weight differs from the stored one by more than this, overwriting must be confirmed.</p>
+    <FormSection titleKey="admin.slicerProfileFallbackTitle" title="Slicer Profile Fallback">
+      <p class="fm-field-hint" data-i18n="admin.slicerProfileFallbackDesc">Determines which profile is sent to a Bambu printer's AMS slot when no specific slicer profile resolves for a filament (e.g. a third-party filament with no matching cloud profile for the connected printer model).</p>
+      <div class="fm-settings-row"><label for="bambu-unmatched-fallback" data-i18n="admin.slicerFallbackLabel">Default for unmatched filament</label><select id="bambu-unmatched-fallback" class="fm-select" style="max-width: 320px;">
+        <option value="generic" data-i18n="admin.slicerFallbackGeneric">Generic profile (Generic PLA, PETG, …)</option>
+        <option value="bambu" data-i18n="admin.slicerFallbackBambu">Bambu profile (Bambu PLA Basic, PETG Basic, …)</option>
+      </select></div>
+      <p class="fm-field-hint"><span data-i18n="admin.slicerFallbackHintPre">Choose</span> <strong data-i18n="admin.slicerFallbackHintStrong">Bambu profile</strong> <span data-i18n="admin.slicerFallbackHintPost">if you prefer Bambu's own material profiles for third-party filament instead of the bland Generic ones. Falls back to Generic for materials without a Bambu-brand equivalent.</span></p>
     </FormSection>
+    </section>
   </form>
-  <div class="fm-settings-grid">
-    <FormSection titleKey="admin.materialPresetsTitle" title="Material presets" class="fm-settings-wide" id="presets-title">
+    <section id="grp-materials" class="as-group" aria-labelledby="grp-materials-title"><h2 id="grp-materials-title" class="fm-nav-group-title" data-i18n="admin.settingsGroupMaterials">Materials</h2>
+    <FormSection titleKey="admin.materialPresetsTitle" title="Material presets" id="presets-title" icon="filaments">
       <p class="fm-field-hint" data-i18n="admin.materialPresetsDesc">Default values per material. They are filled into new filaments when a field is empty; values you enter always win. The drying interval also controls the moisture hint of spools.</p>
       <div id="presets-message" class="hidden" role="status"></div>
       <div class="fm-table-scroll">
@@ -174,8 +194,24 @@ import FormSection from '../../components/FormSection.astro'
         <button type="button" id="preset-apply" class="fm-btn fm-btn-primary" data-i18n="admin.presetApply">Fill missing values on all filaments</button>
       </div>
     </FormSection>
+    </section>
+  </div>
   </div>
 </div>
+  <style>
+    .as-layout { display: grid; gap: var(--section-gap); align-items: start; }
+    .as-jump { display: none; }
+    .as-form, .as-content { display: grid; gap: 24px; min-width: 0; }
+    .as-group { display: grid; gap: var(--section-gap); scroll-margin-top: 16px; }
+    .as-group > .fm-nav-group-title { margin-bottom: 0; }
+    @media (min-width: 1200px) {
+      .as-layout { grid-template-columns: 180px minmax(0, 1fr); gap: 32px; }
+      .as-jump { display: grid; gap: 2px; position: sticky; top: 16px; }
+      .as-jump a { padding: 6px 10px; border-radius: var(--radius-sm); color: var(--text-muted); text-decoration: none; font-size: 0.9rem; border-left: 2px solid transparent; }
+      .as-jump a:hover { background: var(--bg-soft); color: var(--text); }
+      .as-jump a.is-current { color: var(--text); border-left-color: var(--accent); background: var(--bg-soft); }
+    }
+  </style>
   <script>
     import { t, initI18n } from '../../lib/i18n'
     import { loadLabelQrSettings } from '../../lib/label-qr-settings'
@@ -439,6 +475,20 @@ import FormSection from '../../components/FormSection.astro'
       })
     }
 
+    function initJumpMenu() {
+      const links = Array.from(document.querySelectorAll<HTMLAnchorElement>('.as-jump a'))
+      const groups = links.map((a) => document.getElementById(a.getAttribute('href')!.slice(1))).filter((g): g is HTMLElement => !!g)
+      if (!groups.length || typeof IntersectionObserver === 'undefined') return
+      const observer = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue
+          links.forEach((a) => a.classList.toggle('is-current', a.getAttribute('href') === `#${entry.target.id}`))
+        }
+      }, { rootMargin: '0px 0px -70% 0px' })
+      groups.forEach((g) => observer.observe(g))
+    }
+
     init()
+    initJumpMenu()
   </script>
 </Layout>

@@ -6,10 +6,13 @@ import FormSection from '../../components/FormSection.astro'
 ---
 <Layout title="FilaMan - Admin Roles">
   <style is:global>
-    .fm-main:has(> .role-toolbar) { scrollbar-gutter: stable; }
-    .role-toolbar-context, .role-toolbar-actions { display: grid; min-width: 0; }
-    .role-toolbar-context { flex: 1; }
-    .role-toolbar-context > *, .role-toolbar-actions > * { grid-area: 1 / 1; }
+    .role-toolbar-actions { display: grid; min-width: 0; }
+    .role-toolbar-actions > * { grid-area: 1 / 1; }
+    .role-empty { grid-column: 1 / -1; display: grid; justify-items: center; gap: 4px; padding: 32px 16px; text-align: center; color: var(--text-muted); }
+    .role-empty p { margin: 0; }
+    /* While a role is being edited the header (with Save/Cancel) stays visible, like the detail-page toolbar. */
+    .fm-main:has(#role-edit-form) { height: 100dvh; scrollbar-gutter: stable; scroll-padding-top: 5rem; }
+    .fm-admin-page:has(#role-edit-form:not([hidden])) > .fm-admin-toolbar { position: sticky; top: calc(-1 * var(--page-block-gutter, var(--page-gutter))); z-index: 20; margin: calc(-1 * var(--page-block-gutter, var(--page-gutter))) calc(-1 * var(--page-gutter)) 16px; padding: 12px var(--page-gutter); background: var(--bg-elevated); border-bottom: 1px solid var(--border); }
     .role-toolbar-actions > * { justify-self: end; }
     .role-edit-actions { display: flex; align-items: center; gap: var(--control-gap); }
     .role-toolbar-inactive { visibility: hidden; pointer-events: none; }
@@ -36,21 +39,17 @@ import FormSection from '../../components/FormSection.astro'
     @container detail-page (max-width: 34rem) { .role-permissions-grid { grid-template-columns: 1fr; } }
     @media (max-width: 640px) { .role-metadata > div { grid-template-columns: minmax(0, 1fr); } }
   </style>
-  <div class="detail-page-toolbar role-toolbar">
-    <div class="role-toolbar-context">
-      <a id="roles-back" href="/admin" class="detail-back-link">&larr; <span data-i18n="admin.backToAdmin">Back to Admin</span></a>
-      <span id="role-edit-context" class="role-toolbar-inactive" aria-live="polite"></span>
-    </div>
-    <div class="role-toolbar-actions">
-      <button id="btn-new-role" class="fm-btn fm-btn-primary" data-i18n="admin.createRole">Create Role</button>
-      <div id="role-edit-actions" class="role-edit-actions role-toolbar-inactive" inert aria-hidden="true">
-        <button id="role-save" type="submit" form="role-edit-form" class="fm-btn fm-btn-primary" disabled data-i18n="common.save">Save</button>
-        <button id="role-cancel" type="button" class="fm-btn fm-btn-outline" data-i18n="common.cancel">Cancel</button>
-      </div>
-    </div>
-  </div>
   <div class="fm-admin-page fm-detail-content">
-    <AdminHeader titleKey="admin.rolesPerms" title="Roles & Permissions" back={false} />
+    <AdminHeader titleKey="admin.rolesPerms" title="Roles & Permissions">
+      <div class="role-toolbar-actions">
+        <button id="btn-new-role" class="fm-btn fm-btn-primary" data-i18n="admin.createRole">Create Role</button>
+        <div id="role-edit-actions" class="role-edit-actions role-toolbar-inactive" inert aria-hidden="true">
+          <span id="role-edit-context" class="role-toolbar-inactive" aria-live="polite"></span>
+          <button id="role-save" type="submit" form="role-edit-form" class="fm-btn fm-btn-primary" disabled data-i18n="common.save">Save</button>
+          <button id="role-cancel" type="button" class="fm-btn fm-btn-outline" data-i18n="common.cancel">Cancel</button>
+        </div>
+      </div>
+    </AdminHeader>
     <div id="page-error" class="fm-alert-error hidden" role="alert"></div>
     <div id="role-blocks" class="role-blocks" role="list"></div>
     <form id="role-edit-form" class="fm-settings-stack role-editor" hidden>
@@ -129,7 +128,7 @@ import FormSection from '../../components/FormSection.astro'
       inactive('role-edit-actions', !selectedRole)
       inactive('role-edit-context', !selectedRole)
       inactive('btn-new-role', !!selectedRole)
-      inactive('roles-back', !!selectedRole)
+      document.querySelector('.fm-admin-back')?.classList.toggle('role-toolbar-inactive', !!selectedRole)
       byId<HTMLButtonElement>('btn-new-role').disabled = busy() || !!selectedRole
       byId<HTMLButtonElement>('role-cancel').disabled = busy()
       byId<HTMLButtonElement>('role-delete').disabled = busy() || loading
@@ -152,7 +151,7 @@ import FormSection from '../../components/FormSection.astro'
       byId('role-blocks').innerHTML = roles.length ? roles.map(role => {
         const label = escapeHtml(`${t('admin.editRole')}: ${role.name}`)
         return `<article class="fm-card role-block" role="listitem"><div class="role-block-heading"><strong title="${escapeHtml(role.name)}">${escapeHtml(role.name)}</strong>${role.is_system ? `<span class="role-system" title="${escapeHtml(t('admin.systemRoleHint'))}">${escapeHtml(t('admin.systemRole'))}</span>` : ''}<button type="button" class="fm-row-action role-edit" data-role-id="${role.id}" aria-label="${label}" title="${label}" aria-expanded="false" aria-controls="role-edit-form"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="/icons.svg?v=2#icon-edit" /></svg></button></div><p class="role-description" title="${escapeHtml(role.description || '—')}">${escapeHtml(role.description || '—')}</p></article>`
-      }).join('') : `<p class="fm-field-hint">${escapeHtml(t('admin.noRoles'))}</p>`
+      }).join('') : `<div class="fm-card role-empty" role="listitem"><svg width="28" height="28" aria-hidden="true"><use href="/icons.svg?v=2#icon-users" /></svg><p>${escapeHtml(t('admin.noRoles'))}</p></div>`
       updateControls()
     }
     function renderPermissions() {
