@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "fix", "text": "Geräte: Ohne eingerichtetes FilaMan-Gerät (z. B. bei Nutzung der Spoolman-Waage) erscheint kein Hinweis mehr auf neue ESP32-Firmware." }
+        ],
+        "en": [
+          { "type": "fix", "text": "Devices: Without a FilaMan device set up (e.g. when using the Spoolman scale), the hint about new ESP32 firmware no longer appears." }
+        ]
+      }
+    },
+    {
       "version": "3.7.2",
       "date": "",
       "changes": {

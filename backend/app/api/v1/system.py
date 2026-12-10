@@ -441,9 +441,15 @@ class FirmwareUpdateInfo(BaseModel):
 
 async def _firmware_updates(db: AsyncSession, latest: dict[str, str]) -> list[FirmwareUpdateInfo]:
     """Compare GitHub firmware versions with the current ones in FilaMan (fresh from the DB)."""
-    from app.models import DeviceFirmware
+    from app.models import Device, DeviceFirmware
     from app.services.firmware_github import used_firmware_projects
 
+    # Without any active device (e.g. Spoolman-scale users) firmware hints are noise.
+    has_device = await db.scalar(
+        select(Device.id).where(Device.is_active.is_(True), Device.deleted_at.is_(None)).limit(1)
+    )
+    if has_device is None:
+        return []
     used = await used_firmware_projects(db)
     rows = (
         await db.execute(select(DeviceFirmware.project, DeviceFirmware.version).where(DeviceFirmware.is_current.is_(True)))
