@@ -33,7 +33,8 @@
     "reportProblem": "Signaler un problème",
     "printJobs": "Travaux d'impression",
     "analytics": "Analyse",
-    "news": "Actualités"
+    "news": "Actualités",
+    "updatesAvailable": "{count} mises à jour disponibles"
   },
   "theme": {
     "colorMode": "Mode de couleur",
@@ -376,7 +377,8 @@
     "scannerDevice": "Lecteur",
     "scannerDeviceAny": "Le dernier à avoir scanné",
     "scannerDeviceHint": "À choisir si plusieurs balances sont utilisées et que cet écran ne doit en suivre qu'une seule.",
-    "scannerDeviceOffline": "Lecteur « {id} » (n'a encore signalé aucun scan)"
+    "scannerDeviceOffline": "Lecteur « {id} » (n'a encore signalé aucun scan)",
+    "shortcutsTitle": "Autres paramètres"
   },
   "slicerLink": {
     "title": "Slicer-Link",
@@ -1559,7 +1561,13 @@
     "firmwareGithubRelease": "Version",
     "firmwareGithubNoAssets": "Aucun fichier de firmware correspondant dans la version",
     "firmwareGithubFailed": "Échec du chargement depuis GitHub",
-    "firmwareGithubStatus": {"imported": "Importé", "replaced": "Remplacé", "exists": "Déjà présent", "skipped": "Ignoré", "failed": "Échec"},
+    "firmwareGithubStatus": {
+      "imported": "Importé",
+      "replaced": "Remplacé",
+      "exists": "Déjà présent",
+      "skipped": "Ignoré",
+      "failed": "Échec"
+    },
     "firmwareVersion": "Version",
     "firmwareSize": "Taille",
     "firmwareDate": "Envoyé le",
@@ -1703,6 +1711,7 @@
     "openApiDocs": "Documentation de l'API",
     "apiDocsTitle": "Documentation de l'API",
     "apiDocsDesc": "Documentation interactive de l'API REST de FilaMan.",
+    "apiDocsShort": "Parcourir l’API REST",
     "apiDocsLoading": "Chargement de la documentation de l'API…",
     "apiDocsLoadFailed": "Échec du chargement de la documentation de l'API.",
     "oidc": "OIDC / SSO",
@@ -1836,7 +1845,22 @@
     "newsEnabled": "Afficher les actualités de la FilaMan-DB",
     "newsEnabledHint": "FilaMan récupère des annonces (nouvelles fonctions, plugins, avis importants) depuis la FilaMan-DB. La requête ne contient aucune donnée sur votre installation. Désactivé : rien n'est récupéré et la page Actualités reste vide.",
     "newsStatsEnabled": "Signaler anonymement quelles actualités ont été affichées et lues",
-    "newsStatsEnabledHint": "Seule une valeur aléatoire par actualité est envoyée, afin que la FilaMan-DB puisse compter combien d'installations l'ont vue et lue. Elle ne contient aucune donnée sur votre installation, vos utilisateurs ou votre inventaire. S'applique uniquement tant que les actualités sont affichées."
+    "newsStatsEnabledHint": "Seule une valeur aléatoire par actualité est envoyée, afin que la FilaMan-DB puisse compter combien d'installations l'ont vue et lue. Elle ne contient aucune donnée sur votre installation, vos utilisateurs ou votre inventaire. S'applique uniquement tant que les actualités sont affichées.",
+    "groupAccess": "Utilisateurs et accès",
+    "groupData": "Données",
+    "groupSystem": "Système",
+    "statusVersion": "Version",
+    "statusPlugins": "Mises à jour des plugins",
+    "statusFirmware": "Firmware des balances",
+    "statusApi": "API",
+    "statusUpToDate": "À jour",
+    "statusUpdateTo": "Mise à jour : v{version}",
+    "statusAllCurrent": "Tout est à jour",
+    "statusAvailable": "disponible",
+    "statusUpdateAvailable": "Mise à jour disponible",
+    "statusAutomatic": "Automatique",
+    "statusDocs": "Documentation",
+    "changelogDesc": "Ce qui a changé dans chaque version"
   },
   "changelog": {
     "title": "Journal des modifications",

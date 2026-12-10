@@ -170,6 +170,7 @@ const panel = pagePanel ?? (Astro.url.pathname.replace(/\/$/, '') === '/settings
               <a href="/admin" class="fm-nav-item">
                 <span class="fm-nav-icon"><svg><use href="/icons.svg?v=2#icon-admin"></use></svg></span>
                 <span data-i18n="nav.adminPanel">Admin Panel</span>
+                <i id="admin-update-badge" class="fm-nav-badge fm-nav-badge-alert" aria-hidden="true" hidden></i>
               </a>
               <hr class="fm-divider sidebar-admin-end" data-sidebar-header />
             </div>
@@ -608,7 +609,13 @@ const panel = pagePanel ?? (Astro.url.pathname.replace(/\/$/, '') === '/settings
       })
 
       /* ── System version check ────────────────────────────────── */
-      type VersionStatus = { update_available: boolean; latest_version: string | null }
+      type VersionStatus = {
+        update_available: boolean
+        latest_version: string | null
+        latest_plugins?: { update_available?: boolean }[]
+        firmware_updates?: { update_available?: boolean }[]
+        firmware_auto_import?: boolean
+      }
 
       async function checkSystemVersion(user: User, signal: AbortSignal) {
         try {
@@ -616,7 +623,7 @@ const panel = pagePanel ?? (Astro.url.pathname.replace(/\/$/, '') === '/settings
           if (cachedRaw) {
             try {
               const cached: { ts: number; data: VersionStatus } | null = JSON.parse(cachedRaw)
-              if (cached?.ts && Date.now() - cached.ts < 30 * 60 * 1000 && cached.data) {
+              if (cached?.ts && Date.now() - cached.ts < 10 * 60 * 1000 && cached.data) {
                 applyVersionStatus(cached.data, user)
                 return
               }
@@ -632,7 +639,24 @@ const panel = pagePanel ?? (Astro.url.pathname.replace(/\/$/, '') === '/settings
         } catch { /* Version check is non-critical */ }
       }
 
+      function applyAdminBadge(data: VersionStatus, user: User) {
+        const badge = document.getElementById('admin-update-badge')
+        const link = badge?.closest('a')
+        if (!badge || !link) return
+        const isAdmin = Boolean(user?.is_superadmin || (user?.permissions || []).some((p: string) => p.startsWith('admin:')))
+        const count = !isAdmin ? 0
+          : (data.update_available ? 1 : 0)
+            + (data.latest_plugins || []).filter(p => p.update_available).length
+            + (data.firmware_auto_import ? 0 : (data.firmware_updates || []).filter(f => f.update_available).length)
+        badge.hidden = count === 0
+        badge.dataset.count = String(count)
+        const base = t('nav.adminPanel') || 'Admin Panel'
+        if (count > 0) link.setAttribute('aria-label', `${base}: ${(t('nav.updatesAvailable') || '{count} updates available').replace('{count}', String(count))}`)
+        else link.removeAttribute('aria-label')
+      }
+
       function applyVersionStatus(data: VersionStatus, user: User) {
+        applyAdminBadge(data, user)
         const updateBadge = document.getElementById('sidebar-version-update') as HTMLAnchorElement | null
         const updateText = document.getElementById('sidebar-version-update-text')
         if (!updateBadge || !updateText) return

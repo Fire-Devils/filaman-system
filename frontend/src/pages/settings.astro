@@ -4,10 +4,23 @@ import FormSection from '../components/FormSection.astro'
 import ColorModePicker from '../components/ColorModePicker.astro'
 ---
 <Layout panel="settings" title="FilaMan - User Settings">
-<div class="fm-settings-page fm-settings-profile">
+<style>
+  .settings-columns { display: grid; gap: var(--section-gap); align-items: start; margin-bottom: var(--section-gap); }
+  @media (min-width: 1000px) { .settings-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .settings-wide .fm-compact-form > div:not(.fm-color-editor-fields):has(> .fm-label),
+  .settings-wide .fm-settings-row { grid-template-columns: minmax(0, 1fr); align-items: stretch; }
+  .settings-wide .fm-compact-form > div:has(> .fm-label) > .fm-field-hint { grid-column: 1; }
+  .settings-wide .fm-settings-row:has(> .fm-toggle) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .settings-wide .fm-settings-row > .fm-toggle { justify-self: end; }
+  .settings-shortcuts { overflow: hidden; }
+  .settings-wide #fdb-token-input { max-width: 420px; }
+  .settings-fdb [data-fdb-token-status] { font-weight: 600; }
+</style>
+<div class="fm-settings-page settings-wide">
   <div class="fm-list-toolbar"><h1 data-i18n="settings.title">User Settings</h1></div>
-  <div class="fm-settings-stack">
-    <FormSection titleKey="settings.profile" title="Profile">
+  <div class="settings-columns">
+    <div class="fm-settings-stack">
+    <FormSection titleKey="settings.profile" title="Profile" icon="users">
       <Fragment slot="actions"><button
           type="submit" form="profile-form"
           id="profile-btn" disabled
@@ -62,57 +75,7 @@ import ColorModePicker from '../components/ColorModePicker.astro'
 
       </form>
     </FormSection>
-    <section class="fm-card fm-section settings-appearance" aria-labelledby="settings-appearance-title">
-      <header class="fm-section-header"><h2 id="settings-appearance-title" data-i18n="settings.appearance">Appearance</h2></header>
-      <div class="fm-section-body"><ColorModePicker /></div>
-    </section>
-    <a href="/settings/sidebar" class="fm-settings-link fm-card fm-section">
-      <header class="fm-section-header"><h2 data-i18n="settings.sidebarTitle">Sidebar settings</h2><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg></header>
-      <div class="fm-section-body"><p class="fm-field-hint" data-i18n="settings.sidebarDescription">Choose which shortcuts appear and how they’re arranged.</p></div>
-    </a>
-    <a href="/settings/api-keys" class="fm-settings-link fm-card fm-section">
-      <header class="fm-section-header"><h2 data-i18n="settings.apiKeys">API Keys</h2><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg></header>
-      <div class="fm-section-body"><p class="fm-field-hint" data-i18n="settings.apiKeysDesc">Manage API keys for external integrations like Bambuddy</p></div>
-    </a>
-    <a href="/settings/slicer-link" class="fm-settings-link fm-card fm-section">
-      <header class="fm-section-header"><h2 data-i18n="settings.slicerLink">Slicer-Link</h2><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg></header>
-      <div class="fm-section-body"><p class="fm-field-hint" data-i18n="settings.slicerLinkDesc">Report sliced jobs to FilaMan automatically</p></div>
-    </a>
-    <div id="fdb-token-wrap" class="fm-settings-stack" hidden>
-      <FormSection titleKey="fdbContrib.settings.title" title="FilaMan-DB community">
-        <div id="fdb-token-section">
-          <p class="fm-field-hint" data-i18n="fdbContrib.settings.intro">Send data to the FilaMan-DB and fetch community print profiles with your own API token.</p>
-          <p class="fm-field-hint" data-i18n="fdbContrib.settings.plugin">The FilaMan-DB plugin must be active to send.</p>
-          <p class="fm-field-hint fm-db-hint"><span data-i18n="fdbContrib.settings.tokenHelp">Du brauchst ein Konto auf der FilaMan-DB. Registriere dich dort und erstelle unter „Mein Konto → API-Tokens“ einen Token:</span> <a href="https://db.filaman.app" target="_blank" rel="noopener noreferrer">db.filaman.app</a></p>
-          <div class="fm-settings-row">
-            <label for="fdb-token-input" data-i18n="fdbContrib.settings.tokenLabel">API token</label>
-            <input type="password" id="fdb-token-input" class="fm-input" autocomplete="off" spellcheck="false" placeholder="fdb_…" data-fdb-token-input style="max-width: 420px;" />
-            <p class="fm-field-hint" data-i18n="fdbContrib.settings.hint">The token is stored encrypted and never shown again.</p>
-          </div>
-          <p data-fdb-token-status role="status" style="font-weight: 600;"></p>
-          <div class="fm-settings-row" style="display: flex; gap: 8px; flex-wrap: wrap;">
-            <button type="button" class="fm-btn fm-btn-fdb" data-fdb-token-save data-i18n="fdbContrib.settings.save">Save token</button>
-            <button type="button" class="fm-btn fm-btn-fdb" data-fdb-token-test data-i18n="fdbContrib.settings.test">Test connection</button>
-            <button type="button" class="fm-btn fm-btn-danger" data-fdb-token-remove data-i18n="fdbContrib.settings.remove">Remove token</button>
-          </div>
-          <p data-fdb-token-message role="status"></p>
-          <p class="fm-field-hint"><a href="/filamentdb" style="color: var(--accent); text-decoration: underline; text-underline-offset: 3px;" data-i18n="fdbArea.toArea">Go to the FilaMan-DB area</a></p>
-        </div>
-      </FormSection>
-    </div>
-    <FormSection titleKey="settings.tagScanner" title="Tag scanner">
-      <p class="fm-field-hint" data-i18n="settings.browserOnly">Applies to this browser only.</p>
-      <div class="fm-settings-row">
-        <label for="scanner-auto-open" data-i18n="settings.scannerAutoOpen">Open the spool that was scanned</label>
-        <label class="fm-toggle"><input type="checkbox" id="scanner-auto-open" /><span class="fm-toggle-slider"></span></label>
-        <p class="fm-field-hint" data-i18n="settings.scannerAutoOpenHint">Put a spool on the scale and this browser follows to it.</p>
-      </div>
-      <div class="fm-settings-row"><label for="scanner-device" data-i18n="settings.scannerDevice">Reader</label>
-        <select id="scanner-device" class="fm-select"><option value="" data-i18n="settings.scannerDeviceAny">Whichever scanned last</option></select>
-        <p class="fm-field-hint" data-i18n="settings.scannerDeviceHint">Pick one if several scales are in use and this screen should follow only one of them.</p>
-      </div>
-    </FormSection>
-    <FormSection titleKey="settings.changePassword" title="Change Password">
+    <FormSection titleKey="settings.changePassword" title="Change Password" icon="lock">
       <Fragment slot="actions"><button
           type="submit" form="password-form"
           id="password-btn" disabled
@@ -167,7 +130,73 @@ import ColorModePicker from '../components/ColorModePicker.astro'
 
       </form>
     </FormSection>
+    </div>
+    <div class="fm-settings-stack">
+    <section class="fm-card fm-section settings-appearance" aria-labelledby="settings-appearance-title">
+      <header class="fm-section-header"><h2 class="fm-section-title-icon"><svg aria-hidden="true" focusable="false"><use href="/icons.svg?v=2#icon-dashboard" /></svg><span id="settings-appearance-title" data-i18n="settings.appearance">Appearance</span></h2></header>
+      <div class="fm-section-body"><ColorModePicker /></div>
+    </section>
+    <FormSection titleKey="settings.tagScanner" title="Tag scanner" icon="device">
+      <p class="fm-field-hint" data-i18n="settings.browserOnly">Applies to this browser only.</p>
+      <div class="fm-settings-row">
+        <label for="scanner-auto-open" data-i18n="settings.scannerAutoOpen">Open the spool that was scanned</label>
+        <label class="fm-toggle"><input type="checkbox" id="scanner-auto-open" /><span class="fm-toggle-slider"></span></label>
+        <p class="fm-field-hint" data-i18n="settings.scannerAutoOpenHint">Put a spool on the scale and this browser follows to it.</p>
+      </div>
+      <div class="fm-settings-row"><label for="scanner-device" data-i18n="settings.scannerDevice">Reader</label>
+        <select id="scanner-device" class="fm-select"><option value="" data-i18n="settings.scannerDeviceAny">Whichever scanned last</option></select>
+        <p class="fm-field-hint" data-i18n="settings.scannerDeviceHint">Pick one if several scales are in use and this screen should follow only one of them.</p>
+      </div>
+    </FormSection>
+    <section class="fm-card fm-section" aria-labelledby="settings-shortcuts-title">
+      <header class="fm-section-header"><h2 class="fm-section-title-icon"><svg aria-hidden="true" focusable="false"><use href="/icons.svg?v=2#icon-settings" /></svg><span id="settings-shortcuts-title" data-i18n="settings.shortcutsTitle">More settings</span></h2></header>
+      <div class="fm-nav-list settings-shortcuts">
+        <a href="/settings/sidebar" class="fm-nav-row">
+          <span class="fm-nav-row-icon"><svg aria-hidden="true" focusable="false"><use href="/icons.svg?v=2#icon-dashboard" /></svg></span>
+          <span class="fm-nav-row-text"><span class="fm-nav-row-title" data-i18n="settings.sidebarTitle">Sidebar settings</span><span class="fm-nav-row-desc" data-i18n="settings.sidebarDescription">Choose which shortcuts appear and how they’re arranged.</span></span>
+          <svg class="fm-nav-row-chevron" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6" /></svg>
+        </a>
+        <a href="/settings/api-keys" class="fm-nav-row">
+          <span class="fm-nav-row-icon"><svg aria-hidden="true" focusable="false"><use href="/icons.svg?v=2#icon-lock" /></svg></span>
+          <span class="fm-nav-row-text"><span class="fm-nav-row-title" data-i18n="settings.apiKeys">API Keys</span><span class="fm-nav-row-desc" data-i18n="settings.apiKeysDesc">Manage API keys for external integrations like Bambuddy</span></span>
+          <svg class="fm-nav-row-chevron" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6" /></svg>
+        </a>
+        <a href="/settings/slicer-link" class="fm-nav-row">
+          <span class="fm-nav-row-icon"><svg aria-hidden="true" focusable="false"><use href="/icons.svg?v=2#icon-print" /></svg></span>
+          <span class="fm-nav-row-text"><span class="fm-nav-row-title" data-i18n="settings.slicerLink">Slicer-Link</span><span class="fm-nav-row-desc" data-i18n="settings.slicerLinkDesc">Report sliced jobs to FilaMan automatically</span></span>
+          <svg class="fm-nav-row-chevron" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6" /></svg>
+        </a>
+        <a href="/filamentdb" class="fm-nav-row">
+          <span class="fm-nav-row-icon"><svg aria-hidden="true" focusable="false"><use href="/icons.svg?v=2#icon-database" /></svg></span>
+          <span class="fm-nav-row-text"><span class="fm-nav-row-title" data-i18n="fdbArea.title">FilaMan-DB</span><span class="fm-nav-row-desc" data-i18n="fdbArea.toArea">Go to the FilaMan-DB area</span></span>
+          <svg class="fm-nav-row-chevron" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6" /></svg>
+        </a>
+      </div>
+    </section>
+    </div>
   </div>
+    <div id="fdb-token-wrap" class="settings-fdb" hidden>
+      <FormSection titleKey="fdbContrib.settings.title" title="FilaMan-DB community">
+        <div id="fdb-token-section">
+          <p class="fm-field-hint" data-i18n="fdbContrib.settings.intro">Send data to the FilaMan-DB and fetch community print profiles with your own API token.</p>
+          <p class="fm-field-hint" data-i18n="fdbContrib.settings.plugin">The FilaMan-DB plugin must be active to send.</p>
+          <p class="fm-field-hint fm-db-hint"><span data-i18n="fdbContrib.settings.tokenHelp">Du brauchst ein Konto auf der FilaMan-DB. Registriere dich dort und erstelle unter „Mein Konto → API-Tokens“ einen Token:</span> <a href="https://db.filaman.app" target="_blank" rel="noopener noreferrer">db.filaman.app</a></p>
+          <div class="fm-settings-row">
+            <label for="fdb-token-input" data-i18n="fdbContrib.settings.tokenLabel">API token</label>
+            <input type="password" id="fdb-token-input" class="fm-input" autocomplete="off" spellcheck="false" placeholder="fdb_…" data-fdb-token-input style="max-width: 420px;" />
+            <p class="fm-field-hint" data-i18n="fdbContrib.settings.hint">The token is stored encrypted and never shown again.</p>
+          </div>
+          <p data-fdb-token-status role="status" style="font-weight: 600;"></p>
+          <div class="fm-settings-row" style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button type="button" class="fm-btn fm-btn-fdb" data-fdb-token-save data-i18n="fdbContrib.settings.save">Save token</button>
+            <button type="button" class="fm-btn fm-btn-fdb" data-fdb-token-test data-i18n="fdbContrib.settings.test">Test connection</button>
+            <button type="button" class="fm-btn fm-btn-danger" data-fdb-token-remove data-i18n="fdbContrib.settings.remove">Remove token</button>
+          </div>
+          <p data-fdb-token-message role="status"></p>
+          <p class="fm-field-hint"><a href="/filamentdb" style="color: var(--accent); text-decoration: underline; text-underline-offset: 3px;" data-i18n="fdbArea.toArea">Go to the FilaMan-DB area</a></p>
+        </div>
+      </FormSection>
+    </div>
 </div>
   <script>
     import { t, initI18n } from '../lib/i18n'

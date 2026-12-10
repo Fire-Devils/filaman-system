@@ -33,7 +33,8 @@
     "printJobs": "Print Jobs",
     "analytics": "Analytics",
     "archive": "Archive",
-    "news": "News"
+    "news": "News",
+    "updatesAvailable": "{count} updates available"
   },
   "theme": {
     "colorMode": "Color mode",
@@ -376,7 +377,8 @@
     "scannerDevice": "Reader",
     "scannerDeviceAny": "Whichever scanned last",
     "scannerDeviceHint": "Pick one if several scales are in use and this screen should follow only one of them.",
-    "scannerDeviceOffline": "Reader “{id}” (has not reported yet)"
+    "scannerDeviceOffline": "Reader “{id}” (has not reported yet)",
+    "shortcutsTitle": "More settings"
   },
   "slicerLink": {
     "title": "Slicer-Link",
@@ -1559,7 +1561,13 @@
     "firmwareGithubRelease": "Release",
     "firmwareGithubNoAssets": "No matching firmware files found in the release",
     "firmwareGithubFailed": "Loading from GitHub failed",
-    "firmwareGithubStatus": {"imported": "Imported", "replaced": "Replaced", "exists": "Already present", "skipped": "Skipped", "failed": "Failed"},
+    "firmwareGithubStatus": {
+      "imported": "Imported",
+      "replaced": "Replaced",
+      "exists": "Already present",
+      "skipped": "Skipped",
+      "failed": "Failed"
+    },
     "firmwareVersion": "Version",
     "firmwareSize": "Size",
     "firmwareDate": "Uploaded",
@@ -1703,6 +1711,7 @@
     "openApiDocs": "API Documentation",
     "apiDocsTitle": "API Documentation",
     "apiDocsDesc": "Interactive documentation for the FilaMan REST API.",
+    "apiDocsShort": "Browse the REST API",
     "apiDocsLoading": "Loading API documentation...",
     "apiDocsLoadFailed": "Failed to load API documentation.",
     "oidc": "OIDC / SSO",
@@ -1836,7 +1845,22 @@
     "newsEnabled": "Show news from the FilaMan-DB",
     "newsEnabledHint": "FilaMan fetches announcements (new features, plugins, important notices) from the FilaMan-DB. The request carries no data about your installation. Off: nothing is fetched and the News page stays empty.",
     "newsStatsEnabled": "Anonymously report which news were shown and read",
-    "newsStatsEnabledHint": "Only a random value per news item is sent, so the FilaMan-DB can count how many installations saw and read it. It contains no data about your installation, your users or your inventory. Only applies while news are shown."
+    "newsStatsEnabledHint": "Only a random value per news item is sent, so the FilaMan-DB can count how many installations saw and read it. It contains no data about your installation, your users or your inventory. Only applies while news are shown.",
+    "groupAccess": "Users & access",
+    "groupData": "Data",
+    "groupSystem": "System",
+    "statusVersion": "Version",
+    "statusPlugins": "Plugin updates",
+    "statusFirmware": "Scale firmware",
+    "statusApi": "API",
+    "statusUpToDate": "Up to date",
+    "statusUpdateTo": "Update: v{version}",
+    "statusAllCurrent": "All up to date",
+    "statusAvailable": "available",
+    "statusUpdateAvailable": "Update available",
+    "statusAutomatic": "Automatic",
+    "statusDocs": "Documentation",
+    "changelogDesc": "What changed in each version"
   },
   "changelog": {
     "title": "Changelog",

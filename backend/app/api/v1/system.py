@@ -477,6 +477,11 @@ class VersionCheckResponse(BaseModel):
     update_available: bool = False
     latest_plugins: list[AvailablePluginResponse] = []
     firmware_updates: list[FirmwareUpdateInfo] = []
+    firmware_auto_import: bool = False
+
+
+async def _firmware_auto_import(db: AsyncSession) -> bool:
+    return bool(await db.scalar(select(AppSettings.firmware_auto_import).where(AppSettings.id == 1)))
 
 
 @router.get("/version-check", response_model=VersionCheckResponse)
@@ -501,6 +506,7 @@ async def version_check(
             if cached["latest_version"] else False
         )
         cached["firmware_updates"] = await _firmware_updates(db, _VERSION_CACHE.get("firmware") or {})
+        cached["firmware_auto_import"] = await _firmware_auto_import(db)
         return VersionCheckResponse(**cached)
 
     # Fetch latest system version from GitHub
@@ -549,7 +555,9 @@ async def version_check(
     _VERSION_CACHE["ts"] = now
 
     return VersionCheckResponse(
-        **result_data, firmware_updates=await _firmware_updates(db, firmware_latest)
+        **result_data,
+        firmware_updates=await _firmware_updates(db, firmware_latest),
+        firmware_auto_import=await _firmware_auto_import(db),
     )
 
 

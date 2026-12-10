@@ -55,8 +55,8 @@ try {
   assert.equal(spriteRequests, 1, 'warm the original immutable sprite URL')
   upgraded = true
   await page.goto(`${origin}/admin`, { waitUntil: 'networkidle' })
-  await page.locator('.admin-navigation h2 svg').first().waitFor({ state: 'attached' })
-  const icons = await page.locator('.admin-navigation h2 svg').evaluateAll(nodes => nodes.map(svg => {
+  await page.locator('.admin-navigation .fm-nav-row-icon svg').first().waitFor({ state: 'attached' })
+  const icons = await page.locator('.admin-navigation .fm-nav-row-icon svg').evaluateAll(nodes => nodes.map(svg => {
     const glyph = svg.querySelector('use').getBBox()
     const box = svg.getBoundingClientRect()
     return { href: svg.querySelector('use').getAttribute('href'), width: box.width, height: box.height, glyphWidth: glyph.width, glyphHeight: glyph.height }

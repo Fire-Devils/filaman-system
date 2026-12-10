@@ -1,6 +1,22 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "improvement", "text": "Admin-Bereich: Die Übersicht ist neu aufgebaut. Oben zeigen vier Kacheln Version, Plugin-Updates, Waagen-Firmware und API, darunter stehen die Bereiche in drei Gruppen (Benutzer & Zugriff, Daten, System) als Listen mit Icons." },
+          { "type": "improvement", "text": "Benutzereinstellungen: Die Seite nutzt jetzt die volle Breite und ist auf breiten Bildschirmen zweispaltig. Seitenleiste, API Keys, Slicer-Link und FilaMan-DB stehen gesammelt unter „Weitere Einstellungen“." },
+          { "type": "feature", "text": "Seitenleiste: Am Eintrag „Admin-Bereich“ zeigt ein roter Kreis die Zahl der verfügbaren Updates für FilaMan, Plugins und Waagen-Firmware. Firmware zählt nur, wenn neue Versionen nicht automatisch von GitHub geladen werden." }
+        ],
+        "en": [
+          { "type": "improvement", "text": "Admin panel: The overview has a new layout. Four tiles at the top show version, plugin updates, scale firmware and API; below them the sections are listed with icons in three groups (Users & access, Data, System)." },
+          { "type": "improvement", "text": "User settings: The page now uses the full width and has two columns on wide screens. Sidebar, API keys, Slicer-Link and FilaMan-DB are collected under “More settings”." },
+          { "type": "feature", "text": "Sidebar: A red circle on the “Admin Panel” entry shows how many updates are available for FilaMan, plugins and scale firmware. Firmware only counts when new versions are not loaded from GitHub automatically." }
+        ]
+      }
+    },
+    {
       "version": "3.7.3",
       "date": "",
       "changes": {

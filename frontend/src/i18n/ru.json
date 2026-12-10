@@ -33,7 +33,8 @@
     "printJobs": "Задания печати",
     "analytics": "Аналитика",
     "archive": "Архив",
-    "news": "Новости"
+    "news": "Новости",
+    "updatesAvailable": "Доступно обновлений: {count}"
   },
   "theme": {
     "colorMode": "Цветовая схема",
@@ -376,7 +377,8 @@
     "scannerDevice": "Считыватель",
     "scannerDeviceAny": "Последний использованный",
     "scannerDeviceHint": "Выберите устройство, если используется несколько весов и этот экран должен отслеживать только одни из них.",
-    "scannerDeviceOffline": "Считыватель «{id}» (ещё не передавал данные)"
+    "scannerDeviceOffline": "Считыватель «{id}» (ещё не передавал данные)",
+    "shortcutsTitle": "Другие настройки"
   },
   "slicerLink": {
     "title": "Slicer-Link",
@@ -1559,7 +1561,13 @@
     "firmwareGithubRelease": "Релиз",
     "firmwareGithubNoAssets": "В релизе не найдены подходящие файлы прошивки",
     "firmwareGithubFailed": "Не удалось загрузить данные с GitHub",
-    "firmwareGithubStatus": {"imported": "Импортировано", "replaced": "Заменено", "exists": "Уже существует", "skipped": "Пропущено", "failed": "Ошибка"},
+    "firmwareGithubStatus": {
+      "imported": "Импортировано",
+      "replaced": "Заменено",
+      "exists": "Уже существует",
+      "skipped": "Пропущено",
+      "failed": "Ошибка"
+    },
     "firmwareVersion": "Версия",
     "firmwareSize": "Размер",
     "firmwareDate": "Загружено",
@@ -1703,6 +1711,7 @@
     "openApiDocs": "Документация API",
     "apiDocsTitle": "Документация API",
     "apiDocsDesc": "Интерактивная документация REST API FilaMan.",
+    "apiDocsShort": "Обзор REST API",
     "apiDocsLoading": "Загрузка документации API...",
     "apiDocsLoadFailed": "Не удалось загрузить документацию API.",
     "oidc": "OIDC / SSO",
@@ -1836,7 +1845,22 @@
     "newsEnabled": "Показывать новости из FilaMan-DB",
     "newsEnabledHint": "FilaMan получает объявления (о новых функциях, плагинах и важных уведомлениях) из FilaMan-DB. Запрос не содержит данных о вашей установке. Если отключено, данные не загружаются, а страница новостей остаётся пустой.",
     "newsStatsEnabled": "Анонимно сообщать, какие новости были показаны и прочитаны",
-    "newsStatsEnabledHint": "Отправляется только случайное значение для каждой новости, чтобы FilaMan-DB могла подсчитывать, сколько установок увидели и прочитали её. Эти данные не содержат сведений о вашей установке, пользователях или инвентаре. Работает только при включённом показе новостей."
+    "newsStatsEnabledHint": "Отправляется только случайное значение для каждой новости, чтобы FilaMan-DB могла подсчитывать, сколько установок увидели и прочитали её. Эти данные не содержат сведений о вашей установке, пользователях или инвентаре. Работает только при включённом показе новостей.",
+    "groupAccess": "Пользователи и доступ",
+    "groupData": "Данные",
+    "groupSystem": "Система",
+    "statusVersion": "Версия",
+    "statusPlugins": "Обновления плагинов",
+    "statusFirmware": "Прошивка весов",
+    "statusApi": "API",
+    "statusUpToDate": "Актуально",
+    "statusUpdateTo": "Обновление: v{version}",
+    "statusAllCurrent": "Всё актуально",
+    "statusAvailable": "доступно",
+    "statusUpdateAvailable": "Доступно обновление",
+    "statusAutomatic": "Автоматически",
+    "statusDocs": "Документация",
+    "changelogDesc": "Что изменилось в каждой версии"
   },
   "changelog": {
     "title": "История изменений",

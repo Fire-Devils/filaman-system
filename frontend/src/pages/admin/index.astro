@@ -5,104 +5,142 @@ import AdminHeader from '../../components/AdminHeader.astro'
 
 <Layout panel="admin" title="FilaMan - Admin">
   <style>
-    .admin-navigation, .admin-versions { display: grid; gap: var(--section-gap); }
-    .admin-navigation { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
-    .admin-versions { grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); }
-    .admin-overview .fm-card { padding: clamp(var(--section-padding), 4vw, 24px); overflow-wrap: anywhere; }
-    .admin-navigation > a { display: block; color: inherit; text-decoration: none; }
-    .admin-navigation h2 { display: flex; align-items: flex-start; gap: 10px; font-size: 1.2rem; font-weight: 600; margin-bottom: 8px; }
-    .admin-navigation h2 svg { width: 22px; height: 22px; flex: 0 0 22px; margin-top: 2px; fill: currentColor; }
-    .admin-version-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+    .admin-overview { display: grid; gap: var(--section-gap); }
+    .admin-status { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 12px; }
+    .admin-tile { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px 14px; color: inherit; text-decoration: none; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius, 10px); }
+    .admin-tile:hover { background: var(--bg-soft); }
+    .admin-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .admin-tile-icon { display: grid; place-items: center; flex: 0 0 32px; width: 32px; height: 32px; border-radius: 8px; background: var(--bg-soft); color: var(--accent); }
+    .admin-tile-icon svg { width: 16px; height: 16px; }
+    .admin-tile-text { display: grid; min-width: 0; }
+    .admin-tile-label { font-size: 0.8rem; color: var(--text-muted); }
+    .admin-tile-value { font-size: 1.1rem; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .admin-tile-base { font-size: 0.8rem; color: var(--text-muted); display: inline-flex; align-items: center; gap: 6px; min-height: 1.2em; }
+    .admin-tile-base.is-ok::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--success-text); }
+    .admin-tile-base.is-warn { color: var(--error-text); }
+    .admin-groups { display: grid; gap: var(--section-gap); align-items: start; }
+    @media (min-width: 1000px) { .admin-groups { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    .admin-oidc-warning { font-size: 0.8rem; color: var(--error-text); }
+    .admin-oidc-warning[hidden] { display: none; }
+    .fm-nav-row.is-disabled { opacity: 0.6; cursor: not-allowed; }
+    .fm-nav-row.is-disabled:hover { background: transparent; }
+    .admin-danger { border: 1px solid var(--error-text); display: flex; justify-content: space-between; align-items: center; gap: 16px 24px; flex-wrap: wrap; }
+    .admin-danger h2 { font-size: 1rem; font-weight: 600; margin: 0 0 4px; color: var(--error-text); }
+    .admin-danger p { font-size: 0.85rem; color: var(--text-muted); margin: 0; max-width: 60ch; }
+    .admin-danger .fm-btn { background: var(--error-text); color: #fff; margin-left: auto; }
   </style>
   <div class="fm-admin-page admin-overview">
   <AdminHeader titleKey="admin.title" title="Admin" back={false} />
-  
-  <div class="admin-navigation">
-    <a href="/admin/users" class="fm-card fm-card-hover">
-      <h2><svg aria-hidden="true" focusable="false"><use href="/icons.svg?v=2#icon-users" /></svg><span data-i18n="admin.users">Users</span></h2>
-      <p style="font-size: 0.85rem; color: var(--text-muted);" data-i18n="admin.usersDesc">Manage user accounts</p>
+
+  <div class="admin-status">
+    <a href="/admin/system/changelog" class="admin-tile">
+      <span class="admin-tile-icon"><svg aria-hidden="true" focusable="false"><use href="/icons.svg?v=2#icon-status" /></svg></span>
+      <span class="admin-tile-text">
+        <span class="admin-tile-label" data-i18n="admin.statusVersion">Version</span>
+        <span class="admin-tile-value" id="installed-version">—</span>
+        <span class="admin-tile-base" id="latest-version"></span>
+      </span>
     </a>
-    <a href="/admin/roles" class="fm-card fm-card-hover">
-      <h2><svg aria-hidden="true" focusable="false"><use href="/icons.svg?v=2#icon-admin" /></svg><span data-i18n="admin.rolesPerms">Roles & Permissions</span></h2>
-      <p style="font-size: 0.85rem; color: var(--text-muted);" data-i18n="admin.rolesPermsDesc">Manage roles and permissions</p>
+    <a href="/admin/system" class="admin-tile" id="plugin-updates-row">
+      <span class="admin-tile-icon"><svg aria-hidden="true" focusable="false"><use href="/icons.svg?v=2#icon-plugin" /></svg></span>
+      <span class="admin-tile-text">
+        <span class="admin-tile-label" data-i18n="admin.statusPlugins">Plugin updates</span>
+        <span class="admin-tile-value" id="plugin-update-count">—</span>
+        <span class="admin-tile-base" id="plugin-updates-base"></span>
+      </span>
     </a>
-    <a href="/admin/devices" class="fm-card fm-card-hover">
-      <h2><svg aria-hidden="true" focusable="false"><use href="/icons.svg?v=2#icon-device" /></svg><span data-i18n="admin.devices">Devices</span></h2>
-      <p style="font-size: 0.85rem; color: var(--text-muted);" data-i18n="admin.devicesDesc">Manage device tokens</p>
+    <a href="/admin/devices" class="admin-tile" id="firmware-update-row">
+      <span class="admin-tile-icon"><svg aria-hidden="true" focusable="false"><use href="/icons.svg?v=2#icon-device" /></svg></span>
+      <span class="admin-tile-text">
+        <span class="admin-tile-label" data-i18n="admin.statusFirmware">Scale firmware</span>
+        <span class="admin-tile-value" id="firmware-update-text">—</span>
+        <span class="admin-tile-base" id="firmware-update-base"></span>
+      </span>
     </a>
-    <a href="/admin/extra-fields" class="fm-card fm-card-hover">
-      <h2><svg aria-hidden="true" focusable="false"><use href="/icons.svg?v=2#icon-fields" /></svg><span data-i18n="admin.extraFieldsTitle">Extra Fields</span></h2>
-      <p style="font-size: 0.85rem; color: var(--text-muted);" data-i18n="admin.extraFieldsDesc">System-wide extra fields for spools and filaments</p>
-    </a>
-    <a href="/admin/system" class="fm-card fm-card-hover">
-      <h2><svg aria-hidden="true" focusable="false"><use href="/icons.svg?v=2#icon-plugin" /></svg><span data-i18n="admin.systemPlugins">Plugins</span></h2>
-      <p style="font-size: 0.85rem; color: var(--text-muted);" data-i18n="admin.systemDesc">Plugins and system management</p>
-    </a>
-    <a href="/admin/backup" class="fm-card fm-card-hover">
-      <h2><svg aria-hidden="true" focusable="false"><use href="/icons.svg?v=2#icon-database" /></svg><span data-i18n="admin.databaseBackup">Database Backup</span></h2>
-      <p style="font-size: 0.85rem; color: var(--text-muted);" data-i18n="admin.backupDesc">Export and restore complete database backups</p>
-    </a>
-    <a href="/admin/oidc" class="fm-card fm-card-hover" id="oidc-card">
-      <h2><svg aria-hidden="true" focusable="false"><use href="/icons.svg?v=2#icon-lock" /></svg><span data-i18n="admin.oidc">OIDC / SSO</span></h2>
-      <p style="font-size: 0.85rem; color: var(--text-muted);" data-i18n="admin.oidcDesc">Configure OpenID Connect Single Sign-On</p>
-      <span id="oidc-https-warning" style="display: none; font-size: 0.8rem; color: var(--error-text); margin-top: 8px; display: none;" data-i18n="admin.oidcHttpsRequired">OIDC requires HTTPS</span>
-    </a>
-    <a href="/admin/app-settings" class="fm-card fm-card-hover">
-      <h2><svg aria-hidden="true" focusable="false"><use href="/icons.svg?v=2#icon-settings" /></svg><span data-i18n="admin.appSettings">App Settings</span></h2>
-      <p style="font-size: 0.85rem; color: var(--text-muted);" data-i18n="admin.appSettingsDesc">Application-wide settings like login and authentication</p>
+    <a href="/admin/api-docs" class="admin-tile">
+      <span class="admin-tile-icon"><svg aria-hidden="true" focusable="false"><use href="/icons.svg?v=2#icon-admin" /></svg></span>
+      <span class="admin-tile-text">
+        <span class="admin-tile-label" data-i18n="admin.statusApi">API</span>
+        <span class="admin-tile-value" id="api-version">—</span>
+        <span class="admin-tile-base" id="api-docs-base"></span>
+      </span>
     </a>
   </div>
 
-  <h2 style="font-size: 1.4rem; font-weight: 700; margin: 32px 0 16px; font-family: var(--font-serif);" data-i18n="admin.versionInfoTitle">System Version</h2>
-  <div class="admin-versions">
-    <div class="fm-card">
-      <div style="display: grid; gap: 8px;">
-        <div class="admin-version-row">
-          <span style="font-size: 0.85rem; color: var(--text-muted);" data-i18n="admin.installedVersion">Installed:</span>
-          <span id="installed-version" style="font-weight: 600;">...</span>
-        </div>
-        <div class="admin-version-row">
-          <span style="font-size: 0.85rem; color: var(--text-muted);" data-i18n="admin.latestVersion">Latest:</span>
-          <span id="latest-version" style="font-weight: 600;">...</span>
-        </div>
-        <div id="plugin-updates-row" class="admin-version-row invisible">
-          <span style="font-size: 0.85rem; color: var(--text-muted);" data-i18n="admin.pluginUpdates">Plugin Updates:</span>
-          <span id="plugin-update-count" style="font-weight: 600;"></span>
-        </div>
-        <a id="firmware-update-row" href="/admin/devices" class="admin-version-row invisible" style="text-decoration: none; color: inherit;">
-          <span style="font-size: 0.85rem; color: var(--text-muted);" data-i18n="admin.firmwareUpdateRow">New scale firmware:</span>
-          <span id="firmware-update-text" style="font-weight: 600; color: var(--error-text);"></span>
-        </a>
-        <a href="/admin/system/changelog" class="fm-btn fm-btn-outline" style="margin-top: 8px; text-align: center;" data-i18n="admin.viewChangelog">Changelog</a>
+  <div class="admin-groups admin-navigation">
+    <section class="admin-group">
+      <h2 class="fm-nav-group-title" data-i18n="admin.groupAccess">Users &amp; access</h2>
+      <div class="fm-card fm-nav-list">
+      <a href="/admin/users" class="fm-nav-row">
+        <span class="fm-nav-row-icon"><svg aria-hidden="true" focusable="false"><use href="/icons.svg?v=2#icon-users" /></svg></span>
+        <span class="fm-nav-row-text"><span class="fm-nav-row-title" data-i18n="admin.users">Users</span><span class="fm-nav-row-desc" data-i18n="admin.usersDesc">Manage user accounts</span></span>
+        <svg class="fm-nav-row-chevron" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6" /></svg>
+      </a>
+      <a href="/admin/roles" class="fm-nav-row">
+        <span class="fm-nav-row-icon"><svg aria-hidden="true" focusable="false"><use href="/icons.svg?v=2#icon-admin" /></svg></span>
+        <span class="fm-nav-row-text"><span class="fm-nav-row-title" data-i18n="admin.rolesPerms">Roles & Permissions</span><span class="fm-nav-row-desc" data-i18n="admin.rolesPermsDesc">Manage roles and permissions</span></span>
+        <svg class="fm-nav-row-chevron" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6" /></svg>
+      </a>
+      <a href="/admin/oidc" class="fm-nav-row" id="oidc-card">
+        <span class="fm-nav-row-icon"><svg aria-hidden="true" focusable="false"><use href="/icons.svg?v=2#icon-lock" /></svg></span>
+        <span class="fm-nav-row-text"><span class="fm-nav-row-title" data-i18n="admin.oidc">OIDC / SSO</span><span class="fm-nav-row-desc" data-i18n="admin.oidcDesc">Configure Single Sign-On via OpenID Connect</span><span id="oidc-https-warning" class="admin-oidc-warning" hidden data-i18n="admin.oidcHttpsRequired">OIDC requires HTTPS</span></span>
+        <svg class="fm-nav-row-chevron" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6" /></svg>
+      </a>
+      <a href="/admin/devices" class="fm-nav-row">
+        <span class="fm-nav-row-icon"><svg aria-hidden="true" focusable="false"><use href="/icons.svg?v=2#icon-device" /></svg></span>
+        <span class="fm-nav-row-text"><span class="fm-nav-row-title" data-i18n="admin.devices">Devices</span><span class="fm-nav-row-desc" data-i18n="admin.devicesDesc">Manage device tokens</span></span>
+        <svg class="fm-nav-row-chevron" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6" /></svg>
+      </a>
       </div>
-    </div>
-    <div class="fm-card">
-      <div style="display: grid; gap: 8px;">
-        <div class="admin-version-row">
-          <span style="font-size: 0.85rem; color: var(--text-muted);" data-i18n="admin.apiVersion">API Version:</span>
-          <span id="api-version" style="font-weight: 600;">...</span>
-        </div>
-        <a href="/admin/api-docs" class="fm-btn fm-btn-outline" style="margin-top: 8px; text-align: center;" data-i18n="admin.openApiDocs">API Documentation</a>
+    </section>
+    <section class="admin-group">
+      <h2 class="fm-nav-group-title" data-i18n="admin.groupData">Data</h2>
+      <div class="fm-card fm-nav-list">
+      <a href="/admin/extra-fields" class="fm-nav-row">
+        <span class="fm-nav-row-icon"><svg aria-hidden="true" focusable="false"><use href="/icons.svg?v=2#icon-fields" /></svg></span>
+        <span class="fm-nav-row-text"><span class="fm-nav-row-title" data-i18n="admin.extraFieldsTitle">Extra Fields</span><span class="fm-nav-row-desc" data-i18n="admin.extraFieldsDesc">System-wide extra fields for spools and filaments</span></span>
+        <svg class="fm-nav-row-chevron" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6" /></svg>
+      </a>
+      <a href="/admin/backup" class="fm-nav-row">
+        <span class="fm-nav-row-icon"><svg aria-hidden="true" focusable="false"><use href="/icons.svg?v=2#icon-database" /></svg></span>
+        <span class="fm-nav-row-text"><span class="fm-nav-row-title" data-i18n="admin.databaseBackup">Database Backup</span><span class="fm-nav-row-desc" data-i18n="admin.backupDesc">Export and restore complete database backups</span></span>
+        <svg class="fm-nav-row-chevron" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6" /></svg>
+      </a>
       </div>
-    </div>
+    </section>
+    <section class="admin-group">
+      <h2 class="fm-nav-group-title" data-i18n="admin.groupSystem">System</h2>
+      <div class="fm-card fm-nav-list">
+      <a href="/admin/system" class="fm-nav-row">
+        <span class="fm-nav-row-icon"><svg aria-hidden="true" focusable="false"><use href="/icons.svg?v=2#icon-plugin" /></svg></span>
+        <span class="fm-nav-row-text"><span class="fm-nav-row-title" data-i18n="admin.systemPlugins">Plugins</span><span class="fm-nav-row-desc" data-i18n="admin.systemDesc">Plugins and system management</span></span>
+        <svg class="fm-nav-row-chevron" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6" /></svg>
+      </a>
+      <a href="/admin/app-settings" class="fm-nav-row">
+        <span class="fm-nav-row-icon"><svg aria-hidden="true" focusable="false"><use href="/icons.svg?v=2#icon-settings" /></svg></span>
+        <span class="fm-nav-row-text"><span class="fm-nav-row-title" data-i18n="admin.appSettings">App Settings</span><span class="fm-nav-row-desc" data-i18n="admin.appSettingsDesc">Application-wide settings</span></span>
+        <svg class="fm-nav-row-chevron" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6" /></svg>
+      </a>
+      <a href="/admin/system/changelog" class="fm-nav-row">
+        <span class="fm-nav-row-icon"><svg aria-hidden="true" focusable="false"><use href="/icons.svg?v=2#icon-status" /></svg></span>
+        <span class="fm-nav-row-text"><span class="fm-nav-row-title" data-i18n="admin.viewChangelog">Changelog</span><span class="fm-nav-row-desc" data-i18n="admin.changelogDesc">What changed in each version</span></span>
+        <svg class="fm-nav-row-chevron" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6" /></svg>
+      </a>
+      <a href="/admin/api-docs" class="fm-nav-row">
+        <span class="fm-nav-row-icon"><svg aria-hidden="true" focusable="false"><use href="/icons.svg?v=2#icon-admin" /></svg></span>
+        <span class="fm-nav-row-text"><span class="fm-nav-row-title" data-i18n="admin.openApiDocs">API Documentation</span><span class="fm-nav-row-desc" data-i18n="admin.apiDocsShort">Browse and try the REST API</span></span>
+        <svg class="fm-nav-row-chevron" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6" /></svg>
+      </a>
+      </div>
+    </section>
   </div>
 
-  <h2 style="font-size: 1.4rem; font-weight: 700; margin: 32px 0 16px; color: var(--error-text); font-family: var(--font-serif);" data-i18n="admin.dangerZone">Danger Zone</h2>
-  <div class="fm-card" style="border: 1px solid var(--error-text);">
-    <div style="display: flex; justify-content: space-between; align-items: center; gap: 24px; flex-wrap: wrap;">
-      <div>
-        <h3 style="font-size: 1.05rem; font-weight: 600; margin: 0 0 4px;" data-i18n="admin.killswitchTitle">Delete all data</h3>
-        <p style="font-size: 0.85rem; color: var(--text-muted); margin: 0;" data-i18n="admin.killswitchDesc">Permanently delete all spools, filaments, manufacturers, colors, locations, and printers including their logs and events. Users, roles, permissions, and devices are not affected.</p>
-      </div>
-      <button
-        id="btn-killswitch"
-        class="fm-btn"
-        style="background: var(--error-text); color: #fff;"
-        data-i18n="admin.killswitchButton"
-      >
-        Delete all data
-      </button>
+  <div class="fm-card admin-danger">
+    <div>
+      <h2 data-i18n="admin.dangerZone">Danger Zone</h2>
+      <p data-i18n="admin.killswitchDesc">Permanently delete all spools, filaments, manufacturers, colors, locations, and printers including their logs and events. Users, roles, permissions, and devices are not affected.</p>
     </div>
+    <button id="btn-killswitch" class="fm-btn" data-i18n="admin.killswitchButton">Delete all data</button>
   </div>
 
   </div>
@@ -180,38 +218,47 @@ import AdminHeader from '../../components/AdminHeader.astro'
         const resp = await fetch('/api/v1/admin/system/version-check', { credentials: 'include', signal: getAbortSignal() })
         if (!resp.ok) return
         const data = await resp.json()
+        const setBase = (id: string, text: string, state: 'ok' | 'warn' | 'muted') => {
+          const el = document.getElementById(id)
+          if (!el) return
+          el.textContent = text
+          el.classList.toggle('is-ok', state === 'ok')
+          el.classList.toggle('is-warn', state === 'warn')
+        }
 
-        const installedEl = document.getElementById('installed-version')!
-        const latestEl = document.getElementById('latest-version')!
-        const pluginRow = document.getElementById('plugin-updates-row')!
-        const pluginCount = document.getElementById('plugin-update-count')!
-        installedEl.textContent = `v${data.installed_version}`
-        latestEl.textContent = data.latest_version ? `v${data.latest_version}` : t('admin.versionUnknown')
+        document.getElementById('installed-version')!.textContent = `v${data.installed_version}`
+        if (data.update_available && data.latest_version) {
+          setBase('latest-version', t('admin.statusUpdateTo').replace('{version}', String(data.latest_version)), 'warn')
+        } else if (data.latest_version) {
+          setBase('latest-version', t('admin.statusUpToDate'), 'ok')
+        } else {
+          setBase('latest-version', t('admin.versionUnknown'), 'muted')
+        }
 
-        /* API Version card */
         const apiVersionEl = document.getElementById('api-version')
         if (apiVersionEl) apiVersionEl.textContent = `v${data.installed_version}`
-
-        if (data.update_available) {
-          latestEl.style.color = 'var(--error-text)'
-        } else {
-          latestEl.style.color = 'var(--success-text)'
-        }
+        setBase('api-docs-base', t('admin.statusDocs'), 'muted')
 
         const updatablePlugins = (data.latest_plugins || []).filter((p: { update_available?: boolean }) => p.update_available)
-        if (updatablePlugins.length > 0) {
-          pluginRow.classList.remove('invisible')
-          pluginCount.textContent = String(updatablePlugins.length)
-        }
+        document.getElementById('plugin-update-count')!.textContent = String(updatablePlugins.length)
+        if (updatablePlugins.length > 0) setBase('plugin-updates-base', t('admin.statusAvailable'), 'warn')
+        else setBase('plugin-updates-base', t('admin.statusAllCurrent'), 'muted')
 
         const fwUpdates = (data.firmware_updates || []).filter((f: { update_available?: boolean }) => f.update_available)
-        if (fwUpdates.length > 0) {
+        const fwText = document.getElementById('firmware-update-text')!
+        if (data.firmware_auto_import) {
+          fwText.textContent = t('admin.statusAutomatic')
+          setBase('firmware-update-base', '', 'muted')
+        } else if (fwUpdates.length > 0) {
           const versions = [...new Set(fwUpdates.map((f: { latest_version: string }) => f.latest_version))]
-          document.getElementById('firmware-update-text')!.textContent = versions.map(v => t('admin.firmwareUpdateLink').replace('{version}', String(v))).join(', ')
-          document.getElementById('firmware-update-row')!.classList.remove('invisible')
+          fwText.textContent = versions.map(v => `v${v}`).join(', ')
+          setBase('firmware-update-base', t('admin.statusUpdateAvailable'), 'warn')
+        } else {
+          fwText.textContent = t('admin.statusUpToDate')
+          setBase('firmware-update-base', '', 'muted')
         }
       } catch {
-        // Silently fail — card just shows loading dots
+        // Keep the placeholders on failure; no fake values.
       }
     })()
 
@@ -222,10 +269,9 @@ import AdminHeader from '../../components/AdminHeader.astro'
       if (!card || !warning) return
       if (window.location.protocol !== 'https:') {
         card.setAttribute('href', 'javascript:void(0)')
-        card.classList.remove('fm-card-hover')
-        card.style.opacity = '0.6'
-        card.style.cursor = 'not-allowed'
-        warning.style.display = 'block'
+        card.classList.add('is-disabled')
+        card.setAttribute('aria-disabled', 'true')
+        warning.hidden = false
       }
     })()
     })

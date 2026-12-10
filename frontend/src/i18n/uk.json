@@ -33,7 +33,8 @@
     "printJobs": "Завдання друку",
     "analytics": "Аналітика",
     "archive": "Архів",
-    "news": "Новини"
+    "news": "Новини",
+    "updatesAvailable": "Доступно оновлень: {count}"
   },
   "theme": {
     "colorMode": "Колірна схема",
@@ -376,7 +377,8 @@
     "scannerDevice": "Зчитувач",
     "scannerDeviceAny": "Останній використаний",
     "scannerDeviceHint": "Виберіть пристрій, якщо використовується кілька ваг і цей екран має відстежувати лише одні з них.",
-    "scannerDeviceOffline": "Зчитувач «{id}» (ще не передавав дані)"
+    "scannerDeviceOffline": "Зчитувач «{id}» (ще не передавав дані)",
+    "shortcutsTitle": "Інші налаштування"
   },
   "slicerLink": {
     "title": "Slicer-Link",
@@ -1559,7 +1561,13 @@
     "firmwareGithubRelease": "Реліз",
     "firmwareGithubNoAssets": "У релізі не знайдено відповідних файлів прошивки",
     "firmwareGithubFailed": "Не вдалося завантажити дані з GitHub",
-    "firmwareGithubStatus": {"imported": "Імпортовано", "replaced": "Замінено", "exists": "Вже існує", "skipped": "Пропущено", "failed": "Помилка"},
+    "firmwareGithubStatus": {
+      "imported": "Імпортовано",
+      "replaced": "Замінено",
+      "exists": "Вже існує",
+      "skipped": "Пропущено",
+      "failed": "Помилка"
+    },
     "firmwareVersion": "Версія",
     "firmwareSize": "Розмір",
     "firmwareDate": "Завантажено",
@@ -1703,6 +1711,7 @@
     "openApiDocs": "Документація API",
     "apiDocsTitle": "Документація API",
     "apiDocsDesc": "Інтерактивна документація REST API FilaMan.",
+    "apiDocsShort": "Огляд REST API",
     "apiDocsLoading": "Завантаження документації API...",
     "apiDocsLoadFailed": "Не вдалося завантажити документацію API.",
     "oidc": "OIDC / SSO",
@@ -1836,7 +1845,22 @@
     "newsEnabled": "Показувати новини з FilaMan-DB",
     "newsEnabledHint": "FilaMan отримує оголошення (про нові функції, плагіни та важливі сповіщення) з FilaMan-DB. Запит не містить даних про ваше встановлення. Якщо вимкнено, дані не завантажуються, а сторінка новин залишається порожньою.",
     "newsStatsEnabled": "Анонімно повідомляти, які новини було показано та прочитано",
-    "newsStatsEnabledHint": "Надсилається лише випадкове значення для кожної новини, щоб FilaMan-DB могла підраховувати, скільки встановлень побачили та прочитали її. Ці дані не містять відомостей про ваше встановлення, користувачів або інвентар. Працює лише за ввімкненого показу новин."
+    "newsStatsEnabledHint": "Надсилається лише випадкове значення для кожної новини, щоб FilaMan-DB могла підраховувати, скільки встановлень побачили та прочитали її. Ці дані не містять відомостей про ваше встановлення, користувачів або інвентар. Працює лише за ввімкненого показу новин.",
+    "groupAccess": "Користувачі та доступ",
+    "groupData": "Дані",
+    "groupSystem": "Система",
+    "statusVersion": "Версія",
+    "statusPlugins": "Оновлення плагінів",
+    "statusFirmware": "Прошивка ваг",
+    "statusApi": "API",
+    "statusUpToDate": "Актуально",
+    "statusUpdateTo": "Оновлення: v{version}",
+    "statusAllCurrent": "Усе актуально",
+    "statusAvailable": "доступно",
+    "statusUpdateAvailable": "Доступне оновлення",
+    "statusAutomatic": "Автоматично",
+    "statusDocs": "Документація",
+    "changelogDesc": "Що змінилося в кожній версії"
   },
   "changelog": {
     "title": "Історія змін",

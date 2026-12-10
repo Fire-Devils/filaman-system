@@ -3986,3 +3986,25 @@ html.sidebar-collapsed .fm-sidebar .fm-nav-badge { position: absolute; top: 2px;
 .fm-modal-report-row { margin: -12px 0 20px; font-size: .9rem; }
 .fm-modal-report-row[hidden] { display: none; }
 .fm-modal-report { color: var(--accent); font-weight: 600; }
+
+/* Grouped navigation list (admin overview, user settings shortcuts) */
+.fm-nav-group-title { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); margin: 0 0 8px 4px; }
+.fm-nav-list { padding: 0; overflow: hidden; }
+.fm-nav-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; color: var(--text); text-decoration: none; }
+.fm-nav-row + .fm-nav-row { border-top: 1px solid var(--border); }
+.fm-nav-row:hover { background: var(--bg-soft); }
+.fm-nav-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.fm-nav-row-icon { display: grid; place-items: center; flex: 0 0 36px; width: 36px; height: 36px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); }
+.fm-nav-row-icon svg { width: 18px; height: 18px; }
+.fm-nav-row-text { display: grid; flex: 1; min-width: 0; }
+.fm-nav-row-title { font-size: 1rem; font-weight: 600; overflow-wrap: normal; word-break: normal; hyphens: manual; }
+.fm-nav-row-desc { font-size: 0.85rem; line-height: 1.35; color: var(--text-muted); }
+.fm-nav-row-chevron { flex: 0 0 16px; width: 16px; height: 16px; color: var(--text-muted); }
+
+/* Update count on the admin nav item: same pill as the support badge, warning colour */
+#admin-nav .fm-nav-item { position: relative; }
+.fm-nav-badge-alert { background: #dc2626; color: #fff; }
+
+/* Section title with a leading icon (FormSection icon prop) */
+.fm-section-title-icon { display: flex; align-items: center; gap: 8px; }
+.fm-section-title-icon svg { width: 18px; height: 18px; flex: 0 0 18px; color: var(--accent); }

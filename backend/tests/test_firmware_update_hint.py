@@ -138,3 +138,20 @@ async def test_only_deleted_or_inactive_devices_count_as_none(auth_client, db_se
     await add_device(db_session, name="gone", deleted_at=datetime.now(timezone.utc), firmware_project=S3)
     await add_device(db_session, name="off", is_active=False)
     assert (await client.get(VC)).json()["firmware_updates"] == []
+
+
+@pytest.mark.asyncio
+async def test_version_check_reports_firmware_auto_import(auth_client, db_session, monkeypatch):
+    from app.models import AppSettings
+
+    client, _ = auth_client
+    rel, _ = release("3.6.0")
+    mock_github(monkeypatch, rel, {})
+    assert (await client.get(VC)).json()["firmware_auto_import"] is False
+    row = await db_session.get(AppSettings, 1)
+    if row is None:
+        db_session.add(AppSettings(id=1, firmware_auto_import=True))
+    else:
+        row.firmware_auto_import = True
+    await db_session.commit()
+    assert (await client.get(VC)).json()["firmware_auto_import"] is True  # cache hit reads fresh
