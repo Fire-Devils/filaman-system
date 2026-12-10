@@ -27,10 +27,10 @@
     "description": "Browse filament inventory and colors, compare color harmonies, and pin palettes.",
     "publisher": "akira69",
     "repository_url": "https://github.com/akira69/filaman-filament-swatch",
-    "version": "1.2.2",
+    "version": "1.2.3",
     "min_filaman_version": "2.4.0",
-    "github_release_url": "https://github.com/akira69/filaman-filament-swatch/releases/download/filaman-v1.2.2/filament-swatch-1.2.2.zip",
-    "sha256": "cfd47285bbab49519f799eb0073c9a9f3bd36d2d07dec067f6434e7dab8d7889"
+    "github_release_url": "https://github.com/akira69/filaman-filament-swatch/releases/download/filaman-v1.2.3/filament-swatch-1.2.3.zip",
+    "sha256": "7460c8729a4a9f35dfcd6c84151229ed13b34c0ceecc110b1d41527ae8455d2d"
   },
   {
     "plugin_key": "moonraker_filaman",
