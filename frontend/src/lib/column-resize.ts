@@ -21,7 +21,7 @@
  *   resize.resetWidths()
  */
 
-import { columnCellSelector, getColKey } from './column-key'
+import { columnCellSelector, getReorderableColKey as getColKey } from './column-key'
 
 // ── Types ──────────────────────────────────────────────────────────
 

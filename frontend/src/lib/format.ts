@@ -1,8 +1,13 @@
-export function formatPrice(value: number | null | undefined, currency: string): string {
+export function formatPrice(value: number | null | undefined, currency: string, exact = false): string {
   if (value == null) return '–';
   const lang = localStorage.getItem('lang') || 'en';
   const locale = lang === 'de' ? 'de-DE' : 'en-US';
-  return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(value);
+  const formatter = new Intl.NumberFormat(locale, { style: 'currency', currency });
+  if (!exact || Number(value.toFixed(formatter.resolvedOptions().maximumFractionDigits)) === value) return formatter.format(value);
+  return new Intl.NumberFormat(locale, {
+    style: 'currency', currency, maximumSignificantDigits: 21,
+    notation: Math.abs(value) < 1e-6 ? 'scientific' : 'standard',
+  }).format(value);
 }
 
 export function getCurrency(): string {

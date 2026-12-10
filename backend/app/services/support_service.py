@@ -48,6 +48,7 @@ from app.models import (
 )
 from app.services import filamentdb_contrib_client as _client
 from app.services.filamentdb_contrib_client import FilamentDBError
+from app.services.support_datafile import MAX_DATA_FILE_BYTES, DataFile, build_data_file
 from app.services.support_log_service import collect_support_context, collect_support_log
 
 logger = logging.getLogger(__name__)
@@ -65,6 +66,7 @@ SYNC_COOLDOWN = timedelta(seconds=60)
 SYNC_PAGE_LIMIT = 200
 SYNC_MAX_PAGES = 20
 REMOTE_TIMEOUT = 30.0
+DATA_FILE_TYPE = "application/json"
 ALLOWED_IMAGE_TYPES = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
 SUPPORT_KEY_RE = re.compile(r"^[A-Za-z0-9_-]{43}\Z")
 _CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
@@ -201,7 +203,8 @@ async def remote_request(
     if payload is not None:
         multipart = [("payload", (None, json.dumps(payload, ensure_ascii=False)))]
         for name, data, content_type in files or []:
-            multipart.append(("screenshots", (name, data, content_type)))
+            field = "data_file" if content_type == DATA_FILE_TYPE else "screenshots"
+            multipart.append((field, (name, data, content_type)))
     try:
         async with httpx.AsyncClient(timeout=REMOTE_TIMEOUT, transport=_client._TRANSPORT) as http:
             resp = await http.request(method, _remote_url(path), headers=headers, params=params, files=multipart)
@@ -280,7 +283,7 @@ def _write_attachment(name: str, data: bytes) -> None:
 
 
 def _read_attachment(name: str) -> bytes | None:
-    if not re.fullmatch(r"[0-9a-f]{32}\.(png|jpg|webp)", name):
+    if not re.fullmatch(r"[0-9a-f]{32}\.(png|jpg|webp|json)", name):
         return None
     try:
         return (attachments_dir() / name).read_bytes()
@@ -290,7 +293,7 @@ def _read_attachment(name: str) -> bytes | None:
 
 def _remove_files(names: list[str]) -> None:
     for name in names:
-        if not re.fullmatch(r"[0-9a-f]{32}\.(png|jpg|webp)", name):
+        if not re.fullmatch(r"[0-9a-f]{32}\.(png|jpg|webp|json)", name):
             continue
         try:
             (attachments_dir() / name).unlink()
@@ -370,6 +373,40 @@ async def _store_images(
         )
 
 
+async def prepare_data_file(db: AsyncSession, raw: bytes, filename: str | None) -> DataFile:
+    """Mask a JSON data file with the same known secrets as the support log."""
+    from app.core.log_redaction import Redactor, collect_known_secrets
+
+    secrets, serials, usernames = await collect_known_secrets(db)
+    redactor = Redactor(secrets=secrets, serials=serials, usernames=usernames)
+    try:
+        return await asyncio.to_thread(build_data_file, raw, filename, redactor)
+    except ValueError as exc:
+        if str(exc) == "data_file_too_large":
+            raise error(413, "data_file_too_large", "The data file may be at most 2 MB") from None
+        raise error(422, "data_file_invalid", "The data file must be a UTF-8 JSON object or array") from None
+
+
+async def _store_data_file(
+    db: AsyncSession, data_file: DataFile | None, ticket_id: int, message_id: int | None, written: list[str]
+) -> None:
+    if data_file is None:
+        return
+    name = f"{uuid.uuid4().hex}.json"
+    await asyncio.to_thread(_write_attachment, name, data_file.data)
+    written.append(name)
+    db.add(
+        SupportAttachment(
+            ticket_id=ticket_id,
+            message_id=message_id,
+            filename=name,
+            content_type=DATA_FILE_TYPE,
+            size=len(data_file.data),
+            display_name=data_file.name[:120],
+        )
+    )
+
+
 # ── Parsing and output ───────────────────────────────────────────────────
 
 
@@ -407,8 +444,18 @@ async def _attachments(db: AsyncSession, ticket_ids: list[int]) -> dict[int, lis
 
 
 def _attachment_out(ticket_id: int, att: SupportAttachment) -> dict[str, Any]:
+    if att.content_type == DATA_FILE_TYPE:
+        return {
+            "id": att.id,
+            "kind": "data_file",
+            "content_type": att.content_type,
+            "filename": att.display_name or "data.json",
+            "size_bytes": att.size,
+            "url": f"/api/v1/support/tickets/{ticket_id}/attachments/{att.id}",
+        }
     return {
         "id": att.id,
+        "kind": "screenshot",
         "content_type": att.content_type,
         "size": att.size,
         "width": att.width,
@@ -470,6 +517,7 @@ async def ticket_out(
                         "body": m.body,
                         "state": m.state,
                         "attach_log": m.attach_log,
+                        "ai_generated": bool(m.ai_generated),
                         "send_error": m.send_error,
                         "created_at": _iso(m.created_at),
                         "attachments": [_attachment_out(ticket.id, a) for a in atts if a.message_id == m.id],
@@ -527,6 +575,15 @@ async def mark_read(db: AsyncSession, ticket: SupportTicket) -> None:
 # ── Merging remote state ─────────────────────────────────────────────────
 
 
+def _with_data_files(item: dict[str, Any]) -> list[Any]:
+    """``attachments`` plus a possible separate ``data_files`` list (both shapes of the DB)."""
+    out: list[Any] = list(item["attachments"]) if isinstance(item.get("attachments"), list) else []
+    for entry in item["data_files"] if isinstance(item.get("data_files"), list) else []:
+        if isinstance(entry, dict):
+            out.append({**entry, "kind": "data_file"})
+    return out
+
+
 async def apply_remote(db: AsyncSession, ticket: SupportTicket, remote: dict[str, Any]) -> list[str]:
     """Merge a ticket of the FilaMan-DB into the local one. Returns local files to delete."""
     to_remove: list[str] = []
@@ -553,9 +610,19 @@ async def apply_remote(db: AsyncSession, ticket: SupportTicket, remote: dict[str
         for item in items if isinstance(items, list) else []:
             if not isinstance(item, dict) or not isinstance(item.get("id"), int):
                 continue
-            existing = next((a for a in local_atts if a.remote_id == item["id"] and a.message_id == message_id), None)
-            ctype = str(item.get("content_type") or "")
-            if ctype not in ALLOWED_IMAGE_TYPES:
+            is_data = item.get("kind") == "data_file"
+            existing = next(
+                (
+                    a
+                    for a in local_atts
+                    if a.remote_id == item["id"]
+                    and a.message_id == message_id
+                    and (a.content_type == DATA_FILE_TYPE) == is_data
+                ),
+                None,
+            )
+            ctype = DATA_FILE_TYPE if is_data else str(item.get("content_type") or "")
+            if ctype not in ALLOWED_IMAGE_TYPES and not is_data:
                 continue
             if existing is None:
                 existing = SupportAttachment(ticket_id=ticket.id, message_id=message_id, remote_id=item["id"],
@@ -563,13 +630,19 @@ async def apply_remote(db: AsyncSession, ticket: SupportTicket, remote: dict[str
                 db.add(existing)
                 local_atts.append(existing)
             existing.content_type = ctype
+            if is_data:
+                size = item.get("size_bytes", item.get("size"))
+                existing.size = size if isinstance(size, int) else 0
+                existing.display_name = clean_text(str(item.get("filename") or "data.json"), multiline=False)[:120]
+                existing.width = existing.height = None
+                continue
             existing.size = int(item["size"]) if isinstance(item.get("size"), int) else 0
             existing.width = item["width"] if isinstance(item.get("width"), int) else None
             existing.height = item["height"] if isinstance(item.get("height"), int) else None
 
     # Attachments of the ticket itself.
-    atts = remote.get("attachments")
-    if isinstance(atts, list) and atts:
+    atts = _with_data_files(remote)
+    if atts:
         stale = [a for a in local_atts if a.message_id is None and a.filename]
         for att in stale:
             to_remove.append(att.filename or "")
@@ -595,15 +668,18 @@ async def apply_remote(db: AsyncSession, ticket: SupportTicket, remote: dict[str
         message.author = author
         message.body = clean_text(str(item.get("body") or ""), multiline=True)[:10_000]
         message.state = "sent"
+        # Only a real JSON true counts; sender messages are never AI generated.
+        message.ai_generated = author == "support" and item.get("ai_generated") is True
         message.send_error = None
         message.browser_errors = None
         message.created_at = created
         await db.flush()
-        for att in [a for a in local_atts if a.message_id == message.id and a.filename] if item.get("attachments") else []:
+        message_atts = _with_data_files(item)
+        for att in [a for a in local_atts if a.message_id == message.id and a.filename] if message_atts else []:
             to_remove.append(att.filename or "")
             await db.delete(att)
             local_atts.remove(att)
-        merge_attachments(message.id, item.get("attachments"))
+        merge_attachments(message.id, message_atts)
     await db.flush()
     return [n for n in to_remove if n]
 
@@ -640,6 +716,7 @@ async def create_ticket(
     *,
     data: dict[str, Any],
     images: list[Image],
+    data_file: DataFile | None = None,
 ) -> SupportTicket:
     """Store a draft ticket. ``data`` is already validated; the caller sends it afterwards."""
     if await _draft_count(db, user.id) >= MAX_DRAFTS_PER_USER:
@@ -662,6 +739,7 @@ async def create_ticket(
         db.add(ticket)
         await db.flush()
         await _store_images(db, images, ticket.id, None, written)
+        await _store_data_file(db, data_file, ticket.id, None, written)
         await db.commit()
     except BaseException:
         await db.rollback()
@@ -671,7 +749,13 @@ async def create_ticket(
 
 
 async def add_message(
-    db: AsyncSession, user: User, ticket: SupportTicket, *, data: dict[str, Any], images: list[Image]
+    db: AsyncSession,
+    user: User,
+    ticket: SupportTicket,
+    *,
+    data: dict[str, Any],
+    images: list[Image],
+    data_file: DataFile | None = None,
 ) -> SupportMessage:
     if ticket.status == "draft":
         raise error(409, "support_ticket_is_draft", "Send the ticket first")
@@ -698,6 +782,7 @@ async def add_message(
         db.add(message)
         await db.flush()
         await _store_images(db, images, ticket.id, message.id, written)
+        await _store_data_file(db, data_file, ticket.id, message.id, written)
         await db.commit()
     except BaseException:
         await db.rollback()
@@ -734,7 +819,10 @@ async def _file_payloads(db: AsyncSession, ticket_id: int, message_id: int | Non
         data = await asyncio.to_thread(_read_attachment, att.filename or "")
         if data is None:
             raise error(409, "support_attachment_missing", "A screenshot of this draft is no longer available")
-        out.append((f"screenshot.{ALLOWED_IMAGE_TYPES[att.content_type]}", data, att.content_type))
+        if att.content_type == DATA_FILE_TYPE:
+            out.append((att.display_name or "data.json", data, att.content_type))
+        else:
+            out.append((f"screenshot.{ALLOWED_IMAGE_TYPES[att.content_type]}", data, att.content_type))
     return out
 
 
@@ -924,7 +1012,10 @@ async def purge_all_local(db: AsyncSession) -> list[str]:
 # ── Attachment proxy ─────────────────────────────────────────────────────
 
 
-async def read_attachment(db: AsyncSession, user: User, ticket: SupportTicket, attachment_id: int) -> tuple[bytes, str]:
+async def read_attachment(
+    db: AsyncSession, user: User, ticket: SupportTicket, attachment_id: int
+) -> tuple[bytes, str, str | None]:
+    """(data, content type, file name for data files). Ownership of the ticket is checked by the caller."""
     att = (
         await db.execute(
             select(SupportAttachment).where(SupportAttachment.id == attachment_id, SupportAttachment.ticket_id == ticket.id)
@@ -936,7 +1027,7 @@ async def read_attachment(db: AsyncSession, user: User, ticket: SupportTicket, a
         data = await asyncio.to_thread(_read_attachment, att.filename)
         if data is None:
             raise error(404, "support_attachment_gone", "Screenshot is no longer available")
-        return data, att.content_type
+        return data, att.content_type, att.display_name if att.content_type == DATA_FILE_TYPE else None
     creds = await _require_connected(db, ticket)
     if att.remote_id is None:
         raise error(404, "support_attachment_gone", "Screenshot is no longer available")
@@ -950,9 +1041,13 @@ async def read_attachment(db: AsyncSession, user: User, ticket: SupportTicket, a
         raise to_http(exc) from exc
     content_type = resp.headers.get("content-type", "").split(";")[0].strip().lower()
     data = resp.content
+    if att.content_type == DATA_FILE_TYPE:
+        if content_type != DATA_FILE_TYPE or len(data) > MAX_DATA_FILE_BYTES * 2:
+            raise error(502, "support_attachment_invalid", "The data file has an unexpected format")
+        return data, content_type, att.display_name
     if content_type not in ALLOWED_IMAGE_TYPES or len(data) > MAX_SCREENSHOT_BYTES * 2:
         raise error(502, "support_attachment_invalid", "The screenshot has an unexpected format")
-    return data, content_type
+    return data, content_type, None
 
 
 # ── Sync ─────────────────────────────────────────────────────────────────

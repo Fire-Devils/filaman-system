@@ -80,7 +80,7 @@ def _label_asset_request_too_large_response() -> JSONResponse:
     )
 
 
-_SUPPORT_REQUEST_BYTES = 8 * 1024 * 1024
+_SUPPORT_REQUEST_BYTES = 10 * 1024 * 1024
 _SUPPORT_UPLOAD_PATH = re.compile(r"^/api/v1/support/tickets(?:/[^/]+/messages)?/?$")
 
 

@@ -133,6 +133,12 @@ Die `request_id` verbindet Browserfehler und App-Log.
 
 ## Festgelegte Details (aus der Umsetzung der DB)
 
+- Nachrichten der Support-Seite können `ai_generated` (boolean) tragen: automatische KI-Antwort.
+  FilaMan wertet nur ein echtes JSON-`true` aus, fehlt das Feld (ältere Server) oder hat es einen
+  anderen Typ, gilt `false`. Bei Absender-Nachrichten wird es ignoriert. FilaMan speichert den Wert
+  je Nachricht (aktualisiert beim Abgleich), liefert ihn in der Ticket-Detail-API und zeigt am
+  Verlauf das Kennzeichen „Automatische KI-Antwort“. Automatische Antworten sind bis zu 6000 Zeichen
+  lang plus ein Hinweistext von 500 Zeichen am Ende. Der Text wird bis 10.000 Zeichen unverkürzt übernommen.
 - Der Schlüssel ist genau 43 Zeichen base64url ohne Padding und wird als Header-Text gehasht.
 - Nur ein gültiges neues Ticket bindet den Schlüssel, ein GET nie.
 - Die Schritte zum Nachstellen heißen `steps`. Auch Antworten brauchen eine `client_ref`.
@@ -143,3 +149,28 @@ Die `request_id` verbindet Browserfehler und App-Log.
 - Ein Log in einer Antwort ist nur bei `bug` erlaubt und braucht erneut `logs_confirmed_at`.
 - Fehlerformat: `{"detail": {"code", "message"}}`; 429 mit `Retry-After`.
 - Bilder bis 12 Megapixel und 12.000 px je Seite; Senden höchstens 10 Anfragen je Minute, IP und Worker.
+
+## JSON-Dateien
+
+Ein Ticket und jede Antwort können genau eine JSON-Datei mitsenden, zum Beispiel den MQTT-Debug-Export
+der Druckerseite („Als Datei speichern“ der Debug-Konsole). Erlaubt für alle Ticket-Typen.
+
+- Multipart-Feld `data_file` neben `payload` und `screenshots`, höchstens eine Datei je Anfrage,
+  höchstens 2 MB, UTF-8, Inhalt ein JSON-Objekt oder eine Liste (ein bloßer String oder eine Zahl ist ungültig).
+- DB-Fehler: `413 data_file_too_large`, `422 data_file_invalid`, `422 too_many_data_files`.
+  FilaMan prüft vorher selbst und gibt dieselben Codes an die Oberfläche weiter.
+- FilaMan schwärzt die Datei auf dem Server, bevor sie gespeichert oder gesendet wird: Schlüssel, die nach
+  Geheimnis aussehen (Wortvergleich, auch camelCase: Seriennummer, `sn`, `dev_id`, Zugangscode, IP, MAC,
+  Host, User, E-Mail, Token, Passwort), werden zu `***`. In allen Texten greift dieselbe Maskierung wie beim Log
+  (IP, MAC, Seriennummern, bekannte Plugin-Geheimnisse), dazu `device/<serial>/…` → `device/***/…`.
+  Danach wird kompakt neu serialisiert (und bleibt höchstens 2 MB). `snow`, `tray_now`, `info` und
+  Versionen wie `01.01.03.00` bleiben unverändert.
+- Entwurf (DB nicht erreichbar): die geschwärzte Datei liegt wie Screenshots in `DATA_DIR/support_attachments`,
+  wird beim erneuten Senden mitgeschickt und mit dem Entwurf gelöscht.
+- Antwort der DB: Ticket und jede Nachricht tragen die Liste `data_files` (immer vorhanden, ggf. leer) mit
+  Einträgen `{id, kind: "data_file", filename, size_bytes, created_at}`; `attachments` enthält nur Screenshots.
+  FilaMan liest als Rückfall auch `attachments[]` mit `kind == "data_file"` (fehlendes `kind` = Screenshot).
+- Abruf: `GET /api/v1/support/tickets/{id}/attachments/{attachment_id}` → `application/json` mit
+  `Content-Disposition: attachment`. FilaMan reicht die Datei nach der Absenderprüfung durch.
+- Ticket-Detail-API von FilaMan: Dateien stehen in `attachments`/`messages[].attachments` mit
+  `kind: "data_file"`, `filename`, `size_bytes` und `url` (FilaMan-Proxy); Screenshots haben `kind: "screenshot"`.

@@ -48,7 +48,8 @@ describe('placeHandbookButton', () => {
     page('<header><h1>Plugins</h1></header><dialog><header data-help-slot><h2>Browse Plugins</h2></header></dialog>', '/admin/system')
     const link = placeHandbookButton()!
     placeDialogHelpButtons()
-    expect(link.previousElementSibling?.tagName).toBe('H1')
+    expect(link.previousElementSibling?.classList.contains('fm-news-btn')).toBe(true)
+    expect(link.previousElementSibling?.previousElementSibling?.tagName).toBe('H1')
     expect(document.querySelectorAll('dialog .fm-help-btn')).toHaveLength(1)
   })
 
@@ -86,7 +87,8 @@ describe('dialog help buttons', () => {
     const link = buttons[0] as HTMLAnchorElement
     expect(link.hidden).toBe(false)
     expect(link.parentElement!.className).toBe('fm-header-actions')
-    expect(link.nextElementSibling!.hasAttribute('data-dialog-close')).toBe(true)
+    expect(link.previousElementSibling).toBeNull()
+    expect(link.nextElementSibling!.className).toBe('save')
     expect(link.href).toBe('https://docu.filaman.app/Docs/De/07-Spulen#rfid-tags-einer-spule')
   })
 
@@ -98,6 +100,20 @@ describe('dialog help buttons', () => {
     setLang('en')
     link.dispatchEvent(new Event('pointerdown'))
     expect(link.href).toBe('https://docu.filaman.app/Docs/En/08-Locations')
+  })
+
+  it('never lands between text buttons, also with only a Cancel button', () => {
+    page('<dialog><header class="fm-section-header fm-form-dialog-header"><h2>T</h2><div class="fm-header-actions"><button data-dialog-close>Cancel</button></div></header></dialog>')
+    placeDialogHelpButtons()
+    const link = document.querySelector('.fm-help-btn--dialog')!
+    expect(link.previousElementSibling).toBeNull()
+  })
+
+  it('appends after content that does not start with a button', () => {
+    page('<dialog><div data-help-slot><span>changed</span><button>Save</button></div></dialog>')
+    placeDialogHelpButtons()
+    const link = document.querySelector('.fm-help-btn--dialog')!
+    expect(link.nextElementSibling).toBeNull()
   })
 
   it('inserts left of a lone close button and honours data-help-slot', () => {

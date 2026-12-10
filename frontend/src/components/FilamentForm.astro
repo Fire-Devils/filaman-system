@@ -147,6 +147,11 @@ type InputAttributes = HTMLAttributes<'input'>
                 </div>
               </div>
             </div>
+            <div id="selected-color-rename" class="filament-selected-colors" hidden>
+              <h3 id="selected-color-rename-title" data-i18n="filaments.selectedColor">Selected Color</h3>
+              <div id="selected-color-rename-list" class="filament-selected-colors-list"></div>
+              <p class="filament-optional" data-i18n="filaments.renameColorHint">Applies to all filaments with this color.</p>
+            </div>
             <div class="filament-color-picker filament-required-field" data-dirty-key="colors">
               <div id="existing-color-picker" class="filament-existing-color-picker">
                 <div class="filament-color-picker-heading">
@@ -379,6 +384,10 @@ type InputAttributes = HTMLAttributes<'input'>
   .filament-form-number > input[type="number"] { margin-left: auto; }
   .filament-range-inputs input[type="number"] { width: calc(6ch + 16px); }
 
+  :global(.filament-selected-colors-list) { display: grid; gap: 6px; margin: 6px 0; }
+  :global(.filament-selected-color-row) { display: flex; align-items: center; gap: 8px; }
+  :global(.filament-selected-color-row .fm-color-swatch) { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--border); display: inline-block; }
+  :global(.filament-selected-color-row .fm-input) { flex: 1; min-width: 0; }
   .filament-color-dialog-overlay { padding: 16px; }
   .filament-color-dialog-overlay .filament-color-dialog {
     width: min(600px, calc(100vw - 32px));
@@ -510,7 +519,7 @@ type InputAttributes = HTMLAttributes<'input'>
     font-size: .78rem;
   }
   :global(#filament-color-dialog .fm-header-color-modes button) { gap: 3px; padding-inline: 2px; font-size: .62rem; }
-  :global(#filament-color-dialog .fm-header-color-neutral-swatch) { flex: 0 0 12px; width: 12px; height: 12px; }
+  :global(#filament-color-dialog) { --color-preset-dot: 12px; }
 
   @media (min-width: 900px) {
     .filament-color-dialog-overlay .filament-color-dialog { transform: translateX(150px); }

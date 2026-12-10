@@ -32,7 +32,8 @@
     "reportProblem": "Report a problem",
     "printJobs": "Print Jobs",
     "analytics": "Analytics",
-    "archive": "Archive"
+    "archive": "Archive",
+    "news": "News"
   },
   "theme": {
     "colorMode": "Color mode",
@@ -43,6 +44,7 @@
   },
   "common": {
     "clearSelection": "Clear selection",
+    "invalidValue": "Please check your entries. At least one value is invalid.",
     "default": "Default",
     "save": "Save",
     "select": "Select...",
@@ -350,6 +352,8 @@
     "langEn": "English",
     "langDe": "Deutsch",
     "langFr": "Français",
+    "langRu": "Русский",
+    "langUk": "Українська",
     "saveProfile": "Save Profile",
     "profileSaved": "Profile saved successfully",
     "profileFailed": "Failed to save profile",
@@ -536,6 +540,13 @@
     "clearFilters": "Clear Filters",
     "visualColorFilter": "Visual Color Filter",
     "selectExistingFilamentColor": "Select Existing Filament Color",
+    "selectedColor": "Selected Color",
+    "selectedColors": "Selected Colors",
+    "renameColor": "Rename",
+    "colorRenamed": "Color name saved",
+    "colorRenameFailed": "Color could not be renamed",
+    "colorNameExists": "A color with this name and hex code already exists.",
+    "renameColorHint": "Applies to all filaments with this color.",
     "selectExistingFilamentColors": "Select Existing Filament Colors",
     "clickSelectionOrder": "Click in selection order",
     "optional": "optional",
@@ -618,7 +629,8 @@
     "confirmCascadeDelete": "This filament still has associated spools. Are you sure you want to delete this filament along with all its spools? This action cannot be undone!",
     "failedDelete": "Failed to delete filament",
     "groupByManufacturer": "Group by Manufacturer",
-    "filamentsInGroup": "{count} filament(s)",
+    "filamentsInGroupOne": "{count} filament",
+    "filamentsInGroup": "{count} filaments",
     "selectLoaded": "Select loaded filaments",
     "deselectLoaded": "Deselect loaded filaments",
     "bulkSelected": "{count} filament(s) selected",
@@ -634,6 +646,7 @@
     "bulkConfirmDeleteForce": "Also delete all associated spools permanently. This cannot be undone.",
     "bulkSuccess": "{count} filament(s) updated successfully",
     "bulkDeleteSuccess": "{count} filament(s) deleted successfully",
+    "bulkDeleteIncomplete": "Deleted {count} filament(s). {skipped} could not be deleted. If a filament still has spools, retry with the option to delete its spools.",
     "bulkError": "Bulk operation failed",
     "colPrice": "Price",
     "colMfrColor": "Mfr. Color",
@@ -649,11 +662,14 @@
   "spools": {
     "title": "Spools",
     "hideSealed": "Hide sealed spools",
+    "remainingWeightUnknown": "Remaining weight unknown",
+    "remainingWeightPartial": "{weight} known · {count} unknown",
     "groupRemaining": "Remaining weight of the spools shown",
     "addSpool": "Add Spool",
-    "addSpoolFromEmpty": "From Empty Spool",
+    "addSpoolFromEmpty": "Reuse Empty Spool",
     "selectEmptySpoolTitle": "Select Empty Spool",
-    "selectEmptySpoolLabel": "Select an empty spool as a template. Spool properties will be transferred.",
+    "selectEmptySpoolLabel": "Continue to copy this spool’s empty weight, dimensions, material, and RFID tags into the new spool form. The original record is archived when you continue.",
+    "reuseEmptySpoolError": "Could not prepare the empty spool for reuse. Check that you can access and archive it, then try again.",
     "noEmptySpools": "No empty spools available",
     "newSpool": "New Spool",
     "createSpool": "Create Spool",
@@ -679,6 +695,9 @@
     "initialWeightPlaceholder": "e.g. 1250",
     "emptySpoolWeight": "Empty Spool Weight (g)",
     "emptySpoolWeightLabel": "Empty Spool Weight",
+    "currentWeightLabel": "Current weight (weighed, with spool)",
+    "currentWeightHint": "Leave empty if the spool is full.",
+    "currentWeightNeedsEmpty": "Enter the empty spool weight so the remaining weight can be calculated from the current weight.",
     "emptySpoolWeightPlaceholder": "e.g. 250",
     "spoolCoreWeight": "Core / Adapter Weight (g)",
     "spoolCoreWeightLabel": "Core / Adapter Weight",
@@ -759,6 +778,34 @@
     "undoSpoolFull": "Undo",
     "undoSpoolFullConfirm": "Undo \"spool full\"? Empty spool weight and remaining weight will be restored to their previous values.",
     "undoSpoolFullFailed": "Undo failed",
+    "undoFromHere": "Undo from here",
+    "undoAllEvents": "Undo all events",
+    "undoEventsConfirm": "Undo",
+    "undoWillUndo": "{count} event(s) will be undone:",
+    "undoBefore": "Now",
+    "undoAfter": "After",
+    "undoNothing": "There is nothing to undo.",
+    "undoOverridesHint": "Optional: set the state the spool should have afterwards. Empty fields are worked out from the history.",
+    "undoStartWeight": "Starting remaining weight (g)",
+    "undoStartStatus": "Starting status",
+    "undoStartStatusKeep": "Work out from history",
+    "undoErrors_history_changed": "A new event arrived in the meantime. The preview was reloaded. Check it and confirm again.",
+    "undoErrors_untracked_change": "The spool was changed in between without an event. Nothing was undone.",
+    "undoErrors_not_reversible": "An older event was written before change tracking and cannot be undone on its own. You can only undo all events.",
+    "undoErrors_overrides_need_all": "Starting weight and starting status only work when undoing all events.",
+    "undoErrors_weight_not_derivable": "The remaining weight cannot be worked out from the old events. Enter a starting remaining weight.",
+    "undoErrors_status_missing": "The stored status no longer exists.",
+    "undoErrors_status_not_found": "This status does not exist.",
+    "undoErrors_event_not_found": "The event was not found. Reload the page.",
+    "undoErrors_confirmation_required": "Please confirm the undo.",
+    "undoErrors_forbidden": "You do not have permission for this.",
+    "undoErrors_generic": "Undo failed.",
+    "undoWarnings_location_missing": "A previous location has been deleted since. The spool will have no location afterwards.",
+    "undoWeightSource_recorded": "The weight is restored exactly from the stored values.",
+    "undoWeightSource_deltas": "The weight is estimated from the consumption bookings.",
+    "undoWeightSource_initial": "The weight is estimated from the starting weight of the spool.",
+    "undoWeightSource_override": "The weight is set to your value.",
+    "undoWeightSource_unchanged": "The weight stays unchanged.",
     "spoolFullTaraChange": "Tare: {old} → {new}",
     "spoolFullUndone": "undone",
     "spoolFullTaraNone": "–",
@@ -776,6 +823,9 @@
     "newStatus": "New Status *",
     "newLocation": "New Location",
     "lowThresholdLabel": "Low Threshold",
+    "refillLabel": "Refill (without spool)",
+    "refillBadge": "Refill",
+    "refillHint": "The filament comes without its own spool. Enter the empty weight of the spool you will mount it on. Stock is counted as usual.",
     "emptySpool": "Empty Spool",
     "statusNew": "New",
     "statusOpened": "Opened",
@@ -790,7 +840,8 @@
     "allMaterials": "All Materials",
     "groupByFilament": "Group by Filament",
     "noResults": "No spools match the current filters.",
-    "spoolsInGroup": "{count} spool(s)",
+    "spoolsInGroupOne": "{count} spool",
+    "spoolsInGroup": "{count} spools",
     "manageCustomFields": "Manage Custom Fields",
     "editSpool": "Edit Spool",
     "saveSpool": "Save Spool",
@@ -928,13 +979,14 @@
     "editRgbColor": "Edit RGB color",
     "name": "Name",
     "hexCode": "Hex Code",
-    "usage": "Usage",
-    "usedIn": "{count} filament assignments",
-    "usedInFilaments": "{count} filament assignments",
-    "showSpools": "Show spools",
+    "filaments": "Filaments",
+    "spools": "Spools",
+    "showFilaments": "Show filaments with this color",
+    "showSpools": "Show spools with this color",
     "noColors": "No colors found.",
     "failedLoad": "Failed to load colors",
     "failedSave": "Failed to save color",
+    "colorExists": "A color with this name and hex code already exists.",
     "failedDelete": "Failed to delete color",
     "confirmDelete": "Are you sure you want to delete this color?",
     "inUseWarning": "This color is used by filaments and cannot be deleted. Replace it on those filaments or merge it into another color first."
@@ -1045,6 +1097,12 @@
     "debugConsole": "Debug Console",
     "debugConsoleTitle": "MQTT Debug Console",
     "clearLog": "Clear",
+    "debugPause": "Pause",
+    "debugResume": "Resume",
+    "debugExport": "Save as file",
+    "debugExportHint": "You can attach this file to a ticket in the support.",
+    "debugExportHintLink": "Go to support",
+    "debugPausedHint": "Paused – {count} new messages",
     "noDebugMessages": "No messages yet",
     "incoming": "IN",
     "outgoing": "OUT",
@@ -1060,9 +1118,15 @@
     "externalSlot": "External Spool",
     "slotOccupied": "Occupied",
     "slotEmpty": "Empty",
+    "slotActive": "active",
     "nozzleDiameter": "Nozzle diameter",
     "nozzleHardened": "Hardened nozzle",
     "nozzleHardenedUnknown": "Unknown",
+    "consumptionBy": "Consumption booked by",
+    "consumptionAuto": "Automatic",
+    "consumptionPrinter": "Printer",
+    "consumptionFilaman": "FilaMan",
+    "consumptionHint": "Decides who deducts the filament when a print job is confirmed. Automatic takes measured values if the printer has already booked consumption.",
     "modelSearch": "Search printer model",
     "modelSearchPlaceholder": "e.g. Bambu Lab X1 Carbon",
     "modelNotListedHint": "Not in the list? Enter manufacturer and model below.",
@@ -1183,6 +1247,7 @@
     "profilePickerNozzleMmNozzle": "{size} mm nozzle"
   },
   "locations": {
+    "locationCount": "{count} locations",
     "title": "Locations",
     "addLocation": "Add Location",
     "editLocation": "Edit Location",
@@ -1197,14 +1262,12 @@
     "typeManagedHint": "This AMS slot is managed by a printer driver. Its type cannot be changed.",
     "identifierManaged": "The printer driver sets this identifier.",
     "type": "Type",
-    "filterType": "Type",
-    "hideDriverManaged": "Hide Driver Managed",
-    "filterAll": "All types",
+    "driverManaged": "Driver managed",
     "typeNone": "No type",
     "selectTypePlaceholder": "Choose a type…",
     "typeWriteIn": "Other (write in)…",
     "typeWriteInPlaceholder": "New type name",
-    "noMatches": "No locations of this type.",
+    "noMatches": "No locations match these filters.",
     "selectShown": "Select shown locations",
     "selectLocation": "Select {name}",
     "bulkSelected": "{count} location(s) selected",
@@ -1768,7 +1831,12 @@
     "mcpCopied": "Copied",
     "mcpCopyFailed": "Copy failed – select the text manually",
     "mcpOtherClients": "Other clients (e.g. n8n, LM Studio, Open WebUI): transport \"Streamable HTTP\", the server address above and the header \"Authorization: ApiKey <API-KEY>\".",
-    "mcpWebLimitation": "Web connectors in claude.ai or ChatGPT need an OAuth sign-in and a public HTTPS address. This is not supported yet; use a desktop or command-line client instead."
+    "mcpWebLimitation": "Web connectors in claude.ai or ChatGPT need an OAuth sign-in and a public HTTPS address. This is not supported yet; use a desktop or command-line client instead.",
+    "newsTitle": "News",
+    "newsEnabled": "Show news from the FilaMan-DB",
+    "newsEnabledHint": "FilaMan fetches announcements (new features, plugins, important notices) from the FilaMan-DB. The request carries no data about your installation. Off: nothing is fetched and the News page stays empty.",
+    "newsStatsEnabled": "Anonymously report which news were shown and read",
+    "newsStatsEnabledHint": "Only a random value per news item is sent, so the FilaMan-DB can count how many installations saw and read it. It contains no data about your installation, your users or your inventory. Only applies while news are shown."
   },
   "changelog": {
     "title": "Changelog",
@@ -1895,6 +1963,7 @@
     "failedLoad": "Failed to load spool events"
   },
   "printJobs": {
+    "printCount": "{count} prints",
     "title": "Print Jobs",
     "logPrint": "Log print",
     "newProject": "New project",
@@ -1941,6 +2010,7 @@
     "printSucceeded": "Print succeeded",
     "completeTitle": "Complete print",
     "completeHint": "Adjust the grams actually used per spool. They are deducted from the spools.",
+    "completeMeasuredHint": "The printer has already booked the consumption. FilaMan takes the measured values and deducts nothing more.",
     "invalidWeight": "Please enter valid grams",
     "invalidForm": "Please enter a name and a spool with grams for each line",
     "description": "Description",
@@ -2855,6 +2925,20 @@
     "frameTitle": "Plugin page",
     "notFound": "This plugin page is not available."
   },
+  "grouping": {
+    "groupBy": "Group by {column}",
+    "groupedBy": "Grouped by {column}",
+    "remove": "Remove grouping by {column}",
+    "color": {
+      "black": "Black",
+      "white": "White",
+      "grey": "Grey",
+      "multicolor": "Multicolor",
+      "other": "Other",
+      "clear": "Clear",
+      "none": "No color"
+    }
+  },
   "filters": {
     "triadicMarks": "Triadic (2 marks)",
     "colorHarmony": "Color harmony",
@@ -2930,6 +3014,8 @@
     "notSorted": "not sorted"
   },
   "printerSetup": {
+    "originalLocation": "Location before loading",
+    "noLocation": "No location",
     "driverLabel": "Driver",
     "profilesTitle": "Slicer profiles",
     "driverDisabled": "Driver disabled",
@@ -3252,6 +3338,7 @@
     "title": "Send to FilaMan-DB",
     "send": "Send to FilaMan-DB",
     "sendUpdate": "Send update",
+    "notSendable": "This item cannot be sent to the FilaMan-DB right now.",
     "bulkSend": "Send to FilaMan-DB",
     "bulkChecking": "Checking {done} of {total} …",
     "bulkIntro": "{send} of {total} items can be sent.",
@@ -3278,22 +3365,27 @@
     "bulkMatchApply": "Apply selected ({count})",
     "bulkMatchProgress": "Applying {done} of {total} …",
     "bulkMatchDone": "Applied: {done}, failed or not sent: {failed}",
+    "compare": {
+      "summary": "Compare",
+      "loading": "Loading entry …",
+      "loadFailed": "The full entry could not be loaded. Only the short details are shown.",
+      "remote": "FilaMan-DB",
+      "local": "Your entry",
+      "differs": "Differs",
+      "adopt": "Adopt FilaMan-DB value",
+      "adoptHint": "Without a tick your values stay unchanged. With a tick the FilaMan-DB value is copied into your filament when you link it.",
+      "field": {
+        "manufacturer": "Manufacturer",
+        "material": "Material",
+        "name": "Name",
+        "sku": "SKU",
+        "score": "Match"
+      }
+    },
     "bulkMatch": {
       "cancelled": "Cancelled before anything was checked.",
       "unlink": "Unlink",
       "dismiss": "Reject",
-      "details": "Details",
-      "detailsLoading": "Loading details …",
-      "detailsRemote": "FilaMan-DB",
-      "detailsLocal": "Local",
-      "field": {
-        "manufacturer": "Manufacturer",
-        "material": "Material",
-        "color_name": "Color name",
-        "color_hex": "Color (hex)",
-        "diameter_mm": "Diameter (mm)",
-        "score": "Match score"
-      },
       "progress": "{done} of {total} checked …",
       "cancel": "Cancel",
       "allLinked": "Everything is already linked: nothing to match.",
@@ -3380,6 +3472,9 @@
       "implausible_value": "Implausible value"
     },
     "errors": {
+      "filament_protected": "This filament is protected from FilaMan-DB sync. No values can be adopted.",
+      "adopt_field_invalid": "This field cannot be adopted from the FilaMan-DB.",
+      "adopt_value_invalid": "The FilaMan-DB value does not fit your filament (for example a temperature range). Adopt minimum and maximum together.",
       "already_submitted": "Another user has already submitted this item. The submission is still pending.",
       "link_dead": "The linked entry no longer exists in the FilaMan-DB. Please relink or unlink it.",
       "contribution_not_withdrawable": "This submission can no longer be withdrawn.",
@@ -3592,7 +3687,8 @@
       "disconnected": "Earlier connection",
       "unread": "New reply",
       "draftMessages": "Unsent replies: {n}",
-      "draftMessage": "Draft, not sent"
+      "draftMessage": "Draft, not sent",
+      "aiReply": "Automatic AI reply"
     },
     "create": {
       "heading": "New ticket",
@@ -3617,6 +3713,7 @@
     },
     "counter": "{n}/{max}",
     "screenshots": {
+      "pasteHint": "Or paste a screenshot with Cmd/Ctrl+V.",
       "label": "Screenshots (optional)",
       "hint": "Up to {count} images, {mb} MB each. PNG, JPEG and WebP are allowed.",
       "remove": "Remove screenshot {name}",
@@ -3626,6 +3723,19 @@
         "type": "\"{name}\" is not a PNG, JPEG or WebP image.",
         "size": "\"{name}\" is larger than {mb} MB.",
         "count": "\"{name}\" was not added: at most {count} images are allowed."
+      }
+    },
+    "dataFile": {
+      "label": "Attach a JSON file (optional)",
+      "hint": "e.g. the file from \"Save as file\" in the debug console. Serial numbers, credentials and IP addresses are masked before sending.",
+      "choose": "Choose JSON file",
+      "removeShort": "Remove",
+      "chosen": "{name} ({size})",
+      "rejected": {
+        "name": "\"{name}\" is not a .json file.",
+        "size": "\"{name}\" is larger than {mb} MB.",
+        "empty": "\"{name}\" is empty.",
+        "json": "\"{name}\" does not contain valid JSON (object or list)."
       }
     },
     "logs": {
@@ -3720,6 +3830,9 @@
       "resetDone": "The support connection has been set up again."
     },
     "error": {
+      "data_file_too_large": "The JSON file is larger than 2 MB.",
+      "data_file_invalid": "The JSON file is not valid JSON (object or list, UTF-8).",
+      "too_many_data_files": "Only one JSON file is allowed.",
       "support_key_invalid": "FilaMan-DB rejects the support connection (invalid key).",
       "support_key_undecryptable": "The stored support key cannot be read.",
       "keyInvalidAdmin": "As an admin you can set the connection up again. Existing tickets are then only shown locally.",
@@ -3763,6 +3876,29 @@
       "adminAppSettings": "App settings",
       "adminSpoolmanImport": "Spoolman import",
       "contents": "Other / table of contents"
+    }
+  },
+  "news": {
+    "title": "News",
+    "markAllRead": "Mark all as read",
+    "empty": "No news right now.",
+    "unread": "New",
+    "loadFailed": "News could not be loaded.",
+    "disabled": "News are switched off. An administrator can turn them on under Admin > Application Settings.",
+    "openLink": "Learn more",
+    "dismiss": "Dismiss",
+    "banner": {
+      "label": "Important news"
+    },
+    "nav": {
+      "unread": "{n} unread",
+      "withCount": "News ({n} unread)"
+    },
+    "type": {
+      "info": "Info",
+      "plugin": "Plugin",
+      "release": "Release",
+      "important": "Important"
     }
   }
 }

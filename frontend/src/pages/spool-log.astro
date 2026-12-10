@@ -7,8 +7,6 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
 <Layout panel="spool-log" title="FilaMan - Spool Log">
   <style is:global>
     #spool-log-table :is(.col-spool-id, .col-filament) a { color: var(--accent); font-weight: 500; }
-    #spool-log-table th { border-inline-end: 1px solid var(--border); }
-    #spool-log-table th:last-child { border-inline-end: 0; }
     #spool-log-table td.col-event-type .fm-pill { white-space: nowrap; overflow-wrap: normal; }
     #spool-log-table td.col-event-at { font-variant-numeric: tabular-nums; white-space: nowrap; }
     .fm-inventory-table[data-compact] #spool-log-table th.col-filament { min-inline-size: 9rem; }
@@ -22,13 +20,14 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
     <h1 data-i18n="spoolLog.title">Spool Log</h1>
   </div>
 
-  <div class="filter-bar">
-    <div class="fm-filter-search-wrap">
-      <input type="search" id="filter-search" class="fm-input fm-input-search" data-i18n-placeholder="spoolLog.searchPlaceholder" data-i18n-aria-label="spoolLog.searchPlaceholder" aria-label="Search spool log" placeholder="Search spool, material, manufacturer or note…" maxlength="200" />
-      <button id="filter-search-clear" class="fm-filter-search-clear" type="button" aria-label="Clear search" title="Clear search" data-i18n-aria-label="common.clearSearch" data-i18n-title="common.clearSearch">&times;</button>
+  <InventoryTableToolbar>
+    <div class="fm-inventory-query">
+      <div class="fm-filter-search-wrap">
+        <input type="search" id="filter-search" class="fm-input fm-input-search" data-i18n-placeholder="spoolLog.searchPlaceholder" data-i18n-aria-label="spoolLog.searchPlaceholder" aria-label="Search spool log" placeholder="Search spool, material, manufacturer or note…" maxlength="200" />
+        <button id="filter-search-clear" class="fm-filter-search-clear" type="button" aria-label="Clear search" title="Clear search" data-i18n-aria-label="common.clearSearch" data-i18n-title="common.clearSearch">&times;</button>
+      </div>
     </div>
-  </div>
-  <InventoryTableToolbar />
+  </InventoryTableToolbar>
 
   <div class="fm-card fm-table-scroll fm-inventory-table">
     <table id="spool-log-table" class="fm-table fm-admin-table">
@@ -62,6 +61,7 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
     import { toColorSwatchBackground } from '../lib/colors'
     import { escapeHtml } from '../lib/extra-fields'
     import { bindTableFilterControls, initHeaderColumnFilters, isColumnFilterActive, syncHeaderSortButtons, type ColumnFilterValue, type HeaderFilterDefinition } from '../lib/table-column-filters'
+    import { initColumnReorder } from '../lib/column-reorder'
     import { mountPanel } from '../lib/panel-navigation'
     import { eventTypeLabel, getEventTypeStyle } from '../lib/spool-event-style'
     import { initInventoryScroll, inventoryApiPages } from '../lib/inventory-scroll'
@@ -83,8 +83,10 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
     let columnFilters: Record<string, ColumnFilterValue> = {}
     const table = document.querySelector<HTMLTableElement>('#spool-log-table')!
     const tbody = table.tBodies[0]
+    const orderStorageKey = 'filaman-column-order-spool-log'
+    const reorder = initColumnReorder({ tableSelector: '#spool-log-table', storageKey: orderStorageKey, signal: panelSignal })
     const list = initInventoryScroll<LogEvent>(tbody, 'spoolLog.eventCount', renderEvents, () => {
-      table.dispatchEvent(new Event('filaman:columns-changed'))
+      reorder.applyOrder()
     }, panelSignal, () => ({
       columns: columnFilters, sort: { key: sortKey, direction: sortDirection },
     }))
@@ -98,10 +100,12 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
       const params = new URLSearchParams({ sort_by: sortKey, sort_order: sortDirection, include_filament_name: 'true' })
       const search = (document.getElementById('filter-search') as HTMLInputElement).value.trim()
       if (search) params.set('search', search)
-      if (Object.keys(columnFilters).length) {
-        params.set('filters', JSON.stringify(columnFilters))
+      const { colors, ...typedFilters } = columnFilters
+      if (Object.keys(typedFilters).length) {
+        params.set('filters', JSON.stringify(typedFilters))
         params.set('timezone_name', Intl.DateTimeFormat().resolvedOptions().timeZone)
       }
+      if (colors) params.set('color_filter', JSON.stringify(colors))
       try {
         await list.load(inventoryApiPages<LogEvent>('/api/v1/spools/all-events', params), reset)
       } catch (error) {
@@ -146,8 +150,8 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
             <time datetime="${escapeHtml(e.event_at)}">${new Date(e.event_at).toLocaleDateString()}<br />${new Date(e.event_at).toLocaleTimeString()}</time>
           </td>
           <td class="col-weight" style="font-variant-numeric: tabular-nums;">
-            ${e.measured_weight_g !== null ? e.measured_weight_g + ' g' : ''}
-            ${e.delta_weight_g !== null ? (e.delta_weight_g > 0 ? '+' : '') + e.delta_weight_g + ' g' : ''}
+            ${e.measured_weight_g !== null ? formatLogWeight(e.measured_weight_g) + ' g' : ''}
+            ${e.delta_weight_g !== null ? (e.delta_weight_g > 0 ? '+' : '') + formatLogWeight(e.delta_weight_g) + ' g' : ''}
           </td>
           <td class="col-note" style="color: var(--text-muted);">${escapeHtml(e.note) || '-'}</td>
         </tr>
@@ -173,6 +177,11 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
       }).join('')
     }
 
+    // Verbrauchswerte kommen als Rohwert mit vielen Nachkommastellen (Ticket #14).
+    function formatLogWeight(value: number) {
+      return value.toLocaleString(undefined, { maximumFractionDigits: 2 })
+    }
+
     function renderMfrColorCell(
       colors: EventColor[] | null | undefined,
       manufacturerColorName: string | null | undefined
@@ -189,6 +198,11 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
       updateFilterReset()
       void loadEvents(true)
     }
+    function applyColumnFilter(key: string, value: ColumnFilterValue) {
+      if (isColumnFilterActive(value)) columnFilters[key] = value
+      else delete columnFilters[key]
+      applyFilters()
+    }
     const definitions: HeaderFilterDefinition[] = [
       ['spool', 'spoolLog.spool', 'col-spool-id', 'number'],
       ['filament', 'spools.filament', 'col-filament', 'text'],
@@ -203,20 +217,24 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
     ].map(([key, label, column, type]) => ({
       key, label: t(label), columnSelector: `th.${column}`, type: type as 'text' | 'number' | 'date',
       initialValue: columnFilters[key],
-      onApply(value: ColumnFilterValue) {
-        if (isColumnFilterActive(value)) columnFilters[key] = value
-        else delete columnFilters[key]
-        applyFilters()
-      },
+      onApply: (value: ColumnFilterValue) => applyColumnFilter(key, value),
     }))
     const columns = definitions.filter(definition => definition.key !== 'spool').map(({ columnSelector, label }) => ({
       key: columnSelector.slice('th.col-'.length), label,
     }))
-    const headerFilters = initHeaderColumnFilters(table, definitions, panelSignal)
+    const headerFilters = initHeaderColumnFilters(table, [...definitions, {
+      key: 'colors',
+      label: t('filters.colorFilter'),
+      columnSelector: 'th.col-mfr-color',
+      type: 'color',
+      disclosureOf: 'mfr_color',
+      initialValue: columnFilters.colors,
+      onApply: value => applyColumnFilter('colors', value),
+    }], panelSignal)
     initColumnPicker({
       signal: panelSignal, storageKey: 'filaman-columns-spool-log',
       defaultVisible: columns.map(({ key }) => key), compactVisible: ['filament', 'manufacturer', 'material', 'event-type', 'event-at'],
-      groups: [{ columns }], btnId: 'btn-columns', dropdownId: 'columns-dropdown', resetLabel: t('common.columnsReset'),
+      groups: [{ columns }], btnId: 'btn-columns', dropdownId: 'columns-dropdown', resetLabel: t('common.columnsReset'), orderStorageKey, onReset: reorder.resetOrder,
     })
     function syncSort() {
       table.querySelectorAll('th[data-sort]').forEach(cell => {

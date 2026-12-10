@@ -946,3 +946,35 @@ async def test_adopt_rejects_mismatched_tokens_per_color(auth_client, db_session
         {'color_id': named_id, 'token': token, 'name': 'Crimson'}, {'color_id': named_id, 'token': 'f' * 64, 'name': 'RED'},
     ]})
     assert response.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_patch_color_to_duplicate_name_and_hex_returns_409(auth_client, db_session):
+    client, csrf = auth_client
+    a = Color(name='Dup', hex_code='#112233')
+    b = Color(name='Other', hex_code='#112233')
+    db_session.add_all([a, b])
+    await db_session.commit()
+    response = await client.patch(f'/api/v1/colors/{b.id}', headers={'X-CSRF-Token': csrf}, json={'name': 'Dup'})
+    assert response.status_code == 409, response.text
+    assert response.json()['detail']['code'] == 'color_exists'
+
+
+@pytest.mark.asyncio
+async def test_patch_color_with_own_unchanged_name_succeeds(auth_client, db_session):
+    client, csrf = auth_client
+    a = Color(name='Same', hex_code='#445566')
+    db_session.add(a)
+    await db_session.commit()
+    response = await client.patch(f'/api/v1/colors/{a.id}', headers={'X-CSRF-Token': csrf}, json={'name': 'Same'})
+    assert response.status_code == 200, response.text
+
+
+@pytest.mark.asyncio
+async def test_post_duplicate_color_returns_409(auth_client, db_session):
+    client, csrf = auth_client
+    db_session.add(Color(name='Posted', hex_code='#778899'))
+    await db_session.commit()
+    response = await client.post('/api/v1/colors', headers={'X-CSRF-Token': csrf}, json={'name': 'Posted', 'hex_code': '#778899'})
+    assert response.status_code == 409, response.text
+    assert response.json()['detail']['code'] == 'color_exists'

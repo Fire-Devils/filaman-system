@@ -33,6 +33,7 @@ import FormSection from '../../components/FormSection.astro'
           <option value="PLN">PLN — Polish Zloty</option>
           <option value="CZK">CZK — Czech Koruna</option>
           <option value="BRL">BRL — Brazilian Real</option>
+          <option value="UAH">UAH — Ukrainian Hryvnia</option>
         </select>
     </FormSection>
     <FormSection titleKey="admin.rfidSettingsTitle" title="RFID Settings">
@@ -67,6 +68,18 @@ import FormSection from '../../components/FormSection.astro'
         <option value="bambu" data-i18n="admin.slicerFallbackBambu">Bambu profile (Bambu PLA Basic, PETG Basic, …)</option>
       </select></div>
       <p class="fm-field-hint"><span data-i18n="admin.slicerFallbackHintPre">Choose</span> <strong data-i18n="admin.slicerFallbackHintStrong">Bambu profile</strong> <span data-i18n="admin.slicerFallbackHintPost">if you prefer Bambu's own material profiles for third-party filament instead of the bland Generic ones. Falls back to Generic for materials without a Bambu-brand equivalent.</span></p>
+    </FormSection>
+    <FormSection titleKey="admin.newsTitle" title="News">
+      <div class="fm-settings-row">
+        <label for="news-enabled" data-i18n="admin.newsEnabled">Show news from the FilaMan-DB</label>
+        <label class="fm-toggle"><input type="checkbox" id="news-enabled" /><span class="fm-toggle-slider"></span></label>
+        <p class="fm-field-hint" data-i18n="admin.newsEnabledHint">FilaMan fetches announcements (new features, plugins, important notices) from the FilaMan-DB. The request carries no data about your installation. Off: nothing is fetched and the News page stays empty.</p>
+      </div>
+      <div class="fm-settings-row">
+        <label for="news-stats-enabled" data-i18n="admin.newsStatsEnabled">Anonymously report which news were shown and read</label>
+        <label class="fm-toggle"><input type="checkbox" id="news-stats-enabled" /><span class="fm-toggle-slider"></span></label>
+        <p class="fm-field-hint" data-i18n="admin.newsStatsEnabledHint">Only a random value per news item is sent, so the FilaMan-DB can count how many installations saw and read it. It contains no data about your installation, your users or your inventory. Only applies while news are shown.</p>
+      </div>
     </FormSection>
     <FormSection titleKey="admin.mcpTitle" title="AI Assistants (MCP)" class="fm-settings-wide" id="mcp-title">
       <p class="fm-field-hint" data-i18n="admin.mcpDesc">Provides an MCP server at /mcp so AI assistants (Claude, Cursor, VS Code, Codex, Gemini …) can query FilaMan. Sign-in works only with an API key, and the key's permissions apply.</p>
@@ -267,6 +280,8 @@ import FormSection from '../../components/FormSection.astro'
       const spoolFullTaraMaxInput = document.getElementById('spool-full-tara-max') as HTMLInputElement
       const spoolFullThresholdInput = document.getElementById('spool-full-threshold') as HTMLInputElement
       const bambuUnmatchedFallbackSelect = document.getElementById('bambu-unmatched-fallback') as HTMLSelectElement
+      const newsEnabledInput = document.getElementById('news-enabled') as HTMLInputElement
+      const newsStatsEnabledInput = document.getElementById('news-stats-enabled') as HTMLInputElement
       const mcpEnabledInput = document.getElementById('mcp-enabled') as HTMLInputElement
       const mcpWriteInput = document.getElementById('mcp-write-enabled') as HTMLInputElement
       const mcpWriteSection = document.getElementById('mcp-write-section')!
@@ -330,6 +345,8 @@ import FormSection from '../../components/FormSection.astro'
           spoolFullTaraMaxInput.value = String(data.spool_full_tara_max_g ?? 350)
           spoolFullThresholdInput.value = String(data.spool_full_overwrite_threshold_g ?? 5)
           bambuUnmatchedFallbackSelect.value = data.bambu_unmatched_profile_fallback || 'generic'
+          newsEnabledInput.checked = data.news_enabled !== false
+          newsStatsEnabledInput.checked = data.news_stats_enabled !== false
           mcpEnabledInput.checked = data.mcp_enabled === true
           mcpWriteInput.checked = data.mcp_write_enabled === true
           mcpSavedEnabled = mcpEnabledInput.checked
@@ -377,6 +394,8 @@ import FormSection from '../../components/FormSection.astro'
           spool_full_tara_max_g: parseFloat(spoolFullTaraMaxInput.value) || 350,
           spool_full_overwrite_threshold_g: parseFloat(spoolFullThresholdInput.value) || 0,
           bambu_unmatched_profile_fallback: bambuUnmatchedFallbackSelect.value,
+          news_enabled: newsEnabledInput.checked,
+          news_stats_enabled: newsStatsEnabledInput.checked,
           mcp_enabled: mcpEnabledInput.checked,
           mcp_write_enabled: mcpEnabledInput.checked && mcpWriteInput.checked,
         }

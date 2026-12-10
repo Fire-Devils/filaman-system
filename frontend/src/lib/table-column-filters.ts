@@ -54,7 +54,8 @@ export type HeaderFilterDefinition = {
   groupControlId?: string
   options?: HeaderFilterOption[]
   initialValue?: ColumnFilterValue
-  presets?: { label: string; value: ColumnFilterValue }[]
+  presets?: { label: string; value: ColumnFilterValue }[] | (() => { label: string; value: ColumnFilterValue }[])
+  isActive?: (value: ColumnFilterValue) => boolean
   onApply: (value: ColumnFilterValue) => void
 }
 
@@ -73,6 +74,7 @@ export type TableFilterControlOptions = {
   onClearColumns: () => void
   onClearAll?: () => void
   hasColumnFilters?: () => boolean
+  grouping?: { isActive: () => boolean; clear: () => void }
   debounceMs?: number
   signal?: AbortSignal
 }
@@ -113,16 +115,19 @@ type ColorCache = {
   matchingHexes: Set<string>
 }
 
+// HSV conversion can round a color just past an inclusive filter boundary.
+function matchesColorBounds(value: number, from: number, to: number): boolean {
+  return value >= Math.min(from, to) - 1e-9 && value <= Math.max(from, to) + 1e-9
+}
+
 function sampleMatches(sample: ColorWheelSample, filter: ColorFilterValue, offset: number): boolean {
   if (sample.transparent && !filter.includeTransparent) return false
   if (filter.mode === 'none') return sample.transparent
   if (filter.mode === 'color') return hueMatchesRange(sample.hue, filter, offset)
-    && sample.saturation >= Math.min(filter.saturationFrom, filter.saturationTo)
-    && sample.saturation <= Math.max(filter.saturationFrom, filter.saturationTo)
-    && sample.value >= Math.min(filter.valueFrom, filter.valueTo)
-    && sample.value <= Math.max(filter.valueFrom, filter.valueTo)
+    && matchesColorBounds(sample.saturation, filter.saturationFrom, filter.saturationTo)
+    && matchesColorBounds(sample.value, filter.valueFrom, filter.valueTo)
   const [from, to] = colorNeutralRange(filter)
-  return sample.value >= from && sample.value <= to && sample.saturation <= colorNeutralSaturation(filter)
+  return matchesColorBounds(sample.value, from, to) && matchesColorBounds(sample.saturation, 0, colorNeutralSaturation(filter))
 }
 
 function classifiedColors(state: FilterState): ColorCache {
@@ -258,6 +263,45 @@ type ColorPreset = 'color' | ColorNeutral | typeof COLOR_CHROMATIC_PRESETS[numbe
 
 function colorDefaults(mode: 'none' | 'color' = 'none'): ColorFilterValue {
   return { type: 'color', mode, hueFrom: 10, hueTo: 45, saturationFrom: 10, saturationTo: 100, valueFrom: 16, valueTo: 100, valuePreview: 100, includeTransparent: false }
+}
+
+const chromaticPresetBounds = { saturationFrom: 10, saturationTo: 100, valueFrom: 16, valueTo: 100 }
+const colorGroupingBounds = { ...colorDefaults('color'), ...chromaticPresetBounds, includeTransparent: true }
+const neutralGroupSwatches = { black: '#000000', grey: '#808080', white: '#ffffff' } as const
+
+export function inventoryColorGroup(hexes: string[]) {
+  const families = new Set<string>()
+  let hasSwatch = false
+  let hasClear = false
+  for (const hex of hexes) {
+    const sample = parseColorSample(hex)
+    if (!sample) continue
+    if (sample.transparent && sample.hex.endsWith('00')) {
+      hasClear = true
+      continue
+    }
+    hasSwatch = true
+    const neutral = (Object.keys(neutralGroupSwatches) as ColorNeutral[]).find(mode =>
+      sampleMatches(sample, { ...colorGroupingBounds, mode }, 0))
+    if (neutral) {
+      families.add(neutral)
+      continue
+    }
+    const chromatic = COLOR_CHROMATIC_PRESETS.find(preset =>
+      sample.hue !== preset.hueTo && sampleMatches(sample, {
+        ...colorGroupingBounds, ...preset,
+      }, 0))
+    if (chromatic) families.add(chromatic.key)
+  }
+
+  const key = families.size > 1 ? 'multicolor' : [...families][0] ?? (hasSwatch ? 'other' : hasClear ? 'clear' : 'none')
+  const index = COLOR_CHROMATIC_PRESETS.findIndex(preset => preset.key === key)
+  if (index !== -1) {
+    const preset = COLOR_CHROMATIC_PRESETS[index]
+    return { key, order: index, swatch: preset.swatch, label: t(`filters.preset${key[0].toUpperCase()}${key.slice(1)}`) }
+  }
+  const order = ['black', 'white', 'grey', 'multicolor', 'other', 'clear', 'none'].indexOf(key) + COLOR_CHROMATIC_PRESETS.length
+  return { key, order, swatch: neutralGroupSwatches[key as ColorNeutral], label: t(`grouping.color.${key}`) }
 }
 
 function colorPresetFor(value: ColumnFilterValue): ColorPreset {
@@ -445,6 +489,7 @@ export function bindTableFilterControls({
   onClearColumns,
   onClearAll = onClearColumns,
   hasColumnFilters,
+  grouping,
   debounceMs = 250,
   signal,
 }: TableFilterControlOptions): () => void {
@@ -468,7 +513,7 @@ export function bindTableFilterControls({
   function updateResets() {
     const columnsActive = hasColumnFilters?.() ?? false
     showReset(clearColumns, columnsActive, document.getElementById('btn-columns') ?? document.querySelector<HTMLElement>('.fm-header-filter-trigger'))
-    showReset(clearAll, columnsActive || !!search?.value.trim() || !!group?.checked, search)
+    showReset(clearAll, columnsActive || !!search?.value.trim() || !!group?.checked || !!grouping?.isActive(), search)
   }
 
   updateResets()
@@ -496,6 +541,7 @@ export function bindTableFilterControls({
     cancelSearchDebounce()
     if (search) search.value = ''
     if (group) group.checked = false
+    grouping?.clear()
     onClearAll()
     updateResets()
   })
@@ -1019,22 +1065,29 @@ export function initHeaderColumnFilters(
     const { actions, applyFilter } = createFilterActions(state, close, parentState
       ? { showApply: false, clearLabel: t('filters.clearFilter', { label: def.label }) }
       : undefined)
-    if (def.presets?.length) {
+    let refreshPresets = () => {}
+    if (def.presets) {
       const shortcuts = document.createElement('div')
       shortcuts.className = 'fm-header-filter-presets'
-      for (const preset of def.presets) {
-        const button = document.createElement('button')
-        button.type = 'button'
-        button.className = 'fm-btn fm-btn-outline'
-        button.setAttribute('data-filter-preset', '')
-        button.textContent = preset.label
-        button.addEventListener('click', () => {
-          state.working = cloneFilter(preset.value)
-          syncControls(state)
-          applyFilter()
-        }, { signal })
-        shortcuts.appendChild(button)
+      function renderPresets(presets: { label: string; value: ColumnFilterValue }[]) {
+        shortcuts.replaceChildren(...presets.map(preset => {
+          const button = document.createElement('button')
+          button.type = 'button'
+          button.className = 'fm-btn fm-btn-outline'
+          button.setAttribute('data-filter-preset', '')
+          button.textContent = preset.label
+          button.addEventListener('click', () => {
+            state.working = cloneFilter(preset.value)
+            syncControls(state)
+            applyFilter()
+          })
+          return button
+        }))
+        shortcuts.hidden = presets.length === 0
       }
+      const presets = def.presets
+      if (typeof presets === 'function') refreshPresets = () => renderPresets(presets())
+      else renderPresets(presets)
       panel.prepend(shortcuts)
     }
     if (def.multiDisplay === 'colors') appendColorGridToggle(actions, state)
@@ -1043,7 +1096,7 @@ export function initHeaderColumnFilters(
     const groupControl = def.groupControlId ? document.getElementById(def.groupControlId) : null
     const groupFallback = groupControl?.parentElement
     if (groupControl && groupFallback) {
-      trigger.dataset.groupControl = ''
+      trigger.dataset.groupControl = groupControl.id
       groupControl.hidden = false
       const placeGroupControl = () => {
         const focused = document.activeElement
@@ -1057,14 +1110,14 @@ export function initHeaderColumnFilters(
           (columnHidden ? focused : trigger).focus({ preventScroll: true })
         }
       }
-      table.addEventListener('filaman:columns-changed', placeGroupControl)
+      table.addEventListener('filaman:columns-changed', placeGroupControl, { signal })
       placeGroupControl()
     }
 
     if (parentState) {
       parentState.linkedStates.push(state)
       parentState.panel.classList.add('fm-header-filter-panel-disclosure')
-      panel.classList.add('fm-header-filter-disclosure-panel', 'fm-header-linked-filter-panel')
+      panel.classList.add('fm-header-filter-disclosure-panel', def.type === 'color' ? 'fm-header-color-disclosure-panel' : 'fm-header-linked-filter-panel')
       const disclosure = document.createElement('details')
       disclosure.className = 'fm-header-filter-disclosure'
       disclosure.open = !def.disclosureStorageKey || localStorage.getItem(def.disclosureStorageKey) !== 'false'
@@ -1095,6 +1148,7 @@ export function initHeaderColumnFilters(
         return
       }
       openPanels.forEach(closePanel)
+      refreshPresets()
       openFilterPanel(state)
       openPanels.add(panel)
     })
@@ -1136,7 +1190,7 @@ export function initHeaderColumnFilters(
       const state = states.get(key)
       return state ? cloneFilter(state.applied) : null
     },
-    getActiveCount: () => [...states.values()].filter((state) => isColumnFilterActive(state.applied)).length,
+    getActiveCount: () => [...states.values()].filter((state) => (state.def.isActive ?? isColumnFilterActive)(state.applied)).length,
     resetAll: () => {
       states.forEach((state) => {
         state.applied = emptyColumnFilter(state.def.type)
@@ -1406,7 +1460,9 @@ function buildColorControls(state: FilterState, parent: HTMLElement = state.pane
     swatch.className = `fm-header-color-neutral-swatch ${neutral}`
     swatch.setAttribute('aria-hidden', 'true')
     button.appendChild(swatch)
-    button.append(t(`filters.soft${neutral.charAt(0).toUpperCase()}${neutral.slice(1)}`))
+    const label = document.createElement('span')
+    label.textContent = t(`filters.soft${neutral.charAt(0).toUpperCase()}${neutral.slice(1)}`)
+    button.append(label)
     neutrals.appendChild(button)
   })
   controls.appendChild(neutrals)
@@ -1427,10 +1483,7 @@ function buildColorControls(state: FilterState, parent: HTMLElement = state.pane
         mode: 'color',
         hueFrom: preset.hueFrom,
         hueTo: preset.hueTo,
-        saturationFrom: 10,
-        saturationTo: 100,
-        valueFrom: 16,
-        valueTo: 100,
+        ...chromaticPresetBounds,
         valuePreview: 100,
       })
       state.colorPreset = preset.key
@@ -1441,7 +1494,9 @@ function buildColorControls(state: FilterState, parent: HTMLElement = state.pane
     swatch.style.background = preset.swatch
     swatch.setAttribute('aria-hidden', 'true')
     button.appendChild(swatch)
-    button.append(t(`filters.preset${preset.key.charAt(0).toUpperCase()}${preset.key.slice(1)}`))
+    const label = document.createElement('span')
+    label.textContent = t(`filters.preset${preset.key.charAt(0).toUpperCase()}${preset.key.slice(1)}`)
+    button.append(label)
     modes.appendChild(button)
   })
   controls.appendChild(modes)
@@ -2332,7 +2387,7 @@ function triggerActivity(state: FilterState): { active: boolean; pending: boolea
   // For multi filters that default to "all selected", only flag as active once something is deselected.
   const active = state.def.type === 'multi' && !isColorGridState(state) && state.applied.type === 'multi' && state.options.length > 0
     ? state.applied.values.length > 0 && state.applied.values.length < state.options.length
-    : isColumnFilterActive(state.applied)
+    : (state.def.isActive ?? isColumnFilterActive)(state.applied)
   const pending = state.def.type === 'color' || isColorGridState(state)
     ? active
     : !sameFilter(state.applied, state.working)

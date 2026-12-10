@@ -10,6 +10,7 @@ import { escapeHtml } from './extra-fields'
 import { bindFormDialog } from './form-dialog'
 import { t } from './i18n'
 import { progressBarHtml, updateProgressBar } from './progress-bar'
+import { ADOPTABLE_FILAMENT_FIELDS, bindCompare, buildCompareRows, renderCompareBox, renderCompareTable } from './filamentdb-match-compare'
 import { contribErrorMessage, createDialog, matchScoreBadge, type ContribMatch } from './filamentdb-contrib'
 
 export type BulkMatchType = 'manufacturer' | 'filament'
@@ -118,6 +119,12 @@ export type BulkChoice = number | 'new'
 export interface BulkSelection {
   checked: Set<number>
   choice: Map<number, BulkChoice>
+  /** Zu übernehmende FilaMan-DB-Felder je Zeile und Treffer (Schlüssel „lokale ID:Treffer-ID“), nur Filamente. */
+  adopt?: Map<string, Set<string>>
+}
+
+export function adoptKey(localId: number, matchId: number): string {
+  return `${localId}:${matchId}`
 }
 
 export interface BulkAction {
@@ -125,6 +132,7 @@ export interface BulkAction {
   action: 'link' | 'submit'
   match_id?: number
   shown_matches: { type?: string; id: number; score?: number }[]
+  adopt_fields?: string[]
 }
 
 export function sortMatches(matches: ContribMatch[]): ContribMatch[] {
@@ -170,7 +178,7 @@ export function applyUnlinked(response: BulkCheckResponse, selection: BulkSelect
 }
 
 /** Auswahl in die Aufrufe von /contributions/submit übersetzen (nur angehakte, nicht blockierte Zeilen). */
-export function planApply(items: BulkMatchItem[], selection: BulkSelection, dismissed: Set<number> = new Set()): BulkAction[] {
+export function planApply(items: BulkMatchItem[], selection: BulkSelection, dismissed: Set<number> = new Set(), type: BulkMatchType = 'filament'): BulkAction[] {
   const actions: BulkAction[] = []
   for (const item of items) {
     if (dismissed.has(item.local_id)) continue
@@ -179,7 +187,10 @@ export function planApply(items: BulkMatchItem[], selection: BulkSelection, dism
     const shown = sortMatches(item.matches).map(m => ({ type: m.type, id: m.id, score: m.score }))
     const choice = selection.choice.get(item.local_id) ?? (item.category === 'none' ? 'new' : undefined)
     if (typeof choice === 'number' && item.matches.some(m => m.id === choice)) {
-      actions.push({ local_id: item.local_id, action: 'link', match_id: choice, shown_matches: shown })
+      const adopt = type === 'filament'
+        ? [...(selection.adopt?.get(adoptKey(item.local_id, choice)) ?? [])].filter(k => ADOPTABLE_FILAMENT_FIELDS.has(k))
+        : []
+      actions.push({ local_id: item.local_id, action: 'link', match_id: choice, shown_matches: shown, ...(adopt.length ? { adopt_fields: adopt } : {}) })
     } else if (choice === 'new') {
       actions.push({ local_id: item.local_id, action: 'submit', shown_matches: shown })
     }
@@ -212,6 +223,7 @@ export async function runApply(
         action: action.action,
         match_id: action.match_id,
         shown_matches: action.shown_matches,
+        ...(action.adopt_fields?.length ? { adopt_fields: action.adopt_fields } : {}),
       })
       result.done.push(action.local_id)
     } catch (error) {
@@ -224,47 +236,41 @@ export async function runApply(
 
 const e = escapeHtml
 
-const DETAIL_KEYS: Record<string, string[]> = {
-  manufacturer: ['manufacturer', 'manufacturer_name', 'brand'],
-  material: ['material', 'material_name', 'material_key', 'material_type'],
-  color_name: ['color_name', 'color', 'manufacturer_color_name'],
-  color_hex: ['hex_color', 'color_hex', 'hex', 'hex_code'],
-  diameter_mm: ['diameter_mm', 'diameter'],
-}
-
-function scalar(value: unknown): string {
-  if (typeof value === 'string' || typeof value === 'number') return String(value)
-  if (value && typeof value === 'object' && typeof (value as { name?: unknown }).name === 'string') return (value as { name: string }).name
-  return ''
-}
-
-function pickField(source: Record<string, unknown> | undefined, field: string): string {
-  for (const key of DETAIL_KEYS[field] ?? [field]) {
-    const value = scalar(source?.[key])
-    if (value) return value
+/** Lokale Seite des Vergleichs: Schlüssel der Bulk-Antwort auf die gemeinsamen Vergleichsfelder abbilden. */
+function localCompareValues(type: BulkMatchType, local: BulkMatchItem['local']): Record<string, unknown> {
+  if (type === 'manufacturer') return { name: local?.manufacturer }
+  return {
+    manufacturer: local?.manufacturer,
+    material: local?.material,
+    designation: local?.name,
+    color_name: local?.color_name,
+    hex_color: local?.color_hex,
+    diameter_mm: local?.diameter_mm,
+    density_g_cm3: local?.density_g_cm3,
+    nominal_weight_g: local?.nominal_weight_g,
+    temp_nozzle_min: local?.temp_nozzle_min,
+    temp_nozzle_max: local?.temp_nozzle_max,
+    temp_bed: local?.temp_bed,
+    color_mode: local?.color_mode,
   }
-  return ''
 }
 
-/** Vergleichstabelle DB-Eintrag gegen lokales Objekt; alle Werte escaped, fehlende als „–“. */
+/** Vergleichstabelle DB-Eintrag gegen lokales Objekt (gemeinsames Modul); alle Werte escaped, fehlende als „–“. */
 export function renderDetails(
   type: BulkMatchType,
   item: BulkMatchItem,
   match: ContribMatch,
   remote?: Record<string, unknown>,
 ): string {
-  const source: Record<string, unknown> = { ...(match.details ?? {}), ...(remote ?? {}) }
-  const fields = type === 'manufacturer' ? ['manufacturer'] : ['manufacturer', 'material', 'color_name', 'color_hex', 'diameter_mm']
-  const dash = '–'
-  const cell = (value: string) => e(value || dash)
-  const rows = fields.map(field => `<tr><th scope="row">${e(t(`fdbContrib.bulkMatch.field.${field}`))}</th><td>${cell(field === 'manufacturer' && type === 'manufacturer' ? (scalar(match.label) || pickField(source, field)) : pickField(source, field))}</td><td>${cell(scalar(item.local?.[field]))}</td></tr>`)
-  const score = match.score == null ? dash : `${Math.round(match.score * 100)} %`
-  rows.push(`<tr><th scope="row">${e(t('fdbContrib.bulkMatch.field.score'))}</th><td>${e(score)}</td><td>${dash}</td></tr>`)
-  return `<table class="fdb-bm-compare"><thead><tr><th></th><th>${e(t('fdbContrib.bulkMatch.detailsRemote'))}</th><th>${e(t('fdbContrib.bulkMatch.detailsLocal'))}</th></tr></thead><tbody>${rows.join('')}</tbody></table>`
+  const score = match.score == null ? '–' : `${Math.round(match.score * 100)} %`
+  return renderCompareTable(
+    buildCompareRows(type, match, remote, localCompareValues(type, item.local)),
+    [{ label: t('fdbContrib.compare.field.score'), remote: score }],
+  )
 }
 
 function detailsBlock(item: BulkMatchItem, match: ContribMatch): string {
-  return `<details class="fdb-bm-details" data-bm-details="${item.local_id}:${Number(match.id)}"><summary>${e(t('fdbContrib.bulkMatch.details'))}</summary><div data-bm-details-body></div></details>`
+  return renderCompareBox('data-bm-details', `${item.local_id}:${Number(match.id)}`)
 }
 
 function sectionHeader(category: BulkCategory, count: number, selectable: boolean): string {
@@ -349,10 +355,9 @@ export async function openBulkMatchDialog(options: BulkMatchOptions): Promise<vo
   let response: BulkCheckResponse | null = null
   let selection: BulkSelection = { checked: new Set(), choice: new Map() }
   const dismissed = new Set<number>()
-  const remoteCache = new Map<string, Record<string, unknown>>()
 
   function updateApplyButton() {
-    const count = response ? planApply(response.items, selection, dismissed).length : 0
+    const count = response ? planApply(response.items, selection, dismissed, response.type).length : 0
     submit.textContent = t('fdbContrib.bulkMatchApply', { count })
     submit.disabled = count === 0
   }
@@ -421,7 +426,7 @@ export async function openBulkMatchDialog(options: BulkMatchOptions): Promise<vo
 
   async function applyRun() {
     if (!response) return
-    const actions = planApply(response.items, selection, dismissed)
+    const actions = planApply(response.items, selection, dismissed, response.type)
     if (!actions.length) return
     submit.classList.add('hidden')
     const progress = (done: number, total: number) => {
@@ -443,33 +448,28 @@ export async function openBulkMatchDialog(options: BulkMatchOptions): Promise<vo
 
   submit.addEventListener('click', onStart)
 
-  async function loadDetails(box: HTMLDetailsElement) {
-    if (!response || box.dataset.bmLoaded) return
-    const [localId, matchId] = (box.dataset.bmDetails ?? '').split(':').map(Number)
+  bindCompare(body, 'data-bm-details', box => {
+    if (!response) return null
+    const [localId, matchId] = (box.getAttribute('data-bm-details') ?? '').split(':').map(Number)
     const item = response.items.find(i => i.local_id === localId)
     const match = item?.matches.find(m => m.id === matchId)
-    const target = box.querySelector<HTMLElement>('[data-bm-details-body]')
-    if (!item || !match || !target) return
-    box.dataset.bmLoaded = '1'
-    const key = `${response.type}:${matchId}`
-    if (!match.details || !Object.keys(match.details).length) {
-      if (!remoteCache.has(key)) {
-        target.textContent = t('fdbContrib.bulkMatch.detailsLoading')
-        try {
-          const path = response.type === 'filament' ? 'filaments' : 'manufacturers'
-          remoteCache.set(key, await api.get<Record<string, unknown>>(`/filamentdb/${path}/${matchId}`))
-        } catch {
-          remoteCache.set(key, {})
-        }
-      }
+    if (!item || !match) return null
+    // Übernehmen nur dort, wo verknüpft werden kann: Filament-Vorschläge, nicht bereits verknüpfte Zeilen.
+    let adopt: Set<string> | undefined
+    if (response.type === 'filament' && item.category === 'suggested') {
+      selection.adopt ??= new Map()
+      const key = adoptKey(localId, matchId)
+      adopt = selection.adopt.get(key) ?? new Set<string>()
+      selection.adopt.set(key, adopt)
     }
-    target.innerHTML = renderDetails(response.type, item, match, remoteCache.get(key))
-  }
-
-  body.addEventListener('toggle', event => {
-    const box = event.target as HTMLDetailsElement
-    if (box.dataset?.bmDetails && box.open) void loadDetails(box)
-  }, true)
+    return {
+      type: response.type,
+      match,
+      adopt,
+      local: localCompareValues(response.type, item.local),
+      extra: [{ label: t('fdbContrib.compare.field.score'), remote: match.score == null ? '–' : `${Math.round(match.score * 100)} %` }],
+    }
+  })
 
   body.addEventListener('click', async event => {
     const target = event.target as HTMLElement

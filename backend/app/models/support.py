@@ -7,7 +7,7 @@ backup export. A ticket belongs to exactly one local user.
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, ForeignKey, Integer, String, Text, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TimestampMixin, TZDateTime
@@ -87,6 +87,8 @@ class SupportMessage(Base):
     # draft = not accepted by the FilaMan-DB yet (sender messages only)
     state: Mapped[str] = mapped_column(String(10), nullable=False, default="sent")
     attach_log: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Automatic AI reply of the support (set by the FilaMan-DB, support messages only).
+    ai_generated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
     logs_confirmed_at: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)
     browser_errors: Mapped[list[Any] | None] = mapped_column(JSON, nullable=True)
     send_error: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
@@ -110,3 +112,5 @@ class SupportAttachment(Base):
     size: Mapped[int] = mapped_column(Integer, nullable=False)
     width: Mapped[int | None] = mapped_column(Integer, nullable=True)
     height: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # File name shown for JSON data files (screenshots have none).
+    display_name: Mapped[str | None] = mapped_column(String(120), nullable=True)

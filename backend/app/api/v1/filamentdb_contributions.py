@@ -16,7 +16,7 @@ from collections.abc import Awaitable
 from typing import Any, Literal, TypeVar
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, select
 
 from app.api.deps import DBSession, PrincipalDep, RequirePermission, ensure_any_permission, resolve_user_permissions
@@ -159,6 +159,21 @@ class SubmitRequest(ContributionRef):
     action: Literal["submit", "link"] = "submit"
     match_id: int | None = Field(None, gt=0)
     shown_matches: list[dict[str, Any]] = Field(default_factory=list, max_length=20)
+    # Felder, die beim Verknüpfen aus dem FilaMan-DB-Eintrag ins lokale Filament übernommen werden.
+    adopt_fields: list[str] = Field(default_factory=list, max_length=20)
+
+    @model_validator(mode="after")
+    def _check_adopt_fields(self) -> "SubmitRequest":
+        if not self.adopt_fields:
+            return self
+        from app.services.filamentdb_adopt import ADOPTABLE_FIELDS
+
+        if self.action != "link" or self.type != "filament":
+            raise ValueError("adopt_fields is only allowed when linking a filament")
+        unknown = [k for k in self.adopt_fields if k not in ADOPTABLE_FIELDS]
+        if unknown:
+            raise ValueError(f"unknown adopt field: {unknown[0]}")
+        return self
 
 
 @router.post("/contributions/sendable")
@@ -196,6 +211,7 @@ async def submit_contribution(
             action=data.action,
             match_id=data.match_id,
             shown_matches=data.shown_matches,
+            adopt_fields=data.adopt_fields,
         )
     )
     if data.type == "print_profile":

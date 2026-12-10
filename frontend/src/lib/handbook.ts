@@ -44,6 +44,7 @@ export const handbookTargets = {
   spoolWeights: { de: '07-Spulen#gewichte-und-preis', en: '07-Spools#weights-and-price' },
   spoolStatus: { de: '07-Spulen#spulenstatus', en: '07-Spools#spool-status' },
   spoolMoisture: { de: '07-Spulen#feuchte-tracking', en: '07-Spools#moisture-tracking' },
+  spoolUndo: { de: '07-Spulen#ereignisse-ruckgangig-machen', en: '07-Spools#undoing-events' },
   labels: { de: '25-Etiketten-Designer#251-etikettendruck-offnen', en: '25-Label-Designer#251-opening-label-printing' },
 
   locations: { de: '08-Lagerorte', en: '08-Locations' },
@@ -68,6 +69,8 @@ export const handbookTargets = {
   filamentDb: { de: '18-Filamandb#187-banner-mit-filaman-db-verbinden-und-infoseite', en: '18-Filamandb#187-connect-to-filaman-db-banner-and-info-page' },
   fdbSubmissions: { de: '27-Filaman-Db-Community#275-meine-einreichungen', en: '27-Filaman-Db-Community#275-my-submissions' },
   fdbSend: { de: '27-Filaman-Db-Community#273-an-filaman-db-senden', en: '27-Filaman-Db-Community#273-send-to-filaman-db' },
+
+  news: { de: '32-Neuigkeiten', en: '32-News' },
 
   settings: { de: '10-Einstellungen', en: '10-Settings' },
   settingsSidebar: { de: '10-Einstellungen#seitenleisten-einstellungen', en: '10-Settings#sidebar-settings' },
@@ -120,6 +123,7 @@ const exactRoutes: Record<string, HandbookKey> = {
   '/analytics': 'analytics',
   '/display': 'amsView',
   '/filamentdb': 'filamentDb',
+  '/news': 'news',
   '/settings': 'settings',
   '/settings/sidebar': 'settingsSidebar',
   '/settings/api-keys': 'settingsApiKeys',

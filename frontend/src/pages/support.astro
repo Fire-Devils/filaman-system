@@ -4,7 +4,7 @@ import Layout from '../layouts/Layout.astro'
 
 <Layout panel="support" title="FilaMan - Support">
   <style is:global>
-    .support-page { max-width: 48rem; display: grid; gap: 14px; }
+    .support-page { display: grid; gap: 14px; }
     .support-page .fm-list-toolbar { margin-bottom: 0; }
     .support-page [hidden] { display: none !important; }
     .support-sync-line { margin: 0; color: var(--text-muted); font-size: .85rem; overflow-wrap: anywhere; }
@@ -23,7 +23,7 @@ import Layout from '../layouts/Layout.astro'
     .support-row-error { color: var(--error-text); font-size: .85rem; overflow-wrap: anywhere; }
     .support-row-pills { display: flex; flex-wrap: wrap; gap: 6px; }
     .support-pill { padding: 2px 10px; font-size: .75rem; }
-    .support-pill--unread, .support-pill--waiting_for_user { color: var(--info-text); background: var(--info-bg); border-color: var(--info-border); }
+    .support-pill--unread, .support-pill--waiting_for_user, .support-pill--ai { color: var(--info-text); background: var(--info-bg); border-color: var(--info-border); }
     .support-pill--done { color: var(--success-text); background: var(--success-bg); border-color: var(--success-border); }
     .support-pill--rejected, .support-pill--disconnected { color: var(--error-text); background: var(--error-bg); border-color: var(--error-border); }
     .support-pill--draft { color: var(--warning-text); background: var(--warning-bg); border-color: var(--warning-border); }
@@ -41,6 +41,8 @@ import Layout from '../layouts/Layout.astro'
     .support-message--draft { border-style: dashed; }
     .support-message header { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; color: var(--text-muted); font-size: .85rem; }
     .support-send-error { color: var(--error-text); font-size: .85rem; overflow-wrap: anywhere; }
+    .support-data-files { list-style: none; padding: 0 !important; display: grid; gap: 4px; }
+    .support-data-file-chosen { margin: 0; overflow-wrap: anywhere; }
     .support-attachments { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 0 !important; }
     .support-attachments img { display: block; max-width: min(100%, 220px); max-height: 160px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
     .support-form, .support-types, .support-logs { display: grid; gap: 14px; min-width: 0; }
@@ -96,7 +98,7 @@ import Layout from '../layouts/Layout.astro'
     <div class="fm-list-toolbar">
       <h1 data-i18n="support.title">Support</h1>
       <div class="fm-list-controls support-list-toolbar-actions" data-help-slot>
-        <button id="support-sync" type="button" class="fm-btn fm-btn-outline" data-i18n="support.sync.button">Sync now</button>
+        <button id="support-sync" type="button" class="fm-btn fm-btn-fdb" data-i18n="support.sync.button">Sync now</button>
         <button id="support-new" type="button" class="fm-btn fm-btn-primary" data-i18n="support.newTicket">New ticket</button>
       </div>
     </div>

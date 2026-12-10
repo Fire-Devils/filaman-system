@@ -143,6 +143,25 @@ describe('detail', () => {
     expect(document.activeElement).toBe(view.querySelector('h2'))
   })
 
+  it('marks only support messages with ai_generated === true by a text badge', async () => {
+    const base = { state: 'sent' as const, attach_log: false, send_error: null, created_at: '2026-11-30T10:00:00Z', attachments: [] }
+    api.ticket.mockResolvedValue(detail({
+      id: 7,
+      messages: [
+        { ...base, id: 1, author: 'support', body: 'KI', ai_generated: true },
+        { ...base, id: 2, author: 'support', body: 'Mensch', ai_generated: false },
+        { ...base, id: 3, author: 'support', body: 'Alt' },
+        { ...base, id: 4, author: 'sender', body: 'Ich', ai_generated: true },
+      ],
+    }))
+    await start()
+    click($('.support-row'))
+    await vi.waitFor(() => expect($('#support-detail-view').hidden).toBe(false))
+    const messages = Array.from(document.querySelectorAll('.support-message'))
+    const label = t('support.badge.aiReply')
+    expect(messages.map(m => m.querySelector('header')!.textContent!.includes(label))).toEqual([true, false, false, false])
+  })
+
   it('sends a reply (at least 2 characters), then shows the result', async () => {
     api.ticket.mockResolvedValue(detail({ id: 7, type: 'feature' }))
     api.reply.mockResolvedValue(detail({ id: 7, type: 'feature', messages: [{ id: 1, author: 'sender', body: 'Mehr Info', state: 'sent', attach_log: false, send_error: null, created_at: '2026-11-30T11:00:00Z', attachments: [] }] }))
@@ -428,6 +447,27 @@ describe('new ticket', () => {
     expect((api.create.mock.calls[0][0] as FormData).getAll('screenshots').map(f => (f as File).name)).toEqual(['b.png', 'c.png'])
   })
 
+  it('takes pasted images as screenshots but leaves pasted text alone', async () => {
+    await openForm('feature')
+    const view = $('#support-create-view')
+    const form = view.querySelector('form')!
+    const pasteEvent = (items: { kind: string; type: string; file?: File }[]) => {
+      const event = new Event('paste', { bubbles: true, cancelable: true }) as Event & { clipboardData: unknown }
+      event.clipboardData = {
+        items: items.map(i => ({ kind: i.kind, type: i.type, getAsFile: () => i.file ?? null })),
+        files: items.filter(i => i.file).map(i => i.file),
+      }
+      form.dispatchEvent(event)
+      return event
+    }
+    const text = pasteEvent([{ kind: 'string', type: 'text/plain' }])
+    expect(text.defaultPrevented).toBe(false)
+    expect(view.querySelectorAll('.support-shot').length).toBe(0)
+    const image = pasteEvent([{ kind: 'file', type: 'image/png', file: png('shot.png') }])
+    expect(image.defaultPrevented).toBe(true)
+    expect(view.querySelectorAll('.support-shot').length).toBe(1)
+  })
+
   it('asks before discarding typed input with the in-app dialog', async () => {
     await openForm('feature')
     fill($('#support-create-view form'))
@@ -678,5 +718,111 @@ describe('foreign text in errors', () => {
     await start()
     expect($('#support-error').querySelector('img')).toBeNull()
     expect($('#support-error').textContent).toContain('<img src=x onerror=alert(1)>')
+  })
+})
+
+describe('JSON data file', () => {
+  const json = (name: string, content: string) => new File([content], name, { type: 'application/json' })
+  const dataInput = (root: ParentNode) => root.querySelector<HTMLInputElement>('input[type="file"][accept=".json,application/json"]')!
+  const openFeature = async () => {
+    await start()
+    click($('#support-new'))
+    click($('#support-create-view input[value="feature"]'))
+    check($('#support-create-view input[value="feature"]'))
+  }
+  const fillForm = (form: HTMLElement) => {
+    const inputs = form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input[type="text"], textarea')
+    type(inputs[0], 'Spule fehlt')
+    type(inputs[1], 'x'.repeat(30))
+  }
+
+  it('offers a second picker with the hint and accepts one valid file, sent as data_file', async () => {
+    await openFeature()
+    const view = $('#support-create-view')
+    expect(view.textContent).toContain(t('support.dataFile.hint'))
+    choose(dataInput(view), [json('filaman-mqtt-printer-3-20261208-101500.json', '{"a":1}')])
+    await vi.waitFor(() => expect(view.querySelector('.support-data-file-chosen')!.textContent).toContain('filaman-mqtt-printer-3-20261208-101500.json'))
+    fillForm(view.querySelector('form')!)
+    submit(view.querySelector('form')!)
+    await vi.waitFor(() => expect(api.create).toHaveBeenCalled())
+    const sent = (api.create.mock.calls[0][0] as FormData).getAll('data_file')
+    expect(sent.length).toBe(1)
+    expect((sent[0] as File).name).toBe('filaman-mqtt-printer-3-20261208-101500.json')
+  })
+
+  it.each([
+    ['notes.txt', '{}', 'name'],
+    ['broken.json', '{nope', 'json'],
+    ['number.json', '42', 'json'],
+    ['empty.json', '', 'empty'],
+  ])('rejects %s (%s) with the %s message', async (name, content, reason) => {
+    await openFeature()
+    const view = $('#support-create-view')
+    choose(dataInput(view), [json(name, content)])
+    const problems = view.querySelector('.support-data-file .support-field-error')!
+    await vi.waitFor(() => expect(problems.textContent).toBe(t(`support.dataFile.rejected.${reason}`, { name, mb: 2 })))
+    expect(view.querySelector('.support-data-file-chosen')!.textContent).toBe('')
+  })
+
+  it('rejects a file over 2 MB', async () => {
+    await openFeature()
+    const view = $('#support-create-view')
+    choose(dataInput(view), [new File([new Uint8Array(2 * 1024 * 1024 + 1)], 'big.json', { type: 'application/json' })])
+    const problems = view.querySelector('.support-data-file .support-field-error')!
+    await vi.waitFor(() => expect(problems.textContent).toBe(t('support.dataFile.rejected.size', { name: 'big.json', mb: 2 })))
+  })
+
+  it('counts a chosen data file as unsaved content and can remove it again', async () => {
+    tickets = [summary({ id: 7 })]
+    api.ticket.mockResolvedValue(detail({ id: 7, type: 'feature' }))
+    await start()
+    click($('.support-row'))
+    await vi.waitFor(() => expect($('.support-reply')).not.toBeNull())
+    const unload = () => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented }
+    expect(unload()).toBe(false)
+    choose(dataInput($('.support-reply')), [json('d.json', '[]')])
+    await vi.waitFor(() => expect(unload()).toBe(true))
+    click($('.support-reply .support-data-file button'))
+    expect(unload()).toBe(false)
+  })
+
+  it('sends a reply with the data file', async () => {
+    tickets = [summary({ id: 7 })]
+    api.ticket.mockResolvedValue(detail({ id: 7, type: 'feature' }))
+    await start()
+    click($('.support-row'))
+    await vi.waitFor(() => expect($('.support-reply')).not.toBeNull())
+    const form = $('.support-reply')
+    type(form.querySelector('textarea')!, 'Hier die Daten')
+    choose(dataInput(form), [json('d.json', '{"x":[1]}')])
+    await vi.waitFor(() => expect(form.querySelector('.support-data-file-chosen')!.textContent).toContain('d.json'))
+    submit(form)
+    await vi.waitFor(() => expect(api.reply).toHaveBeenCalled())
+    expect((api.reply.mock.calls[0][1] as FormData).getAll('data_file').length).toBe(1)
+  })
+
+  it('shows data files in the history as download links built from text, not as images', async () => {
+    tickets = [summary({ id: 7 })]
+    api.ticket.mockResolvedValue(detail({
+      id: 7,
+      attachments: [{ id: 5, kind: 'data_file', filename: '<img src=x onerror=alert(1)>.json', size_bytes: 3000, url: '/api/v1/support/tickets/7/attachments/5' }],
+      messages: [{
+        id: 10, author: 'sender', body: 'Daten', state: 'sent', attach_log: false, send_error: null, created_at: '2026-11-30T10:00:00Z',
+        attachments: [
+          { id: 6, kind: 'data_file', filename: 'dump.json', size_bytes: 2048, url: '/api/v1/support/tickets/7/attachments/6' },
+          { id: 7, kind: 'data_file', filename: 'evil.json', size_bytes: 1, url: 'https://evil.example/x.json' },
+          { id: 8, content_type: 'image/png', size: 1, url: '/api/v1/support/tickets/7/attachments/8' },
+        ],
+      }],
+    }))
+    await start()
+    click($('.support-row'))
+    await vi.waitFor(() => expect($('#support-detail-view').hidden).toBe(false))
+    const links = Array.from(document.querySelectorAll<HTMLAnchorElement>('.support-data-files a'))
+    expect(links.map(a => a.textContent)).toEqual(['<img src=x onerror=alert(1)>.json (3 KB)', 'dump.json (2 KB)'])
+    expect(links[1].getAttribute('href')).toBe('/api/v1/support/tickets/7/attachments/6')
+    expect(links[1].getAttribute('download')).toBe('dump.json')
+    expect(document.querySelectorAll('.support-data-files img').length).toBe(0)
+    expect(document.querySelectorAll('#support-detail-view img').length).toBe(1)
   })
 })

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { initColumnReorder } from './column-reorder'
 import { appendTableRowsInHappyDom, bootAstroPage } from '../../tests/helpers/astro-page'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import * as filters from './table-column-filters'
@@ -9,7 +10,7 @@ import { initInventoryScroll, inventoryApiPages } from './inventory-scroll'
 import { initColumnPicker } from './column-picker'
 import * as eventStyle from './spool-event-style'
 
-const dependencies = { ...filters, ...i18n, ...colors, ...eventStyle, escapeHtml, initColumnPicker, initInventoryScroll, inventoryApiPages, initI18n: async () => {}, getAbortSignal: () => undefined, isAbortError: () => false }
+const dependencies = { initColumnReorder, ...filters, ...i18n, ...colors, ...eventStyle, escapeHtml, initColumnPicker, initInventoryScroll, inventoryApiPages, initI18n: async () => {}, getAbortSignal: () => undefined, isAbortError: () => false }
 const boot = () => bootAstroPage('spool-log', dependencies)
 beforeEach(() => {
   vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} })
@@ -53,11 +54,17 @@ it('sends search, numeric column filters and sorting to the API and renders even
   const apply = Array.from(panel.querySelectorAll('button')).find(button => button.textContent === i18n.t('filters.apply'))!
   apply.click()
   await vi.waitFor(() => expect(JSON.parse(calls.findLast(url => url.searchParams.get('page_size') === '50')!.searchParams.get('filters')!)).toMatchObject({ weight: { type: 'number', value: '60.1' } }))
+  document.querySelector<HTMLButtonElement>('th.col-mfr-color .fm-header-filter-trigger')!.click()
+  document.querySelector<HTMLButtonElement>('.fm-header-filter-panel.open [data-color-preset="red"]')!.click()
+  await vi.waitFor(() => expect(JSON.parse(calls.findLast(url => url.searchParams.get('page_size') === '50')!.searchParams.get('color_filter')!)).toMatchObject({
+    type: 'color', mode: 'color', hueFrom: 320, hueTo: 15,
+  }))
   document.querySelector<HTMLButtonElement>('th.col-weight .fm-header-sort-trigger')!.click()
   await vi.waitFor(() => expect(calls.findLast(url => url.searchParams.get('page_size') === '50')!.searchParams.get('sort_by')).toBe('weight'))
   expect(calls.findLast(url => url.searchParams.get('page_size') === '50')!.searchParams.get('sort_order')).toBe('asc')
   document.querySelector<HTMLButtonElement>('#filter-clear')!.click()
   await vi.waitFor(() => expect(calls.findLast(url => url.searchParams.get('page_size') === '50')!.searchParams.has('filters')).toBe(false))
+  expect(calls.findLast(url => url.searchParams.get('page_size') === '50')!.searchParams.has('color_filter')).toBe(false)
   expect(search.value).toBe('')
 })
 
@@ -95,6 +102,17 @@ it('labels events of permanently deleted spools', async () => {
   expect(document.querySelector<HTMLTableSectionElement>('#events-table')!.textContent).not.toContain('spool_deleted')
   expect(document.querySelector('#events-table .col-filament')?.textContent).toContain('Recycled PLA')
   expect(document.querySelector('#events-table .col-filament a')).toBeNull()
+})
+
+it('rounds event weights to two decimals', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ total: 1, page: 1, page_size: 50, items: [{
+    id: 3, spool_id: 8, event_type: 'print_consumption', event_at: '2026-01-01T12:00:00Z',
+    measured_weight_g: null, delta_weight_g: -364.7524454132843, note: null, colors: [],
+  }] })))
+  await boot()
+  await vi.waitFor(() => expect(document.querySelector('#events-table .col-weight')?.textContent).toContain('g'))
+  const text = document.querySelector('#events-table .col-weight')!.textContent!.trim()
+  expect(text).toBe(`${(-364.75).toLocaleString()} g`)
 })
 
 it('shows short translated labels for backend event types and the raw text for unknown ones', () => {

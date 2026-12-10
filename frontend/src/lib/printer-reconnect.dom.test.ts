@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { initColumnReorder } from './column-reorder'
 import { bootAstroPage } from '../../tests/helpers/astro-page'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as abort from './abort'
@@ -36,7 +37,7 @@ it.each([
   })
   vi.stubGlobal('fetch', fetchMock)
   await bootAstroPage('printers/index', {
-    ...abort, ...driverConfig, ...printerModels, api, bindFormDialog, bindFormState, escapeHtml, initI18n: async () => {}, t, tableAction,
+    initColumnReorder, ...abort, ...driverConfig, ...printerModels, api, bindFormDialog, bindFormState, escapeHtml, initI18n: async () => {}, t, tableAction,
   })
 
   const button = document.querySelector<HTMLButtonElement>('#btn-check-all')!
@@ -57,5 +58,6 @@ it.each([
   expect(document.getElementById('online-badge-1')?.textContent).toBe(t('common.online'))
   expect(success).toHaveBeenCalledTimes(succeeds ? 1 : 0)
   expect(alert).toHaveBeenCalledTimes(succeeds ? 0 : 1)
-  expect(button.textContent).toBe(t('printers.checkAll'))
+  expect(button.textContent?.trim()).toBe(t('printers.checkAll'))
+  expect(button.querySelector('use')?.getAttribute('href')).toContain('#icon-reset')
 })

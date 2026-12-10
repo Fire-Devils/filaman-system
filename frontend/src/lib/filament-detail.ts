@@ -1,5 +1,6 @@
 import { escapeHtml, formatNumericRange } from './extra-fields'
 import { filamentSections } from './filament-fields'
+import { t } from './i18n'
 import {
   getAlphaPercent,
   normalizeHexCode,
@@ -34,10 +35,42 @@ export function spoolProfileImageUrl(filename: unknown): string {
   return `/api/v1/filamentdb/spool-profile-image?image_file=${encodeURIComponent(filename)}`
 }
 
+let spoolImagePopupInstalled = false
+let spoolImagePopupDialog: HTMLDialogElement | null = null
+
+export function installSpoolImagePopup(doc: Document = document): void {
+  if (spoolImagePopupInstalled) return
+  spoolImagePopupInstalled = true
+  doc.addEventListener('click', event => {
+    const e = event as MouseEvent
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
+    const link = (e.target as Element | null)?.closest?.('a[data-spool-image-popup]') as HTMLAnchorElement | null
+    if (!link) return
+    e.preventDefault()
+    if (!spoolImagePopupDialog || !spoolImagePopupDialog.isConnected) {
+      const dialog = doc.createElement('dialog')
+      dialog.className = 'spool-image-popup'
+      dialog.innerHTML = '<button type="button" class="spool-image-popup-close">\u00d7</button><img alt="">'
+      dialog.addEventListener('click', ev => {
+        if (ev.target === dialog || (ev.target as Element).closest('.spool-image-popup-close')) dialog.close()
+      })
+      doc.body.appendChild(dialog)
+      spoolImagePopupDialog = dialog
+    }
+    const caption = link.getAttribute('aria-label') || ''
+    const img = spoolImagePopupDialog.querySelector('img')!
+    img.setAttribute('src', link.getAttribute('href') || '')
+    img.setAttribute('alt', caption)
+    spoolImagePopupDialog.querySelector('button')!.setAttribute('aria-label', t('common.close'))
+    spoolImagePopupDialog.showModal()
+  })
+}
+
 export function renderFilamentSpoolImage(filename: unknown, caption: string): string {
   const url = spoolProfileImageUrl(filename)
   if (!url) return ''
-  return `<figure class="filament-spool-image"><a href="${url}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(caption)}"><img src="${url}" alt="${escapeHtml(caption)}" width="64" height="64" loading="lazy" onerror="this.closest('figure').remove()"><span class="filament-spool-image-caption"><code>${escapeHtml(caption)}</code></span></a></figure>`
+  if (typeof document !== 'undefined') installSpoolImagePopup()
+  return `<figure class="filament-spool-image"><a href="${url}" data-spool-image-popup target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(caption)}"><img src="${url}" alt="${escapeHtml(caption)}" width="64" height="64" loading="lazy" onerror="this.closest('figure').remove()"><span class="filament-spool-image-caption"><code>${escapeHtml(caption)}</code></span></a></figure>`
 }
 
 export interface FilamentDetailSection {

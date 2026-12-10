@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildCompletePayload, buildCreatePayload, formatDuration, formatGrams, parseGrams, statusPillStyle } from './print-jobs'
+import { buildCompletePayload, completePrefill, usesMeasured, buildCreatePayload, formatDuration, formatGrams, parseGrams, statusPillStyle } from './print-jobs'
 
 describe('print job helpers', () => {
   it('parses grams with comma or dot and rejects bad input', () => {
@@ -14,7 +14,9 @@ describe('print job helpers', () => {
     expect(buildCompletePayload(false, [{ usageId: 4, value: '10,5' }])).toEqual({
       success: false,
       usages: [{ usage_id: 4, used_weight_g: 10.5 }],
+      project_id: null,
     })
+    expect(buildCompletePayload(true, [{ usageId: 4, value: '1' }], '7')?.project_id).toBe(7)
     expect(buildCompletePayload(true, [{ usageId: 4, value: 'x' }])).toBeNull()
   })
 
@@ -37,5 +39,26 @@ describe('print job helpers', () => {
     expect(formatDuration(3720)).toBe('1 h 2 min')
     expect(formatDuration(600)).toBe('10 min')
     expect(statusPillStyle('failed')).toContain('--error-text')
+  })
+})
+
+const usage = (measured: number | null | undefined) => ({ planned_weight_g: 40, measured_weight_g: measured })
+
+describe('completePrefill', () => {
+  it('uses measured grams when the printer books consumption', () => {
+    expect(completePrefill({ consumption_mode: 'printer' }, usage(12.3))).toBe(12.3)
+    expect(usesMeasured({ consumption_mode: 'printer' }, usage(null))).toBe(true)
+  })
+  it('falls back to the plan without a measurement', () => {
+    expect(completePrefill({ consumption_mode: 'printer' }, usage(null))).toBe(40)
+  })
+  it('auto mode only uses a positive measurement', () => {
+    expect(completePrefill({ consumption_mode: 'auto' }, usage(25))).toBe(25)
+    expect(completePrefill({ consumption_mode: 'auto' }, usage(0))).toBe(40)
+    expect(usesMeasured({ consumption_mode: 'auto' }, usage(null))).toBe(false)
+  })
+  it('filaman mode and old servers keep the plan', () => {
+    expect(completePrefill({ consumption_mode: 'filaman' }, usage(25))).toBe(40)
+    expect(completePrefill({}, usage(25))).toBe(40)
   })
 })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildSpoolDetailSections, buildSpoolUpdatePayload, formatSpoolDate } from './spool-detail'
+import { buildSpoolDetailSections, renderSpoolFieldInput, buildSpoolUpdatePayload, formatSpoolDate } from './spool-detail'
 
 describe('spool detail', () => {
   it('shows remaining purchase value as a read-only purchase detail', () => {
@@ -76,6 +76,7 @@ describe('spool detail', () => {
       filament_id: 12,
       rfid_uid: 'aa:bb:cc:dd',
       rfid_uid_2: null,
+      is_refill: false,
     })
   })
 
@@ -103,5 +104,18 @@ describe('spool detail', () => {
   it('keeps a date-only purchase date stable across timezones', () => {
     expect(formatSpoolDate('2026-09-28T00:00:00Z')).toBe('2026-09-28')
     expect(formatSpoolDate(null)).toBeNull()
+  })
+
+  it('exposes the refill flag as an inline-editable checkbox and always sends it', () => {
+    const row = buildSpoolDetailSections({ is_refill: true }, { yes: 'Yes', no: 'No' }).flatMap(section => section.rows).find(item => item.key === 'is_refill')!
+    expect(row).toMatchObject({ value: 'Yes', field: { type: 'checkbox', helpKey: 'spools.refillHint' } })
+    expect(buildSpoolDetailSections({}).flatMap(section => section.rows).find(item => item.key === 'is_refill')?.value).toBe('No')
+    expect(renderSpoolFieldInput(row, true, key => key, 'is_refill')).toContain('type="checkbox" id="is_refill" name="is_refill" checked')
+    expect(renderSpoolFieldInput(row, false, key => key)).not.toContain('checked')
+
+    const on = new FormData()
+    on.set('is_refill', 'on')
+    expect(buildSpoolUpdatePayload(on, true).is_refill).toBe(true)
+    expect(buildSpoolUpdatePayload(new FormData(), true).is_refill).toBe(false)
   })
 })

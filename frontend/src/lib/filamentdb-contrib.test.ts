@@ -84,6 +84,7 @@ describe('FilaMan-DB contribution rendering', () => {
     expect(html).not.toContain('<PLA>')
     expect(html).toContain('Acme &lt;PLA&gt;')
     expect(html).toContain('data-fdb-link="9"')
+    expect(html).toMatch(/<details[^>]*data-fdb-cmp="filament:9"[\s\S]*data-fdb-link="9"[\s\S]*<\/details>/)
     expect(html).toContain('150')
     expect(html).toContain('Acme')
   })

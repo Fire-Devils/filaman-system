@@ -102,7 +102,9 @@ export function bindColorPickerWheel(details: HTMLElement, hex: HTMLInputElement
     const dot = document.createElement('span')
     dot.className = `fm-header-color-neutral-swatch ${neutral}`
     dot.setAttribute('aria-hidden', 'true')
-    button.append(dot, t(`filters.soft${neutral.charAt(0).toUpperCase()}${neutral.slice(1)}`))
+    const label = document.createElement('span')
+    label.textContent = t(`filters.soft${neutral.charAt(0).toUpperCase()}${neutral.slice(1)}`)
+    button.append(dot, label)
     button.addEventListener('click', () => { neutralMode = neutral; sample.saturation = 0; choose(value) }, { signal })
     neutrals.appendChild(button)
   }

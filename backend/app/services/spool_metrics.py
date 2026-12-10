@@ -164,3 +164,11 @@ def spool_metric_expressions(dialect_name="sqlite", *, include_valuation=False):
             dialect_name, known_only=True
         ).label("remaining_value")
     return metrics
+
+
+def stock_weight_expression(dialect_name="sqlite"):
+    """Stock weight: the stored value when set, else the inferred nominal weight of a new spool."""
+    return func.coalesce(
+        Spool.remaining_weight_g,
+        spool_metric_expressions(dialect_name)["effective_remaining_weight_g"],
+    )

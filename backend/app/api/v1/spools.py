@@ -54,7 +54,7 @@ from app.services.custom_field_values import (
     validate_custom_field_values,
 )
 from app.services.spool_deletion import SPOOL_DELETED_EVENT, preserve_spool_statistics
-from app.services.color_search import filament_color_filter, filament_has_named_color
+from app.services.color_search import filament_color_filter, filament_color_range_filter, filament_has_named_color
 from app.models import (
     Color,
     Filament,
@@ -71,7 +71,12 @@ from app.services.custom_field_search import (
     any_custom_field_matches,
     searchable_custom_field_keys,
 )
-from app.services.spool_service import OPENING_STATUS_KEYS, SpoolFullRuleError, SpoolService
+from app.services.spool_service import (
+    OPENING_STATUS_KEYS,
+    SpoolEventLogError,
+    SpoolFullRuleError,
+    SpoolService,
+)
 from app.services.spool_metrics import spool_metric_expressions
 from app.utils.query_params import parse_multi_int, parse_multi_str
 
@@ -282,6 +287,23 @@ async def bulk_update_location_type(
     )
 
 
+async def _detach_spools_from_locations(db, location_ids: list[int], principal) -> None:
+    """Move every spool at these locations to "no location", one event each."""
+    result = await db.execute(select(Spool).where(Spool.location_id.in_(location_ids)))
+    service = SpoolService(db)
+    now = datetime.now(timezone.utc)
+    for spool in result.scalars().all():
+        await service.move_location(
+            spool,
+            None,
+            now,
+            principal=principal,
+            source="system",
+            note="Location deleted",
+            commit=False,
+        )
+
+
 @router_locations.delete("/bulk", response_model=LocationBulkResult)
 async def bulk_delete_locations(
     data: LocationBulkDelete,
@@ -312,9 +334,9 @@ async def bulk_delete_locations(
     deletable = [i for i in ids if i in found and i not in busy]
 
     if deletable:
-        await db.execute(
-            update(Spool).where(Spool.location_id.in_(deletable)).values(location_id=None)
-        )
+        # Only archived spools can still point here. Move them through the event
+        # log so a rewind of their history stays exact.
+        await _detach_spools_from_locations(db, deletable, principal)
         for location_id in deletable:
             await db.delete(found[location_id])
         await db.commit()
@@ -438,9 +460,7 @@ async def delete_location(
         )
 
     # Detach archived spools so the FK does not block the delete
-    await db.execute(
-        update(Spool).where(Spool.location_id == location_id).values(location_id=None)
-    )
+    await _detach_spools_from_locations(db, [location_id], principal)
 
     await db.delete(location)
     await db.commit()
@@ -612,6 +632,7 @@ async def list_spools(
     color_unassigned: bool = Query(False),
     type: list[str] | None = Query(None),
     material_subgroup: list[str] | None = Query(None),
+    is_refill: bool | None = Query(None),
     include_archived: bool = Query(False),
     include_metrics: bool = Query(False),
     include_valuation: bool = Query(False),
@@ -673,6 +694,8 @@ async def list_spools(
     if material_subgroups:
         conditions.append(Filament.material_subgroup.in_(material_subgroups))
         needs_filament_join = True
+    if is_refill is not None:
+        conditions.append(Spool.is_refill.is_(is_refill))
 
     if include_archived:
         if status_ids:
@@ -1086,27 +1109,27 @@ async def update_spools_bulk(
     now = datetime.now(timezone.utc)
     service = SpoolService(db)
     for spool in spools:
-        if data.clear_location:
-            spool.location_id = None
-        elif data.location_id is not None:
-            spool.location_id = data.location_id
-        if data.status_id is not None:
-            SpoolService.mark_opened(
-                spool,
-                spool.status.key if spool.status else None,
-                new_status.key if new_status else None,
-                now,
+        target_location = (
+            None if data.clear_location else data.location_id
+        )
+        if (data.clear_location or data.location_id is not None) and (
+            spool.location_id != target_location
+        ):
+            await service.move_location(
+                spool, target_location, now, principal=principal, commit=False
             )
-            if new_status is not None:
-                await service.move_status_with_archive_event(
-                    spool, spool.status, new_status, now, principal
-                )
-            else:
-                spool.status_id = data.status_id
+        if new_status is not None:
+            await service.set_status(spool, new_status, now, principal=principal)
         if data.low_weight_threshold_g is not None:
             spool.low_weight_threshold_g = data.low_weight_threshold_g
         if data.empty_spool_weight_g is not None:
-            spool.empty_spool_weight_g = data.empty_spool_weight_g
+            # Bulk keeps the remaining weight as it is (no gross-weight shift).
+            await service.change_tara(
+                spool,
+                data.empty_spool_weight_g,
+                shift_remaining=False,
+                principal=principal,
+            )
         if data.clear_spool_core_weight:
             spool.spool_core_weight_g = None
         elif data.spool_core_weight_g is not None:
@@ -1173,9 +1196,7 @@ async def delete_spools_bulk(
         service = SpoolService(db)
         count = 0
         for spool in result.scalars().all():
-            await service.move_status_with_archive_event(
-                spool, spool.status, archived_status, now, principal, source="ui"
-            )
+            await service.set_status(spool, archived_status, now, principal=principal)
             count += 1
 
     await db.commit()
@@ -1196,6 +1217,7 @@ async def list_all_spool_events(
     ),
     sort_order: str = Query("desc", pattern="^(asc|desc)$"),
     filters: str | None = Query(None, max_length=10000),
+    color_filter: str | None = Query(None, max_length=1000),
     timezone_name: str = Query("UTC", max_length=100),
     include_filament_name: bool = False,
 ):
@@ -1222,7 +1244,7 @@ async def list_all_spool_events(
     if include_filament_name:
         columns["filament"] = (Filament.designation, "text")
     query = select(SpoolEvent)
-    if search or filters or sort_by in {"manufacturer", "material", "mfr_color", "location", "filament"}:
+    if search or filters or color_filter or sort_by in {"manufacturer", "material", "mfr_color", "location", "filament"}:
         query = (
             query.outerjoin(Spool, SpoolEvent.spool_id == Spool.id)
             .outerjoin(
@@ -1234,6 +1256,10 @@ async def list_all_spool_events(
         )
     lower = await spool_event_text_normalizer(db) if search or filters else func.lower
     query = query.where(*spool_event_filter_conditions(filters, columns, timezone_name, lower))
+    if color_filter:
+        color_condition = await filament_color_range_filter(db, color_filter)
+        if color_condition is not None:
+            query = query.where(color_condition)
     if search and search.strip():
         term = search.strip().lower()
         query = query.where(
@@ -1356,6 +1382,9 @@ async def update_spool(
         )
 
     update_data = data.model_dump(exclude_unset=True)
+    # NOT NULL column: an explicit null means "leave unchanged", never "clear".
+    if update_data.get("is_refill", True) is None:
+        update_data.pop("is_refill")
 
     # RFID slots are applied through the service after the plain fields:
     # stored as submitted, deduplicated, stolen from other owners, primary back-filled.
@@ -1365,93 +1394,60 @@ async def update_spool(
         if key in update_data
     }
 
-    # Capture pre-update tara/remaining for tara-change propagation
-    tara_in_payload = "empty_spool_weight_g" in update_data
-    if tara_in_payload:
-        await SpoolService(db).lock_balance(spool)
-    old_tara = spool.empty_spool_weight_g
-    old_remaining = spool.remaining_weight_g
-
-    new_status_id = update_data.get("status_id")
-    status_change: tuple[SpoolStatus | None, SpoolStatus | None] | None = None
-    if new_status_id is not None and new_status_id != spool.status_id:
-        old_status = await db.get(SpoolStatus, spool.status_id)
-        new_status = await db.get(SpoolStatus, new_status_id)
-        SpoolService.mark_opened(
-            spool,
-            old_status.key if old_status else None,
-            new_status.key if new_status else None,
-            datetime.now(timezone.utc),
-        )
-        status_change = (old_status, new_status)
+    # Tracked fields go through the service so each change is one event with
+    # its previous value (rewind); everything else is plain data.
+    service = SpoolService(db)
+    now = datetime.now(timezone.utc)
+    new_tara_given = "empty_spool_weight_g" in update_data
+    new_tara = update_data.pop("empty_spool_weight_g", None)
+    new_status_id = update_data.pop("status_id", None)
+    location_given = "location_id" in update_data
+    new_location_id = update_data.pop("location_id", None)
+    date_edits = {
+        key: update_data.pop(key)
+        for key in ("opened_at", "last_dried_at")
+        if key in update_data
+    }
+    if new_tara_given:
+        await service.lock_balance(spool)
 
     for key, value in update_data.items():
         setattr(spool, key, value)
 
-    if status_change is not None and status_change[1] is not None:
-        await SpoolService(db).move_status_with_archive_event(
+    if date_edits:
+        await service.log.record(
             spool,
-            status_change[0],
-            status_change[1],
-            datetime.now(timezone.utc),
-            principal,
+            "manual_adjust",
+            event_at=now,
+            principal=principal,
+            source="ui",
+            meta={"adjustment_type": "edit"},
+            changes=date_edits,
+            skip_if_unchanged=True,
+        )
+
+    if new_status_id is not None and new_status_id != spool.status_id:
+        new_status = await db.get(SpoolStatus, new_status_id)
+        if new_status is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail={"code": "status_not_found", "message": "Status not found"},
+            )
+        await service.set_status(spool, new_status, now, principal=principal)
+
+    if location_given and new_location_id != spool.location_id:
+        await service.move_location(
+            spool, new_location_id, now, principal=principal, commit=False
         )
 
     if rfid_kwargs:
-        await SpoolService(db).set_rfid_uids(spool, **rfid_kwargs)
+        await service.set_rfid_uids(spool, **rfid_kwargs)
 
-    # If tara (empty_spool_weight_g) changed on a spool that has a remaining
-    # weight, shift remaining by -delta_tara so the brutto (initial_total_weight_g)
-    # stays constant while the netto (remaining) is corrected. Log a SpoolEvent
-    # for traceability.
-    tara_event_payload: dict | None = None
-    if tara_in_payload:
-        new_tara = spool.empty_spool_weight_g
-        if (
-            old_tara is not None
-            and new_tara is not None
-            and old_tara != new_tara
-            and old_remaining is not None
-        ):
-            delta_tara = new_tara - old_tara
-            new_remaining = old_remaining - delta_tara
-            clamped = False
-            if new_remaining < 0:
-                new_remaining = 0.0
-                clamped = True
-            spool.remaining_weight_g = new_remaining
-            tara_event_payload = {
-                "delta_tara": delta_tara,
-                "old_tara": old_tara,
-                "new_tara": new_tara,
-                "old_remaining": old_remaining,
-                "new_remaining": new_remaining,
-                "clamped": clamped,
-            }
-
-    if tara_event_payload is not None:
-        service = SpoolService(db)
-        meta: dict = {
-            "adjustment_type": "tara_change",
-            "old_tara_g": tara_event_payload["old_tara"],
-            "new_tara_g": tara_event_payload["new_tara"],
-            "old_remaining_g": tara_event_payload["old_remaining"],
-            "new_remaining_g": tara_event_payload["new_remaining"],
-        }
-        if tara_event_payload["clamped"]:
-            meta["clamped_to_zero"] = True
-        user_id = getattr(principal, "user_id", None)
-        device_id = getattr(principal, "device_id", None)
-        await service._create_event(
-            spool_id=spool.id,
-            event_type="manual_adjust",
-            event_at=datetime.now(timezone.utc),
-            user_id=user_id,
-            device_id=device_id,
-            source="ui",
-            delta_weight_g=-tara_event_payload["delta_tara"],
-            note=None,
-            meta=meta,
+    # A tara change on a spool with a remaining weight shifts remaining by
+    # -delta_tara so the gross weight (initial_total_weight_g) stays constant.
+    if new_tara_given:
+        await service.change_tara(
+            spool, new_tara, shift_remaining=True, principal=principal
         )
 
     await db.commit()
@@ -1490,9 +1486,8 @@ async def delete_spool(
     result = await db.execute(select(SpoolStatus).where(SpoolStatus.key == "archived"))
     archived_status = result.scalar_one_or_none()
     if archived_status:
-        old_status = await db.get(SpoolStatus, spool.status_id)
-        await SpoolService(db).move_status_with_archive_event(
-            spool, old_status, archived_status, datetime.now(timezone.utc), principal
+        await SpoolService(db).set_status(
+            spool, archived_status, datetime.now(timezone.utc), principal=principal
         )
     await db.commit()
     await event_bus.publish({"event": "spools_changed"})
@@ -1751,7 +1746,7 @@ async def list_spool_events(
     result = await db.execute(
         select(SpoolEvent)
         .where(SpoolEvent.spool_id == spool_id)
-        .order_by(SpoolEvent.event_at.desc())
+        .order_by(SpoolEvent.event_at.desc(), SpoolEvent.id.desc())
         .offset((page - 1) * page_size)
         .limit(page_size)
     )
@@ -1765,6 +1760,105 @@ async def list_spool_events(
     total = count_result.scalar() or 0
 
     return PaginatedResponse(items=items, page=page, page_size=page_size, total=total)
+
+
+class UndoEventsRequest(BaseModel):
+    # Undo this event and every newer one; leave out to undo all events.
+    from_event_id: int | None = None
+    # The newest event the caller saw (e.g. in its dry run): 409
+    # history_changed if a newer one arrived since.
+    expected_newest_event_id: int | None = None
+    # Starting state after undoing all events (only with from_event_id unset).
+    remaining_weight_g: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    status: str | None = None
+    # Required for a real undo; a dry run only previews.
+    confirm: bool = False
+    dry_run: bool = False
+
+
+class SpoolStateSummary(BaseModel):
+    remaining_weight_g: float | None
+    status: str | None
+    location_id: int | None
+
+
+class UndoneEvent(BaseModel):
+    id: int
+    event_type: str
+    event_at: datetime
+
+
+class UndoEventsResponse(BaseModel):
+    spool_id: int
+    dry_run: bool
+    undone_count: int
+    # Newest first, the order they were undone in.
+    undone: list[UndoneEvent]
+    # recorded | deltas | initial | override | unchanged
+    weight_source: str
+    # e.g. {"code": "location_missing", ...}: a restored location was deleted
+    warnings: list[dict[str, Any]] = []
+    before: SpoolStateSummary
+    after: SpoolStateSummary
+
+
+@router_spools.post("/{spool_id}/events/undo", response_model=UndoEventsResponse)
+async def undo_spool_events(
+    spool_id: int,
+    data: UndoEventsRequest,
+    db: DBSession,
+    principal=RequirePermission("spool_events:undo"),
+):
+    """Undo events newest first, from ``from_event_id`` on or all of them.
+
+    Each event records its fields before and after; undoing it puts "before"
+    back and deletes the event. To undo a single wrong booking, pass the newest
+    event; automatic events it caused (opened, empty) go with it. Undoing all
+    events is meant for a spool assigned by mistake. If ``from_event_id`` is an
+    automatic event, the undo starts at the event that triggered it.
+
+    All or nothing. 409 if an event was written before change tracking
+    (``not_reversible``, partial undo only), a field no longer holds the value
+    the event left (``untracked_change``, e.g. bulk SQL) or a newer event
+    arrived (``history_changed``). Use ``dry_run`` to preview; a real undo
+    needs ``confirm: true``.
+    """
+    if not data.dry_run and not data.confirm:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={
+                "code": "confirmation_required",
+                "message": "Set confirm=true (or dry_run=true to preview)",
+            },
+        )
+    service = SpoolService(db)
+    spool = await service.get_spool(spool_id)
+    if not spool:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "not_found", "message": "Spool not found"},
+        )
+    try:
+        result = await service.undo_events(
+            spool,
+            from_event_id=data.from_event_id,
+            expected_newest_event_id=data.expected_newest_event_id,
+            remaining_weight_g=data.remaining_weight_g,
+            status_key=data.status,
+            dry_run=data.dry_run,
+        )
+    except SpoolFullRuleError as exc:
+        code = (
+            status.HTTP_409_CONFLICT
+            if exc.code == "weight_not_derivable"
+            else status.HTTP_422_UNPROCESSABLE_CONTENT
+        )
+        raise HTTPException(status_code=code, detail=exc.detail)
+    except SpoolEventLogError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail)
+    if not data.dry_run:
+        await event_bus.publish({"event": "spools_changed"})
+    return result
 
 
 @router_spools.post("/{spool_id}/spool-full", response_model=SpoolFullResponse)

@@ -5,10 +5,16 @@ import { experimental_AstroContainer as AstroContainer } from 'astro/container'
 import FilamentForm from '../components/FilamentForm.astro'
 import FilamentFormActions from '../components/FilamentFormActions.astro'
 import { setLang } from './i18n'
+import { getMe } from './auth'
 
 import { createFilamentFormController } from './filament-form'
 import * as columnFilters from './table-column-filters'
 import { CACHE_KEYS, invalidateCachePrefix } from './cache'
+
+vi.mock('./auth', async importOriginal => ({
+  ...await importOriginal<typeof import('./auth')>(),
+  getMe: vi.fn(async () => null),
+}))
 
 function jsonResponse(value: unknown, status = 200): Response {
   return new Response(JSON.stringify(value), {
@@ -1728,4 +1734,54 @@ it('disposes inline wheel viewport tracking when its filament form is destroyed'
   disclosure.open = true
   disclosure.dispatchEvent(new Event('toggle'))
   expect(document.querySelector<HTMLInputElement>('#new-color-name')!.disabled).toBe(true)
+})
+
+describe('color rename in the color dialog', () => {
+  it('sends a PATCH and updates the color name', async () => {
+    const fetchStub = vi.mocked(fetch)
+    const fallback = fetchStub.getMockImplementation()!
+    fetchStub.mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.endsWith('/api/v1/colors/11') && init?.method === 'PATCH') return jsonResponse({ id: 11, name: 'Crimson', hex_code: '#FF0000' })
+      return fallback(input, init)
+    })
+    vi.mocked(getMe).mockResolvedValueOnce({ id: 1, is_superadmin: true, permissions: [] } as never)
+    const { controller } = await createLoadedController('edit')
+    controller.applyInitialData({ colors: [{ color_id: 11, position: 1 }] })
+    document.querySelector<HTMLButtonElement>('#filament-color-launcher')!.click()
+    await vi.waitFor(() => expect(document.querySelector('#selected-color-rename-list button')).not.toBeNull())
+    const input = document.querySelector<HTMLInputElement>('#selected-color-rename-list input')!
+    expect(input.value).toBe('Red')
+    input.value = ' Crimson '
+    input.dispatchEvent(new Event('input'))
+    document.querySelector<HTMLButtonElement>('#selected-color-rename-list button')!.click()
+    await vi.waitFor(() => expect(document.querySelector('#color-grid [aria-label="Crimson (#FF0000)"]')).not.toBeNull())
+    const call = fetchStub.mock.calls.find(([url, init]) => String(url).endsWith('/colors/11') && init?.method === 'PATCH')!
+    expect(JSON.parse(String(call[1]!.body))).toEqual({ name: 'Crimson' })
+    controller.destroy()
+  })
+
+  it('shows a specific toast and keeps the name when the PATCH is rejected as a duplicate', async () => {
+    const fetchStub = vi.mocked(fetch)
+    const fallback = fetchStub.getMockImplementation()!
+    fetchStub.mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.endsWith('/api/v1/colors/11') && init?.method === 'PATCH') {
+        return jsonResponse({ detail: { code: 'color_exists', message: 'A color with this name and hex code already exists' } }, 409)
+      }
+      return fallback(input, init)
+    })
+    vi.mocked(getMe).mockResolvedValueOnce({ id: 1, is_superadmin: true, permissions: [] } as never)
+    const { controller } = await createLoadedController('edit')
+    controller.applyInitialData({ colors: [{ color_id: 11, position: 1 }] })
+    document.querySelector<HTMLButtonElement>('#filament-color-launcher')!.click()
+    await vi.waitFor(() => expect(document.querySelector('#selected-color-rename-list button')).not.toBeNull())
+    const input = document.querySelector<HTMLInputElement>('#selected-color-rename-list input')!
+    input.value = 'Crimson'
+    input.dispatchEvent(new Event('input'))
+    document.querySelector<HTMLButtonElement>('#selected-color-rename-list button')!.click()
+    await vi.waitFor(() => expect(document.body.textContent).toContain('A color with this name and hex code already exists.'))
+    expect(document.querySelector('#color-grid [aria-label="Red (#FF0000)"]')).not.toBeNull()
+    controller.destroy()
+  })
 })

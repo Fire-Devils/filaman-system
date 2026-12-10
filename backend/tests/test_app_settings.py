@@ -197,6 +197,20 @@ class TestAppSettingsAdmin:
         assert data["currency"] == "USD"
 
     @pytest.mark.asyncio
+    async def test_put_app_settings_accepts_uah_currency(self, auth_client):
+        """PUT /admin/app-settings should accept UAH as currency."""
+        client, csrf_token = auth_client
+
+        response = await client.put(
+            "/api/v1/admin/app-settings/",
+            json={"currency": "UAH"},
+            headers={"X-CSRF-Token": csrf_token},
+        )
+
+        assert response.status_code == 200
+        assert response.json()["currency"] == "UAH"
+
+    @pytest.mark.asyncio
     async def test_put_app_settings_currency_invalid_code(self, auth_client):
         """PUT /admin/app-settings with invalid currency code should return 422."""
         client, csrf_token = auth_client

@@ -1,7 +1,7 @@
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, Float, ForeignKey, Integer, String, Text, event, func, select
+from sqlalchemy import JSON, Boolean, Float, ForeignKey, Integer, String, Text, false, func
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -90,6 +90,12 @@ class Spool(Base, TimestampMixin):
         Integer, nullable=False, default=100
     )
 
+    # Informational only: filament sold without its own spool. Never read by any
+    # weight, tare, stock or statistics logic.
+    is_refill: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
+
     custom_fields: Mapped[dict[str, Any] | None] = mapped_column(nullable=True)
     custom_field_definitions: Mapped[dict[str, Any] | None] = mapped_column(
         JSON, nullable=True
@@ -139,6 +145,8 @@ class Spool(Base, TimestampMixin):
 
 class SpoolEvent(Base):
     __tablename__ = "spool_events"
+    # Undo deletes events; SQLite must not hand their ids to new events.
+    __table_args__ = {"sqlite_autoincrement": True}
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     # NULL once the spool was deleted permanently: the event stays for statistics.
@@ -207,25 +215,3 @@ from app.models.location import Location
 from app.models.printer import PrinterSlotAssignment, PrinterSlotEvent
 from app.models.printer_params import SpoolPrinterParam
 from app.models.user import User
-
-
-@event.listens_for(Spool, "before_update")
-def _keep_archived_at_in_step(mapper, connection, spool: Spool) -> None:
-    """Maintain archived_at when code assigns status_id directly (e.g. plugins).
-
-    SpoolService sets the date itself; an explicitly changed date always wins.
-    """
-    state = sa_inspect(spool)
-    history = state.attrs.status_id.history
-    if not history.has_changes() or state.attrs.archived_at.history.has_changes():
-        return
-    archived_id = connection.execute(
-        select(SpoolStatus.id).where(SpoolStatus.key == "archived")
-    ).scalar()
-    if archived_id is None:
-        return
-    if spool.status_id != archived_id:
-        spool.archived_at = None
-    elif spool.archived_at is None and archived_id not in (history.deleted or ()):
-        # A date already set (possibly flushed before the status) is kept.
-        spool.archived_at = datetime.now(timezone.utc)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  MAX_SCREENSHOT_BYTES, acceptScreenshots, buildCreatePayload, buildFormData, buildMessagePayload, canClose, canReply,
+  MAX_DATA_FILE_BYTES, MAX_SCREENSHOT_BYTES, acceptScreenshots, checkDataFile, formatKb, isDataFile, buildCreatePayload, buildFormData, buildMessagePayload, canClose, canReply,
   describeSupportError, outdatedHints, retryAfterSeconds, safeAttachmentUrl, seconds, validateReply, validateTicketForm,
   type TicketForm,
 } from './support'
@@ -125,5 +125,37 @@ describe('errors and helpers', () => {
     expect(seconds(new Date(10_500).toISOString(), 10_000)).toBe(1)
     expect(seconds(null)).toBe(0)
     expect(seconds(new Date(5_000).toISOString(), 10_000)).toBe(0)
+  })
+})
+
+describe('data file', () => {
+  const json = (name: string, content: string) => new File([content], name, { type: 'application/json' })
+
+  it('accepts a JSON object or array with a .json name', async () => {
+    expect(await checkDataFile(json('a.json', '{"a":1}'))).toBeNull()
+    expect(await checkDataFile(json('A.JSON', '[1]'))).toBeNull()
+  })
+
+  it('names the reason for a rejected file', async () => {
+    expect(await checkDataFile(json('a.txt', '{}'))).toBe('name')
+    expect(await checkDataFile(json('a.json', ''))).toBe('empty')
+    expect(await checkDataFile(json('a.json', 'nope'))).toBe('json')
+    expect(await checkDataFile(json('a.json', '"text"'))).toBe('json')
+    expect(await checkDataFile(json('a.json', 'null'))).toBe('json')
+    expect(await checkDataFile(new File([new Uint8Array(MAX_DATA_FILE_BYTES + 1)], 'a.json'))).toBe('size')
+  })
+
+  it('appends the file as data_file, only when given', () => {
+    const f = json('d.json', '{}')
+    expect(buildFormData({ a: 1 }, [], f).getAll('data_file')).toHaveLength(1)
+    expect(buildFormData({ a: 1 }, []).has('data_file')).toBe(false)
+  })
+
+  it('treats a missing kind as screenshot and rounds sizes up to at least 1 KB', () => {
+    expect(isDataFile({ kind: 'data_file' })).toBe(true)
+    expect(isDataFile({})).toBe(false)
+    expect(isDataFile({ kind: 'screenshot' })).toBe(false)
+    expect(formatKb(10)).toBe('1 KB')
+    expect(formatKb(3000)).toBe('3 KB')
   })
 })

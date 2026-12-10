@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { initColumnReorder } from './column-reorder'
+import { initColumnPicker } from './column-picker'
 import { bootAstroPage } from '../../tests/helpers/astro-page'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import * as dialog from './form-dialog'
@@ -14,7 +16,6 @@ import * as colors from './colors'
 import { bindColorCleanup } from './color-library-cleanup'
 import { bindColorPickerPopup } from './color-picker-wheel'
 import { hasPermission } from './auth'
-import { colorUsageHtml } from './color-library-links'
 import * as inventoryScroll from './inventory-scroll'
 import * as filters from './table-column-filters'
 import * as locationTypes from './location-types'
@@ -41,12 +42,12 @@ let intercept: ((path: string, init?: RequestInit) => Response | Promise<Respons
 const settings = { login_disabled: false, currency: 'EUR', rfid_protocol: 'openspool', rfid_extended_data_enabled: false, rfid_display_colons: true, default_spool_core_weight_g: 0, bambu_unmatched_profile_fallback: 'generic', filament_lookup_source: 'filamandb' }
 const printer = { id: 4, name: 'Example printer', driver_key: 'moonraker', driver_config: { url: 'http://printer.local', enabled: true, targets: [{ slot: 1 }] } }
 const dependencies = {
-  ...dialog, ...state, ...driver, ...i18n, ...abort, ...scanner, ...escape, ...actions, ...colors, ...filters, ...inventoryScroll, ...locationTypes, ...driverLocations, ...printerModels, api, createExtraFieldDefinitionDialog, copyText, initColumnLocks, colorUsageHtml, loadLabelQrSettings,
+  initColumnReorder, ...dialog, ...state, ...driver, ...i18n, ...abort, ...scanner, ...escape, ...actions, ...colors, ...filters, ...inventoryScroll, ...locationTypes, ...driverLocations, ...printerModels, api, createExtraFieldDefinitionDialog, copyText, initColumnLocks, loadLabelQrSettings,
   mountColorPluginHooks: (_host: HTMLElement, _workspace: HTMLDialogElement, options: ColorHookOptions) => { capturedColorHooks = options; return {close() {}, refresh: async () => [], updateEligibility() {}} },
   mountPluginUiLaunchers: () => ({refresh: async () => [], updateEligibility() {}}),
   hasPermission, getMe: async () => fixtureUser,
   bindColorCleanup, bindColorPickerPopup,
-  fetchAllPages: async () => ({ items: [{ id: 2, name: 'Translucent blue', hex_code: fixtureColorHex, usage_count: 1 }] }),
+  fetchAllPages: async () => ({ items: [{ id: 2, name: 'Translucent blue', hex_code: fixtureColorHex, usage_count: 1, filament_count: 1, spool_count: 2 }] }),
   initI18n: async () => {}, initFdbTokenSettings: async () => {}, initCurrency: async () => {}, initMaterialPresets: () => {}, initColumnPicker: () => {}, initColumnResize: () => {},
   invalidateCachePrefix: () => {}, CACHE_KEYS: { LOCATIONS: 'locations' },
   cachedFetchAllPages: async () => ({ items: [{ id: 3, name: 'Shelf "A" <blue>', identifier: 'UID', location_type: 'Storage', spool_count: 1 }] }),
@@ -132,7 +133,7 @@ it('saves visible app settings without resetting the hidden lookup preference', 
     rfid_extended_data_enabled: false, rfid_display_colons: true,
     default_spool_core_weight_g: 60, default_empty_spool_weight_g: null,
     spool_full_nominal_weight_g: 1000, spool_full_tara_min_g: 100, spool_full_tara_max_g: 350, spool_full_overwrite_threshold_g: 5,
-    bambu_unmatched_profile_fallback: 'generic',
+    bambu_unmatched_profile_fallback: 'generic', news_enabled: true, news_stats_enabled: true,
     mcp_enabled: false, mcp_write_enabled: false,
   })
   await vi.waitFor(() => expect(save.disabled).toBe(true))
@@ -169,7 +170,7 @@ it('retains structured driver config when editing through the printer dialog', a
   change('printer-name', 'Updated printer')
   submit('modal-form')
   await vi.waitFor(() => expect(writes()).toHaveLength(1))
-  expect(JSON.parse(String(writes()[0].init!.body))).toEqual({ name: 'Updated printer', driver_key: 'moonraker', driver_config: printer.driver_config, nozzle_diameter_mm: null, nozzle_hardened: null, filamentdb_printer_model_id: null, printer_manufacturer: null, printer_model: null })
+  expect(JSON.parse(String(writes()[0].init!.body))).toEqual({ name: 'Updated printer', driver_key: 'moonraker', driver_config: printer.driver_config, nozzle_diameter_mm: null, nozzle_hardened: null, filamentdb_printer_model_id: null, printer_manufacturer: null, printer_model: null, consumption_by_printer: null })
   await vi.waitFor(() => expect(document.querySelector<HTMLDialogElement>('#modal-container')!.open).toBe(false))
 })
 it.each([['en', 'Edit'], ['de', 'Bearbeiten']] as const)('retains quoted location names and translated actions (%s)', async (lang, label) => {
@@ -195,6 +196,20 @@ it.each([['en', 'Edit'], ['de', 'Bearbeiten']] as const)('retains quoted locatio
   expect(confirm.mock.calls[0][1]).toMatchObject({ isDanger: true })
 })
 
+function locationFilter(key: string) {
+  const trigger = document.querySelector<HTMLButtonElement>(`#locations-list .col-${key} .fm-header-filter-trigger`)!
+  trigger.click()
+  return document.getElementById(trigger.getAttribute('aria-controls')!)!
+}
+
+function applyLocationOptions(key: string, ...values: string[]) {
+  const panel = locationFilter(key)
+  panel.querySelectorAll<HTMLInputElement>('input[data-value]').forEach(option => {
+    if (option.checked !== values.includes(option.dataset.value!)) option.click()
+  })
+  panel.querySelector<HTMLButtonElement>('.fm-header-filter-actions .fm-btn-primary')!.click()
+}
+
 it('filters locations by type and bulk deletes only the shown selection', async () => {
   const fixture = dependencies.cachedFetchAllPages
   dependencies.cachedFetchAllPages = async () => ({ items: [
@@ -215,17 +230,21 @@ it('filters locations by type and bulk deletes only the shown selection', async 
   try {
     await boot('locations/index')
     await vi.waitFor(() => expect(document.querySelectorAll('#locations-table input[data-location-id]')).toHaveLength(3))
-    expect(document.querySelector<HTMLSelectElement>('#type-filter')!.value).toBe('')
-    const filterOptions = [...document.querySelectorAll<HTMLOptionElement>('#type-filter option')].map(o => o.textContent)
-    expect(filterOptions).toEqual(['All types', 'AMS', 'Storage', 'Dry Box', 'No type'])
+    const typePanel = locationFilter('type')
+    expect([...typePanel.querySelectorAll('input[data-value]')].map(o => o.closest('label')?.textContent?.trim()))
+      .toEqual(['AMS', 'Storage', 'Dry Box', 'No type'])
+    document.querySelector<HTMLButtonElement>('#locations-list .col-type .fm-header-filter-trigger')!.click()
 
-    change('type-filter', locationTypes.encodeTypeOption('Storage'))
+    applyLocationOptions('type', 'storage')
     const rows = document.querySelectorAll<HTMLInputElement>('#locations-table input[data-location-id]')
     expect([...rows].map(cb => cb.dataset.locationId)).toEqual(['3'])
 
-    change('type-filter', '')
+    document.querySelector<HTMLButtonElement>('#btn-new')!.click()
+    expect(document.querySelector<HTMLSelectElement>('#location-type')!.value).toBe(locationTypes.encodeTypeOption('Storage'))
+    document.querySelector<HTMLButtonElement>('#modal-cancel')!.click()
+    applyLocationOptions('type')
     document.querySelector<HTMLInputElement>('#locations-table input[data-location-id="5"]')!.click()
-    change('type-filter', locationTypes.encodeTypeOption('Storage'))
+    applyLocationOptions('type', 'storage')
     change('bulk-select-all', true)
     expect(document.getElementById('bulk-action-bar')!.classList.contains('visible')).toBe(true)
     document.querySelector<HTMLButtonElement>('#bulk-btn-delete')!.click()
@@ -247,19 +266,20 @@ it('hides driver-managed slots and drops them from the bulk selection', async ()
   try {
     await boot('locations/index')
     await vi.waitFor(() => expect(document.querySelectorAll('#locations-table input[data-location-id]')).toHaveLength(2))
-    const hide = document.querySelector<HTMLInputElement>('#hide-driver-managed')!
-    expect(hide.checked).toBe(false)
+    expect(document.querySelector('#hide-driver-managed')).toBeNull()
+    expect(document.querySelector('#locations-table tr:first-child .col-driver_managed')?.textContent).toBe('No')
+    expect(document.querySelector('#locations-table tr:last-child .col-driver_managed')?.textContent).toBe('Yes')
 
     document.querySelector<HTMLInputElement>('#locations-table input[data-location-id="4"]')!.click()
     expect(document.getElementById('bulk-action-bar')!.classList.contains('visible')).toBe(true)
 
-    change('hide-driver-managed', true)
+    applyLocationOptions('driver_managed', 'false')
     const shown = [...document.querySelectorAll<HTMLInputElement>('#locations-table input[data-location-id]')].map(cb => cb.dataset.locationId)
     expect(shown).toEqual(['3'])
     expect(document.getElementById('bulk-action-bar')!.classList.contains('visible')).toBe(false)
-    expect(localStorage.getItem('filaman-locations-hide-driver-managed')).toBe('1')
+    expect(JSON.parse(localStorage.getItem('filaman-filters-locations')!).driver_managed.values).toEqual(['false'])
 
-    change('hide-driver-managed', false)
+    document.querySelector<HTMLButtonElement>('#filter-clear-columns')!.click()
     expect([...document.querySelectorAll<HTMLInputElement>('#locations-table input[data-location-id]')].map(cb => cb.dataset.locationId)).toEqual(['3', '4'])
   } finally {
     dependencies.cachedFetchAllPages = fixture
@@ -273,10 +293,12 @@ it('restores Hide Driver Managed from localStorage', async () => {
     { id: 4, name: 'AMS A1', identifier: null, location_type: 'AMS', custom_fields: { managed_by: 'bambuddy_plugin' }, spool_count: 1 },
   ] } as never)
   localStorage.setItem('filaman-locations-hide-driver-managed', '1')
+  localStorage.setItem('filaman-columns-locations-v2', JSON.stringify(['name', 'type', 'spools']))
   try {
-    await boot('locations/index')
+    await bootAstroPage('locations/index', { ...dependencies, initColumnPicker })
     await vi.waitFor(() => expect(document.querySelectorAll('#locations-table input[data-location-id]')).toHaveLength(1))
-    expect(document.querySelector<HTMLInputElement>('#hide-driver-managed')!.checked).toBe(true)
+    expect(JSON.parse(localStorage.getItem('filaman-columns-locations-v2')!)).toEqual(['name', 'type', 'spools', 'driver_managed'])
+    expect(locationFilter('driver_managed').querySelector<HTMLInputElement>('[data-value="false"]')?.checked).toBe(true)
     expect(document.querySelector<HTMLInputElement>('#locations-table input[data-location-id]')!.dataset.locationId).toBe('3')
   } finally {
     dependencies.cachedFetchAllPages = fixture
@@ -686,7 +708,7 @@ it('clears the loaded-row header after filtering selected colors to no rows', as
 
 it('clears the loaded-row header when a successful save cannot reload colors', async () => {
   vi.spyOn(dependencies, 'fetchAllPages')
-    .mockResolvedValueOnce({items: [{id: 2, name: 'Blue', hex_code: fixtureColorHex, usage_count: 1}]})
+    .mockResolvedValueOnce({items: [{id: 2, name: 'Blue', hex_code: fixtureColorHex, usage_count: 1, filament_count: 1, spool_count: 2}]})
     .mockRejectedValueOnce(new Error('Reload offline'))
   await boot('filaments/colors')
   await vi.waitFor(() => expect(document.querySelector('[data-color-select]')).not.toBeNull())

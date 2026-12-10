@@ -34,6 +34,7 @@ async def metric_spool(db_session):
 
 LEGACY_KEYS = {
     "id",
+    "is_refill",
     "filament_id",
     "status_id",
     "lot_number",

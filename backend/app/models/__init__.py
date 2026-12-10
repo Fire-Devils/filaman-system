@@ -16,6 +16,7 @@ from app.models.label_preset import LabelPreset
 from app.models.label_print_request import LabelPrintRequest
 from app.models.location import Location
 from app.models.material_preset import MaterialPreset
+from app.models.news import NewsRead, NewsReport
 from app.models.oidc_settings import OIDCAuthState, OIDCSettings
 from app.models.plugin import InstalledPlugin
 from app.models.print_job import PrintJob, PrintJobUsage, PrintProject
@@ -64,6 +65,8 @@ __all__ = [
     "FilamentPrinterProfile",
     "FilamentRating",
     "InstalledPlugin",
+    "NewsRead",
+    "NewsReport",
     "LabelAsset",
     "LabelPreset",
     "LabelPresetAsset",
@@ -98,3 +101,6 @@ __all__ = [
     "UserRole",
     "UserSession",
 ]
+
+# Registers the catch-all that logs spool changes made outside SpoolEventLog.
+import app.core.spool_event_listener  # noqa: E402,F401

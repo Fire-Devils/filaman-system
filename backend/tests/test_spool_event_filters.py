@@ -5,7 +5,9 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from app.models import (
+    Color,
     Filament,
+    FilamentColor,
     Location,
     Manufacturer,
     Spool,
@@ -49,6 +51,53 @@ async def log_events(db_session):
     db_session.add_all(events)
     await db_session.commit()
     return spool, events
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("hex_code", "hue_from", "hue_to"), [("#FF0000", 320, 15), ("#0A003C", 180, 250)])
+async def test_log_color_wheel_filters_swatches_before_pagination(auth_client, db_session, log_events, hex_code, hue_from, hue_to):
+    client, _ = auth_client
+    spool, events = log_events
+    color = Color(name="Sample", hex_code=hex_code)
+    db_session.add(color)
+    await db_session.flush()
+    db_session.add(FilamentColor(filament_id=spool.filament_id, color_id=color.id, position=1))
+    await db_session.commit()
+
+    wheel = {
+        "mode": "color",
+        "hueFrom": hue_from, "hueTo": hue_to,
+        "saturationFrom": 10, "saturationTo": 100,
+        "valueFrom": 16, "valueTo": 100,
+        "includeTransparent": False,
+    }
+    response = await client.get(
+        "/api/v1/spools/all-events",
+        params={"color_filter": json.dumps(wheel), "page": 2, "page_size": 2},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["total"] == len(events)
+    assert len(response.json()["items"]) == 2
+    wheel.update(hueFrom=90, hueTo=180)
+    response = await client.get("/api/v1/spools/all-events", params={"color_filter": json.dumps(wheel)})
+    assert response.status_code == 200, response.text
+    assert response.json()["total"] == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("mode", "hex_code"), [("black", "#2D2424"), ("white", "#DCC6C6")])
+async def test_log_neutral_wheel_includes_saturation_limit(auth_client, db_session, log_events, mode, hex_code):
+    client, _ = auth_client
+    spool, events = log_events
+    color = Color(name="Boundary", hex_code=hex_code)
+    db_session.add(color)
+    await db_session.flush()
+    db_session.add(FilamentColor(filament_id=spool.filament_id, color_id=color.id, position=1))
+    await db_session.commit()
+
+    response = await client.get("/api/v1/spools/all-events", params={"color_filter": json.dumps({"mode": mode})})
+    assert response.status_code == 200, response.text
+    assert response.json()["total"] == len(events)
 
 
 @pytest.mark.asyncio
@@ -131,7 +180,9 @@ async def test_log_matches_both_displayed_weights_on_an_accepted_adjustment(
         ("gt", "700", "", 1),
         ("lt", "0", "", 1),
         ("between", "-10", "-20", 1),
-        ("isEmpty", "", "", 25),
+        # 25 from the fixture, plus the two direct writes above (weight, then
+        # status after the autoflush), which the catch-all logs without a weight.
+        ("isEmpty", "", "", 27),
         ("isNotEmpty", "", "", 6),
     ]:
         response = await client.get(
@@ -202,6 +253,11 @@ async def test_log_defaults_stable_order_and_literal_search(auth_client, log_eve
         {
             "filters": json.dumps(
                 {"unknown": {"type": "text", "operator": "equals", "value": "x"}}
+            )
+        },
+        {
+            "filters": json.dumps(
+                {"note": {"type": "text", "operator": "equals", "value": "x" * 201}}
             )
         },
     ],

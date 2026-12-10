@@ -1,18 +1,196 @@
 {
   "versions": [
     {
-      "version": "UNRELEASED",
+      "version": "3.7.2",
       "date": "",
       "changes": {
         "de": [
-          { "type": "fix", "text": "Plugins: Nach einer Installation oder einem Update lädt die Plugin-Liste automatisch neu, wenn der Server gerade neu startet, statt einen Fehler anzuzeigen." },
-          { "type": "feature", "text": "Spulen: Die Spalte „Untergruppe“ lässt sich jetzt auch in der Spulen-Liste einblenden, sortieren und filtern." },
-          { "type": "fix", "text": "Support: „Jetzt abgleichen“ zeigt neue Nachrichten im geöffneten Ticket sofort an. Eine angefangene Antwort bleibt dabei erhalten." }
+          { "type": "improvement", "text": "Protokoll-Seite: Gewichte werden jetzt auf höchstens zwei Nachkommastellen gerundet (z. B. −364,75 g) statt mit langen Rohwerten wie −364.7524454132843 g angezeigt." },
+          { "type": "fix", "text": "Spulenseite: Ereignisse mit gleicher Uhrzeit stehen im Spulen-Protokoll jetzt in der Reihenfolge, in der „Ab hier rückgängig“ sie zurücknimmt. Das automatische „Geöffnet“ steht also über dem Verbrauch, der es ausgelöst hat. Die Knöpfe zum Rückgängigmachen haben eine eigene Spalte „Aktionen“ (#343)." },
+          { "type": "fix", "text": "Spulenseite: „Ab hier rückgängig“ bei einem automatischen Ereignis wie „Geöffnet“ nimmt jetzt auch den Verbrauch zurück, der es ausgelöst hat. Vorher blieb der Verbrauch stehen, während die Spule wieder als neu galt." },
+          { "type": "improvement", "text": "Druckerseite: Die Debug-Konsole des Treibers lässt sich jetzt pausieren, ohne dass neue Meldungen verloren gehen, und mit „Als Datei speichern“ als JSON-Datei herunterladen. Seriennummer, IP- und MAC-Adressen, Zugangscodes und ähnliche Angaben werden dabei maskiert." },
+          { "type": "improvement", "text": "Support: An ein Ticket und an jede Antwort lässt sich jetzt eine JSON-Datei mit Diagnosedaten anhängen (höchstens 2 MB), zum Beispiel der Export der Debug-Konsole. FilaMan maskiert die Datei vor dem Senden noch einmal." }
         ],
         "en": [
+          { "type": "improvement", "text": "Log page: Weights are now rounded to at most two decimal places (e.g. −364.75 g) instead of showing long raw values like −364.7524454132843 g." },
+          { "type": "fix", "text": "Spool page: Events with the same time are now listed in the spool history in the order “Undo from here” reverts them, so the automatic “Opened” appears above the consumption that triggered it. The undo buttons now have their own “Actions” column (#343)." },
+          { "type": "fix", "text": "Spool page: “Undo from here” on an automatic event such as “Opened” now also reverts the consumption that triggered it. Before, the consumption stayed while the spool was set back to new." },
+          { "type": "improvement", "text": "Printer page: The driver debug console can now be paused without losing new messages, and saved as a JSON file with “Save as file”. Serial number, IP and MAC addresses, access codes and similar details are masked." },
+          { "type": "improvement", "text": "Support: A ticket and every reply can now carry one JSON file with diagnostic data (up to 2 MB), for example the debug console export. FilaMan masks the file again before sending." }
+        ]
+      }
+    },
+    {
+      "version": "3.7.1",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "improvement", "text": "Filament-Formular: Im Farbauswahl-Dialog lässt sich der Name der ausgewählten Farbe jetzt direkt umbenennen (gilt für alle Filamente mit dieser Farbe)." },
+          { "type": "improvement", "text": "Spulenseite: Im Spulen-Protokoll stehen die Ereignistypen jetzt als lesbarer Text in der eingestellten Sprache (z. B. „Druck“, „Umlagerung“) statt als interner Name wie print_consumption. Die Knöpfe zum Rückgängigmachen sind rot hervorgehoben." },
+          { "type": "improvement", "text": "Spulen-Protokoll: Kleine Gewichte unter 10 g zeigen jetzt Nachkommastellen (z. B. −0,3 g) statt gerundet „−0g“." },
+          { "type": "improvement", "text": "Hilfe-Menü (Fragezeichen im Seitenkopf): Das aufgeklappte Menü hat jetzt einen deutlich sichtbaren Rahmen und eine Trennlinie zwischen den Einträgen." },
+          { "type": "improvement", "text": "Druckjobs: Im Dialog „Druck abschließen“ kannst du dem Druck jetzt ein Projekt zuordnen oder direkt ein neues anlegen. Praktisch für Drucke aus dem Slicer-Link, die ohne Projekt ankommen." },
+          { "type": "improvement", "text": "Druckjobs: Ein Klick auf einen Projektnamen zeigt alle Drucke dieses Projekts. Der Projektfilter steht in der Adresse (?project=), so lässt sich die gefilterte Liste als Lesezeichen speichern oder teilen." },
+          { "type": "fix", "text": "Farben: Eine Farbe mit gleichem Namen und Farbwert wie eine vorhandene lässt sich nicht mehr anlegen. Statt eines Serverfehlers erscheint jetzt ein verständlicher Hinweis." },
+          { "type": "fix", "text": "Dialoge: Der Hilfe-Knopf (Fragezeichen) steht nicht mehr zwischen „Speichern“ und „Abbrechen“, sondern links vor den Knöpfen. Im Dialog „Druck abschließen“ steht hinter den Grammfeldern jetzt die Einheit „g“." },
+          { "type": "fix", "text": "Seitenleiste: Kein großer Leerraum mehr zwischen Versionsnummer und „Made with …“, wenn kein Update verfügbar ist." },
+          { "type": "fix", "text": "Dashboard und Support-Seite nutzen jetzt die volle Breite des Browsers wie alle anderen Seiten." },
+          { "type": "improvement", "text": "Seitenleiste: Der Zeilenabstand steht standardmäßig auf „Automatisch“ (kompakt nur, wenn der Platz nicht reicht). Eine selbst gewählte Einstellung bleibt erhalten." },
+          { "type": "improvement", "text": "Filament- und Spulenseite: Ein Klick auf das Spulenbild öffnet es jetzt als Popup über der Seite, statt die Seite zu verlassen. Mit Strg-Klick öffnet es sich weiter in einem neuen Tab." },
+          { "type": "fix", "text": "Spulenseite: Unter Druckereinstellungen steht der gemerkte Lagerort der Drucker-Plugins (Snapmaker U1, Moonraker, Bambuddy) jetzt als „Lagerort vor dem Einlegen“ mit dem Namen des Lagerorts, statt als interner Rohwert." }
+        ],
+        "en": [
+          { "type": "improvement", "text": "Filament form: The color selection dialog now lets you rename the selected color directly (applies to all filaments with this color)." },
+          { "type": "improvement", "text": "Spool page: The spool log now shows event types as readable text in your language (e.g. \"Print\", \"Moved\") instead of internal names like print_consumption. The undo buttons are highlighted in red." },
+          { "type": "improvement", "text": "Spool log: Small weights below 10 g now show decimals (e.g. -0.3 g) instead of a rounded \"-0g\"." },
+          { "type": "improvement", "text": "Help menu (question mark in the page header): The open menu now has a clearly visible border and a divider between its entries." },
+          { "type": "improvement", "text": "Print jobs: The \"Complete print\" dialog now lets you assign a project to the print or create a new one right there. Handy for Slicer Link prints, which arrive without a project." },
+          { "type": "improvement", "text": "Print jobs: Clicking a project name shows all prints of that project. The project filter is kept in the address (?project=), so the filtered list can be bookmarked or shared." },
+          { "type": "fix", "text": "Colors: A color with the same name and hex value as an existing one can no longer be created. Instead of a server error you now get a clear message." },
+          { "type": "fix", "text": "Dialogs: The help button (question mark) no longer sits between \"Save\" and \"Cancel\" but left of the buttons. In the \"Complete print\" dialog the gram fields now show the unit \"g\"." },
+          { "type": "fix", "text": "Sidebar: No more large gap between the version number and \"Made with …\" when no update is available." },
+          { "type": "fix", "text": "Dashboard and support page now use the full browser width like all other pages." },
+          { "type": "improvement", "text": "Sidebar: Row spacing now defaults to \"Auto\" (compact only when space runs out). A spacing you chose yourself is kept." },
+          { "type": "improvement", "text": "Filament and spool pages: Clicking the spool picture now opens it in a popup over the page instead of leaving the page. Ctrl-click still opens it in a new tab." },
+          { "type": "fix", "text": "Spool page: Under printer settings, the location remembered by printer plugins (Snapmaker U1, Moonraker, Bambuddy) now shows as \"Location before loading\" with the location name instead of an internal raw value." }
+        ]
+      }
+    },
+    {
+      "version": "3.7.0",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "feature", "text": "Spulen-Ereignisse: Jedes Ereignis speichert jetzt, welche Werte es an der Spule geändert hat. Administratoren können Ereignisse vom neuesten an rückgängig machen, einzeln, ab einem gewählten Ereignis oder alle (in der Spulen-Detailansicht und per API). Gewicht, Status, Lagerort und Daten werden dabei exakt wiederhergestellt." },
+          { "type": "improvement", "text": "Spulen-Ereignisse: Änderungen an Status, Lagerort und Leergewicht erscheinen jetzt immer im Verlauf, auch beim Bearbeiten der Spule und beim Löschen eines Lagerorts." },
+          { "type": "fix", "text": "Alle Ereignisse rückgängig machen stellt das Restgewicht jetzt exakt wieder her, auch wenn ein Verbrauch auf 0 g gekappt wurde oder zwischendurch gewogen wurde. Ältere Ereignisse ohne gespeicherte Änderungen werden wie bisher geschätzt." },
+          { "type": "fix", "text": "Setzt du eine Spule zurück auf „Neu“, wird jetzt auch das Öffnungsdatum gelöscht. Vorher zählte sie weiter als geöffnet, zum Beispiel bei der Feuchte-Schätzung und im Trocknungs-Widget." },
+          { "type": "fix", "text": "Verbrauch, der das Restgewicht auf 0 g kappt, setzt die Spule jetzt immer auf „Leer“, egal ob er in ein früheres Ereignis zusammengeführt wird oder nicht." },
+          { "type": "fix", "text": "Druckjobs: Hat der Drucker den Verbrauch schon selbst gebucht (z. B. über Moonraker, Bambu, OctoPrint oder die Spoolman-API), zieht das Bestätigen eines Slicer-Link-Jobs nichts mehr doppelt ab. FilaMan übernimmt dann die gemessenen Werte. Pro Drucker auch fest einstellbar." },
+          { "type": "feature", "text": "Neuer Treiber im Plugin-Katalog: Snapmaker U1 (Extended Firmware). Er zeigt und setzt die Spule jedes Toolheads direkt über Moonraker, ohne die FilaMan-Komponente." },
+          { "type": "feature", "text": "Druckerseite: Die Slot-Liste zeigt jetzt auch bei Klipper-Druckern (Moonraker, Snapmaker U1) live die Toolheads, AMS-Einheiten und AFC/MMU-Lanes mit der geladenen Spule und markiert den aktiven Toolhead." },
+          { "type": "fix", "text": "Slot-Ansicht: Meldet ein Drucker eine Spule, die es in FilaMan nicht gibt, bleiben die übrigen Slots jetzt sichtbar. Vorher fiel die ganze Belegung des Druckers weg." },
+          { "type": "fix", "text": "Automatische Zuweisung: Steht die Bestätigung beim Snapmaker-U1-Treiber auf „aus“, wird der Drucker wie beim Moonraker-Treiber übersprungen." },
+          { "type": "feature", "text": "Neue Sprache: Ukrainisch, unter Einstellungen > Sprache wählbar. Dazu eine überarbeitete russische Übersetzung. Beides von Pahentij (#339), danke!" }
+        ],
+        "en": [
+          { "type": "feature", "text": "Spool events: Every event now stores which spool values it changed. Admins can undo events newest first: one, from a chosen event on, or all of them (in the spool detail view and via API). Weight, status, location and dates are restored exactly." },
+          { "type": "improvement", "text": "Spool events: Changes to status, location and empty spool weight now always show up in the history, also when editing the spool and when a location is deleted." },
+          { "type": "fix", "text": "Undoing all events now restores the remaining weight exactly, even when a consumption was capped at 0 g or the spool was weighed in between. Older events without stored changes are estimated as before." },
+          { "type": "fix", "text": "Setting a spool back to \"New\" now also clears its opened date. Previously it still counted as opened, for example in the moisture estimate and the drying widget." },
+          { "type": "fix", "text": "A consumption that caps the remaining weight at 0 g now always sets the spool to \"Empty\", whether or not it is merged into an earlier event." },
+          { "type": "fix", "text": "Print jobs: if the printer has already booked the consumption itself (e.g. via Moonraker, Bambu, OctoPrint or the Spoolman API), confirming a Slicer Link job no longer deducts it a second time. FilaMan then takes the measured values. Can also be set per printer." },
+          { "type": "feature", "text": "New driver in the plugin catalog: Snapmaker U1 (Extended Firmware). It shows and sets the spool of each toolhead directly through Moonraker, without the FilaMan component." },
+          { "type": "feature", "text": "Printer page: The slot list now also shows toolheads, AMS units and AFC/MMU lanes with the loaded spool live for Klipper printers (Moonraker, Snapmaker U1) and marks the active toolhead." },
+          { "type": "fix", "text": "Slot view: If a printer reports a spool that does not exist in FilaMan, the remaining slots now stay visible. Previously the printer's entire slot layout disappeared." },
+          { "type": "fix", "text": "Automatic assignment: If confirmation is set to \"off\" for the Snapmaker U1 driver, the printer is skipped, as with the Moonraker driver." },
+          { "type": "feature", "text": "New language: Ukrainian, selectable under Settings > Language. Plus a revised Russian translation. Both by Pahentij (#339), thank you!" }
+        ]
+      }
+    },
+    {
+      "version": "3.6.0",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "feature", "text": "Neue Sprache: Russisch, unter Einstellungen > Sprache wählbar. Übersetzung von Pahentij (#337), danke!" },
+          { "type": "feature", "text": "Spule anlegen: Neues optionales Feld „Aktuelles Gewicht (gewogen, mit Spule)“. Bei angebrauchten Spulen wird das Restgewicht daraus abzüglich Leergewicht berechnet, statt die Spule als voll anzulegen." },
+          { "type": "feature", "text": "FilaMan-DB-Abgleich: Im Vergleich kannst du einzelne abweichende Werte aus der FilaMan-DB per Haken übernehmen. Alles ohne Haken bleibt beim Verknüpfen unverändert." },
+          { "type": "feature", "text": "Support: Screenshots lassen sich mit Cmd/Strg+V direkt ins Formular einfügen." }
+        ],
+        "en": [
+          { "type": "feature", "text": "New language: Russian, selectable under Settings > Language. Translation by Pahentij (#337), thank you!" },
+          { "type": "feature", "text": "Create spool: New optional field “Current weight (weighed, with spool)”. For used spools the remaining weight is calculated from it minus the empty spool weight instead of creating the spool as full." },
+          { "type": "feature", "text": "FilaMan-DB matching: In the comparison you can tick individual differing values to take them from the FilaMan-DB. Everything left unticked stays unchanged when linking." },
+          { "type": "feature", "text": "Support: Screenshots can be pasted straight into the form with Cmd/Ctrl+V." }
+        ]
+      }
+    },
+    {
+      "version": "3.5.1",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "added", "text": "Ukrainische Hrywnja (UAH) als Anzeigewährung wählbar" }
+        ],
+        "en": [
+          { "type": "added", "text": "Ukrainian Hryvnia (UAH) can be selected as display currency" }
+        ]
+      }
+    },
+    {
+      "version": "3.5.0",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "feature", "text": "Neuigkeiten: FilaMan meldet jetzt anonym, ob eine Neuigkeit angezeigt und gelesen wurde. Gesendet wird nur ein Zufallswert je Neuigkeit, keine Daten über die Installation. Ein Administrator kann das unter Admin > Anwendungseinstellungen abschalten." }
+        ],
+        "en": [
+          { "type": "feature", "text": "News: FilaMan now reports anonymously whether a news item was shown and read. Only a random value per news item is sent, no data about the installation. An administrator can switch this off under Admin > Application Settings." }
+        ]
+      }
+    },
+    {
+      "version": "3.4.0",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "feature", "text": "Neuigkeiten: Neue Seite „Neuigkeiten“ mit Ankündigungen aus der FilaMan-DB (neue Funktionen, Plugins, Releases). Ein Briefumschlag-Knopf im Seitenkopf neben dem Hilfe-Knopf führt zur Seite und zeigt die Zahl ungelesener Meldungen, wichtige Meldungen erscheinen einmalig als Hinweis auf dem Dashboard. Gelesen wird pro Benutzer gemerkt. Die Anfrage enthält keine Daten über deine Installation, und ein Administrator kann den Abruf unter Admin > Anwendungseinstellungen ausschalten." },
+          { "type": "feature", "text": "Spulen und Filamente: Neben Sortieren und Filtern lassen sich die Listen jetzt nach einer Spalte gruppieren, etwa nach Farbe, Hersteller oder Lagerort. Gruppen lassen sich einklappen, die Gruppierung bleibt in gespeicherten Ansichten erhalten, und bei Spulen zeigt jede Gruppe das Restgewicht. (#330)" },
+          { "type": "fix", "text": "Filament bearbeiten: Mit installiertem Plugin bleiben „Zurück“, „Speichern“ und „Abbrechen“ auch auf schmalen Bildschirmen erreichbar, und die Knöpfe verrutschen nicht mehr, wenn das Plugin-Fenster angedockt ist. (#329)" }
+        ],
+        "en": [
+          { "type": "feature", "text": "News: new \"News\" page with announcements from the FilaMan-DB (new features, plugins, releases). An envelope button in the page header next to the help button opens the page and shows the number of unread items and important items appear once as a notice on the dashboard. The read state is stored per user. The request carries no data about your installation, and an administrator can switch the fetch off under Admin > Application Settings." },
+          { "type": "feature", "text": "Spools and filaments: next to sorting and filtering, the lists can now be grouped by a column such as color, manufacturer or location. Groups can be collapsed, grouping is kept in saved views, and for spools each group shows the remaining weight. (#330)" },
+          { "type": "fix", "text": "Edit filament: with a plugin installed, \"Back\", \"Save\" and \"Cancel\" stay reachable on narrow screens, and the buttons no longer shift when the plugin window is docked. (#329)" }
+        ]
+      }
+    },
+    {
+      "version": "3.3.0",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "improved", "text": "FilaMan-DB: Ähnliche Einträge im Sende-Dialog zeigen jetzt Hersteller, Material, Durchmesser, Farbe und Artikelnummer. Über „Vergleichen“ siehst du alle Felder neben deinem Eintrag, Abweichungen sind markiert, und erst dort wählst du „Das ist es“. Der Massenabgleich zeigt denselben vollständigen Vergleich." },
+          { "type": "improved", "text": "Oberfläche: Alle deutschen Texte sprechen dich jetzt einheitlich mit „du“ an." }
+        ],
+        "en": [
+          { "type": "improved", "text": "FilaMan-DB: similar entries in the send dialog now show manufacturer, material, diameter, color and SKU. \"Compare\" lists every field next to your entry with differences marked, and that is where you pick \"This is it\". Bulk matching shows the same full comparison." },
+          { "type": "improved", "text": "Interface: all German texts now consistently use the informal form of address." }
+        ]
+      }
+    },
+    {
+      "version": "3.2.0",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "feature", "text": "Support: Automatische KI-Antworten im Ticket-Verlauf sind mit dem Hinweis „Automatische KI-Antwort“ gekennzeichnet." },
+          { "type": "feature", "text": "Spulen: Spulen lassen sich als „Refill“ (Filament ohne eigene Spule) markieren, in der Liste filtern und werden beim Duplizieren übernommen. Gewicht und Bestand bleiben unverändert." },
+          { "type": "fix", "text": "Plugins: Nach einer Installation oder einem Update lädt die Plugin-Liste automatisch neu, wenn der Server gerade neu startet, statt einen Fehler anzuzeigen." },
+          { "type": "feature", "text": "Spulen: Die Spalte „Untergruppe“ lässt sich jetzt auch in der Spulen-Liste einblenden, sortieren und filtern." },
+          { "type": "fix", "text": "Support: „Jetzt abgleichen“ zeigt neue Nachrichten im geöffneten Ticket sofort an. Eine angefangene Antwort bleibt dabei erhalten." },
+          { "type": "fix", "text": "Dashboard: Neue Spulen ohne gespeichertes Restgewicht zählen jetzt wie in der Spulen-Liste mit dem Nenngewicht des Filaments (Filament-Statistik, Verteilung, Hersteller, Lagerorte, Bestandsverlauf)." },
+          { "type": "improved", "text": "Listen: Filamente und Spulen haben jetzt eine Spalte „Aktionen“ (Bearbeiten, Löschen, RFID, Senden an die FilaMan-DB), die sich ausblenden lässt. Trefferzahl, Filter-Reset, Spaltentrenner und das Verschieben der Spalten sind in den Listen einheitlich." },
+          { "type": "improved", "text": "Archiv, Lagerorte und Spulen-Protokoll: Filter sitzen jetzt in den Spaltenköpfen. Im Archiv lässt sich auch nach Filament, Charge, Datum, Preis und Verbrauch filtern, im Protokoll nach Farbbereich." },
+          { "type": "improved", "text": "Farbbibliothek: Filamente und aktive Spulen werden getrennt gezählt, Symbole öffnen die passende gefilterte Liste." },
+          { "type": "improved", "text": "Restgewicht: Summen zeigen bekannte und unbekannte Gewichte getrennt, leere Spulen zählen in Gruppensummen nicht mehr mit." },
+          { "type": "fix", "text": "Leere Spule wiederverwenden: Der Dialog bleibt bei einem Fehler offen und sagt vorher, dass der ursprüngliche Eintrag archiviert wird." },
+          { "type": "fix", "text": "Filament-Formular und Drucker-Einrichtung: Bei ungültigen Werten erscheint jetzt ein verständlicher Hinweis statt eines internen Textschlüssels." }
+        ],
+        "en": [
+          { "type": "feature", "text": "Support: automatic AI replies in the ticket history are marked with an \"Automatic AI reply\" badge." },
+          { "type": "feature", "text": "Spools: spools can be marked as a \"Refill\" (filament without its own spool), filtered in the list and are carried over when duplicating. Weight and stock stay unchanged." },
           { "type": "fix", "text": "Plugins: after an install or update, the plugin list reloads automatically while the server is restarting instead of showing an error." },
           { "type": "feature", "text": "Spools: the \"Subgroup\" column can now also be shown, sorted and filtered in the spool list." },
-          { "type": "fix", "text": "Support: \"Sync now\" shows new messages in the open ticket right away and keeps a reply you have started typing." }
+          { "type": "fix", "text": "Support: \"Sync now\" shows new messages in the open ticket right away and keeps a reply you have started typing." },
+          { "type": "fix", "text": "Dashboard: new spools without a stored remaining weight now count with the filament's nominal weight, as in the spool list (filament statistics, distribution, manufacturers, locations, stock history)." },
+          { "type": "improved", "text": "Lists: filaments and spools now have an \"Actions\" column (edit, delete, RFID, send to the FilaMan-DB) that can be hidden. Result count, filter reset, column dividers and column reordering are consistent across the lists." },
+          { "type": "improved", "text": "Archive, locations and spool log: filters now sit in the column headers. The archive can also be filtered by filament, lot, date, price and consumption, the log by color range." },
+          { "type": "improved", "text": "Color library: filaments and active spools are counted separately, and icons open the matching filtered list." },
+          { "type": "improved", "text": "Remaining weight: totals show known and unknown weights separately, and empty spools no longer count in group totals." },
+          { "type": "fix", "text": "Reuse empty spool: the dialog stays open on an error and tells you beforehand that the original record will be archived." },
+          { "type": "fix", "text": "Filament form and printer setup: invalid values now show a readable message instead of an internal text key." }
         ]
       }
     },
@@ -1613,7 +1791,7 @@
       "date": "",
       "changes": {
         "de": [
-          { "type": "fix", "text": "Container-Start bei Nutzung von SQLite (z.\u00a0B. unter Home Assistant) konnte hängen bleiben — Datenbankverbindung und paralleler Worker-Start wurden korrigiert" },
+          { "type": "fix", "text": "Container-Start bei Nutzung von SQLite (z. B. unter Home Assistant) konnte hängen bleiben — Datenbankverbindung und paralleler Worker-Start wurden korrigiert" },
           { "type": "feature", "text": "Drucker-Verbindungen werden jetzt automatisch überwacht und bei Ausfall innerhalb von 60 Sekunden wiederhergestellt — ohne Container-Neustart" }
         ],
         "en": [

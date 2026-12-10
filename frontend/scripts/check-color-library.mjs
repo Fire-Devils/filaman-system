@@ -17,7 +17,8 @@ try {
     await page.addInitScript(() => localStorage.setItem('lang', 'en'))
     let colors = Array.from({ length: 75 }, (_, i) => ({
       id: i + 1, name: `Library color ${String(i + 1).padStart(2, '0')}`, hex_code: i < 3 ? '#ABCDEF' : `#${(i * 7319).toString(16).padStart(6, '0')}`,
-      usage_count: i === 0 ? 2 : 0, token: String(i + 1).padStart(64, '0'),
+      usage_count: i === 0 ? 2 : 0, filament_count: i === 0 ? 1 : 0, spool_count: i === 0 ? 3 : 0,
+      token: String(i + 1).padStart(64, '0'),
     }))
     await page.route(/\/(?:api\/|auth\/me$)/, async route => {
       const request = route.request(), url = new URL(request.url()), path = url.pathname
@@ -28,7 +29,7 @@ try {
         if (path.endsWith('/colors/combine')) {
           if (rejectCombine) return route.fulfill({ status: 409, json: { detail: { code: 'color_review_changed', message: 'Colors changed. Refresh and review again.' } } })
           const sourceIds = body.records.map(record => record.id).filter(id => id !== body.survivor_id)
-          colors = colors.filter(color => !sourceIds.includes(color.id)).map(color => color.id === body.survivor_id ? { ...color, name: body.name, hex_code: body.hex_code, usage_count: 2 } : color)
+          colors = colors.filter(color => !sourceIds.includes(color.id)).map(color => color.id === body.survivor_id ? { ...color, name: body.name, hex_code: body.hex_code, usage_count: 2, filament_count: 1, spool_count: 3 } : color)
           return route.fulfill({ json: { changed: sourceIds.length } })
         }
         if (path.endsWith('/colors/bulk-delete')) {
@@ -45,7 +46,9 @@ try {
       else if (path === '/api/v1/colors/cleanup') json = { items: colors, groups: colors.filter(color => color.hex_code === '#ABCDEF').length > 1 ? [[1, 2, 3]] : [] }
       else if (path === '/api/v1/colors') {
         const page = Number(url.searchParams.get('page') || 1), size = Number(url.searchParams.get('page_size') || 50)
-        json = { items: colors.slice((page - 1) * size, page * size).map(({ token, ...color }) => color), total: colors.length }
+        const includeCounts = url.searchParams.get('include_inventory_counts') === 'true'
+        json = { items: colors.slice((page - 1) * size, page * size).map(({ token, filament_count, spool_count, ...color }) =>
+          includeCounts ? { ...color, filament_count, spool_count } : color), total: colors.length }
       }
       return route.fulfill({ json })
     })
@@ -56,7 +59,19 @@ try {
       assert.equal(await usedDelete.isDisabled(), true, 'Used colors cannot be deleted from the table')
       assert.match(await usedDelete.getAttribute('title'), /used by filaments.*cannot be deleted/s)
       assert.equal(writes.length, 0)
-      assert.equal(await page.locator('#colors-table tr').first().locator('a.color-usage-link').first().textContent(), '2 filament assignments')
+      const usedColor = page.locator('#colors-table tr').first()
+      assert.equal(await usedColor.locator('.col-filaments').textContent(), '1')
+      assert.equal(await usedColor.locator('.col-spools').textContent(), '3')
+      for (const [path, label] of [['filaments', 'Show filaments with this color'], ['spools', 'Show spools with this color']]) {
+        const link = usedColor.getByRole('link', { name: label, exact: true })
+        const destination = new URL(await link.getAttribute('href'), base)
+        assert.equal(destination.pathname, `/${path}`)
+        assert.equal(destination.searchParams.get('color_id'), '1')
+        assert.equal(destination.searchParams.get('clear_filters'), '1')
+        if (path === 'spools') assert.equal(destination.searchParams.get('status_scope'), 'active')
+        assert.equal(await link.textContent(), '')
+        assert.equal(await link.getAttribute('title'), label)
+      }
     }
     const clearSelection = page.getByRole('button', { name: 'Clear selection', exact: true })
     const deleteSelection = page.getByRole('button', { name: 'Delete selected', exact: true })
@@ -72,7 +87,7 @@ try {
     assert.equal(await clearSelection.count(), 0)
     assert.equal(await deleteSelection.count(), 0)
     const table = page.locator('#colors-list-table')
-    assert.equal(await table.locator('tbody tr').first().locator('td').count(), 5)
+    assert.equal(await table.locator('tbody tr').first().locator('td').count(), 6)
     if (width >= 1024) {
       const dimensions = await table.evaluate(table => ({ table: table.getBoundingClientRect().width, main: table.closest('main').getBoundingClientRect().width, whitespace: getComputedStyle(table.querySelector('tbody td:nth-child(2)')).whiteSpace }))
       assert.ok(dimensions.table <= dimensions.main, JSON.stringify(dimensions))
@@ -98,12 +113,22 @@ try {
     const padding = await table.locator('tbody td').first().evaluate(cell => parseFloat(getComputedStyle(cell).paddingRight) + parseFloat(getComputedStyle(cell.nextElementSibling).paddingLeft))
     assert.ok(padding >= 24, `column gap ${padding}px at ${width}px must be at least one swatch width`)
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'page must not overflow horizontally')
+    if (width === 390) {
+      const countsFit = await table.evaluate(table => {
+        const scroll = table.closest('.fm-colors-table')
+        scroll.scrollLeft = scroll.scrollWidth
+        const bounds = selector => table.querySelector(selector).getBoundingClientRect()
+        return bounds('th.col-filaments').left >= bounds('th.col-name').right - 1 &&
+          bounds('th.col-spools').right <= bounds('th[data-column-actions]').left + 1
+      })
+      assert.ok(countsFit, 'Both count columns fit between the pinned Name and Actions columns')
+    }
     assert.equal(await table.getByRole('button', { name: 'Used in filaments', exact: true }).count(), 0)
-    await page.getByRole('button', { name: 'Filter Usage', exact: true }).click()
-    const usagePopup = page.getByRole('dialog', { name: 'Filter Usage', exact: true })
-    if (width === 1440) await page.screenshot({ path: '../_pr_artifacts/color-library/usage-filter.png' })
-    await usagePopup.getByRole('button', { name: 'Used in filaments', exact: true }).click()
-    assert.equal(await usagePopup.isVisible(), false)
+    await page.getByRole('button', { name: 'Filter Filaments', exact: true }).click()
+    const filamentFilter = page.getByRole('dialog', { name: 'Filter Filaments', exact: true })
+    if (width === 1440) await page.screenshot({ path: '../_pr_artifacts/color-library/filament-filter.png' })
+    await filamentFilter.getByRole('button', { name: 'Used in filaments', exact: true }).click()
+    assert.equal(await filamentFilter.isVisible(), false)
     await page.waitForFunction(() => document.querySelector('[data-inventory-count]').textContent === '1 of 75 colors')
     await page.getByRole('button', { name: 'Select all matching', exact: true }).waitFor()
     await page.getByRole('button', { name: 'Clear column filters', exact: true }).click()
@@ -420,9 +445,9 @@ try {
     await editor.locator('#modal-cancel').evaluate(button => button.click())
     await pickerPopup.waitFor({ state: 'hidden' })
     await editor.waitFor({ state: 'hidden' })
-    await page.getByRole('button', { name: 'Filter Usage', exact: true }).click()
-    await usagePopup.getByRole('button', { name: 'Unused', exact: true }).click()
-    assert.equal(await usagePopup.isVisible(), false)
+    await page.getByRole('button', { name: 'Filter Filaments', exact: true }).click()
+    await filamentFilter.getByRole('button', { name: 'Unused', exact: true }).click()
+    assert.equal(await filamentFilter.isVisible(), false)
     await page.waitForFunction(() => document.querySelector('[data-inventory-count]').textContent === '72 of 73 colors')
     await page.getByRole('button', { name: 'Select all matching', exact: true }).click()
     assert.equal(await page.locator('#color-selection-count').textContent(), '72 selected')

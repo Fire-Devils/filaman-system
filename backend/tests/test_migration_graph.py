@@ -10,7 +10,7 @@ from alembic.script import ScriptDirectory
 from alembic import command
 
 
-HEAD_REVISION = "add_label_qr_base_url"
+HEAD_REVISION = "c9e4a7b2d158"
 
 
 def test_migration_graph_has_one_head():

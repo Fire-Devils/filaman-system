@@ -44,6 +44,8 @@ export interface ColumnPickerOptions {
   storageKey: string
   /** Keys that are visible by default (when no saved preference exists) */
   defaultVisible: string[]
+  /** A newly added default column that must also appear in older saved layouts. */
+  newDefaultColumn?: string
   /** Default keys for the narrow inventory layout, saved independently. */
   compactVisible?: string[]
   /** Column groups to render */
@@ -123,7 +125,7 @@ export function initColumnPicker(opts: ColumnPickerOptions): ColumnPicker {
   let compact = false
   let storageKey = opts.storageKey
   let defaults = opts.defaultVisible
-  let visibleCols = loadSaved(storageKey, defaults)
+  let visibleCols = loadSaved(storageKey, defaults, opts.newDefaultColumn)
 
   function updateDensity() {
     if (!wrapper || !compactVisible) return
@@ -133,7 +135,7 @@ export function initColumnPicker(opts: ColumnPickerOptions): ColumnPicker {
     compact = narrow
     storageKey = compact ? opts.storageKey + '-compact' : opts.storageKey
     defaults = compact ? compactVisible : opts.defaultVisible
-    visibleCols = loadSaved(storageKey, defaults)
+    visibleCols = loadSaved(storageKey, defaults, opts.newDefaultColumn)
     applyVisibility()
     updateCheckboxes()
   }
@@ -229,6 +231,7 @@ export function initColumnPicker(opts: ColumnPickerOptions): ColumnPicker {
   // ── Persist ──────────────────────────────────────────────────────
   function persist() {
     localStorage.setItem(storageKey, JSON.stringify([...visibleCols]))
+    if (opts.newDefaultColumn) localStorage.setItem(`${storageKey}-added-${opts.newDefaultColumn}`, 'true')
   }
 
   // ── Wire up button & click-outside ───────────────────────────────
@@ -282,7 +285,7 @@ export function initColumnPicker(opts: ColumnPickerOptions): ColumnPicker {
       groups = newGroups
       allColKeys = flatKeys(groups)
       // Reload saved; new keys that weren't in the old save stay hidden (opt-in)
-      visibleCols = loadSaved(storageKey, defaults)
+      visibleCols = loadSaved(storageKey, defaults, opts.newDefaultColumn)
       applyVisibility()
     },
     applyVisibility,
@@ -301,12 +304,23 @@ function flatKeys(groups: ColumnGroup[]): string[] {
  * - If a saved value exists, use it.
  * - Otherwise use defaultVisible.
  */
-function loadSaved(storageKey: string, defaultVisible: string[]): Set<string> {
+function loadSaved(storageKey: string, defaultVisible: string[], newDefaultColumn?: string): Set<string> {
   try {
     const raw = localStorage.getItem(storageKey)
     if (raw) {
       const parsed = JSON.parse(raw) as string[]
-      if (Array.isArray(parsed)) return new Set(parsed)
+      if (Array.isArray(parsed)) {
+        const visible = new Set(parsed)
+        if (newDefaultColumn && defaultVisible.includes(newDefaultColumn)) {
+          const marker = `${storageKey}-added-${newDefaultColumn}`
+          if (!localStorage.getItem(marker)) {
+            visible.add(newDefaultColumn)
+            localStorage.setItem(storageKey, JSON.stringify([...visible]))
+            localStorage.setItem(marker, 'true')
+          }
+        }
+        return visible
+      }
     }
   } catch { /* ignore */ }
   return new Set(defaultVisible)

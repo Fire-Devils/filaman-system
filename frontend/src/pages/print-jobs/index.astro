@@ -1,5 +1,6 @@
 ---
 import FormDialog from '../../components/FormDialog.astro'
+import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
 import Layout from '../../layouts/Layout.astro'
 ---
 
@@ -7,7 +8,7 @@ import Layout from '../../layouts/Layout.astro'
   <div class="fm-list-toolbar">
     <h1 style="font-weight: 700; margin: 0; font-family: var(--font-serif);" data-i18n="printJobs.title">Print Jobs</h1>
     <div class="fm-list-controls" data-help-slot>
-      <button id="btn-new-project" class="fm-btn fm-btn-outline hidden" type="button" data-i18n="printJobs.newProject">New project</button>
+      <button id="btn-new-project" class="fm-btn fm-btn-primary hidden" type="button" data-i18n="printJobs.newProject">New project</button>
       <button id="btn-new-job" class="fm-btn fm-btn-primary" type="button" data-i18n="printJobs.logPrint">Log print</button>
     </div>
   </div>
@@ -18,37 +19,38 @@ import Layout from '../../layouts/Layout.astro'
   </div>
 
   <section id="jobs-panel">
-    <div class="filter-bar">
-      <select id="filter-status" class="fm-select" aria-label="Status" data-i18n-aria-label="common.status">
-        <option value="" data-i18n="printJobs.allStatuses">All statuses</option>
-        <option value="pending" data-i18n="printJobs.status.pending">Open</option>
-        <option value="completed" data-i18n="printJobs.status.completed">Completed</option>
-        <option value="failed" data-i18n="printJobs.status.failed">Failed</option>
-        <option value="cancelled" data-i18n="printJobs.status.cancelled">Discarded</option>
-      </select>
-      <select id="filter-project" class="fm-select" aria-label="Project" data-i18n-aria-label="printJobs.project"></select>
-      <select id="filter-printer" class="fm-select" aria-label="Printer" data-i18n-aria-label="printJobs.printer"></select>
-      <label class="fm-label" style="display: flex; align-items: center; gap: 6px; margin: 0;">
-        <span data-i18n="printJobs.from">From</span>
-        <input id="filter-from" type="date" class="fm-input" />
-      </label>
-      <label class="fm-label" style="display: flex; align-items: center; gap: 6px; margin: 0;">
-        <span data-i18n="printJobs.to">To</span>
-        <input id="filter-to" type="date" class="fm-input" />
-      </label>
-      <button id="filter-clear" class="fm-btn fm-btn-outline" type="button" data-i18n="common.clearAllFilters">Clear all filters</button>
-    </div>
+    <InventoryTableToolbar showColumns={false}>
+      <div class="fm-inventory-query fm-print-job-filters">
+        <select id="filter-status" class="fm-select" aria-label="Status" data-i18n-aria-label="common.status">
+          <option value="" data-i18n="printJobs.allStatuses">All statuses</option>
+          <option value="pending" data-i18n="printJobs.status.pending">Open</option>
+          <option value="completed" data-i18n="printJobs.status.completed">Completed</option>
+          <option value="failed" data-i18n="printJobs.status.failed">Failed</option>
+          <option value="cancelled" data-i18n="printJobs.status.cancelled">Discarded</option>
+        </select>
+        <select id="filter-project" class="fm-select" aria-label="Project" data-i18n-aria-label="printJobs.project"></select>
+        <select id="filter-printer" class="fm-select" aria-label="Printer" data-i18n-aria-label="printJobs.printer"></select>
+        <label class="fm-label" style="display: flex; align-items: center; gap: 6px; margin: 0;">
+          <span data-i18n="printJobs.from">From</span>
+          <input id="filter-from" type="date" class="fm-input" />
+        </label>
+        <label class="fm-label" style="display: flex; align-items: center; gap: 6px; margin: 0;">
+          <span data-i18n="printJobs.to">To</span>
+          <input id="filter-to" type="date" class="fm-input" />
+        </label>
+      </div>
+    </InventoryTableToolbar>
     <div class="fm-card fm-table-scroll" style="padding: 0;">
-      <table class="fm-table fm-admin-table">
+      <table id="print-jobs-list" class="fm-table fm-admin-table">
         <thead>
           <tr>
-            <th data-i18n="common.name">Name</th>
-            <th data-i18n="printJobs.project">Project</th>
-            <th data-i18n="printJobs.printer">Printer</th>
-            <th data-i18n="common.status">Status</th>
-            <th data-i18n="printJobs.date">Date</th>
-            <th data-i18n="printJobs.weight">Weight</th>
-            <th data-i18n="printJobs.cost">Cost</th>
+            <th class="col-name" data-i18n="common.name">Name</th>
+            <th class="col-project" data-i18n="printJobs.project">Project</th>
+            <th class="col-printer" data-i18n="printJobs.printer">Printer</th>
+            <th class="col-status" data-i18n="common.status">Status</th>
+            <th class="col-date" data-i18n="printJobs.date">Date</th>
+            <th class="col-weight" data-i18n="printJobs.weight">Weight</th>
+            <th class="col-cost" data-i18n="printJobs.cost">Cost</th>
             <th style="text-align: right;" data-i18n="common.actions">Actions</th>
           </tr>
         </thead>
@@ -62,13 +64,13 @@ import Layout from '../../layouts/Layout.astro'
 
   <section id="projects-panel" class="hidden">
     <div class="fm-card fm-table-scroll" style="padding: 0;">
-      <table class="fm-table fm-admin-table">
+      <table id="print-projects-list" class="fm-table fm-admin-table">
         <thead>
           <tr>
-            <th data-i18n="common.name">Name</th>
-            <th data-i18n="printJobs.jobCount">Prints</th>
-            <th data-i18n="printJobs.weight">Weight</th>
-            <th data-i18n="printJobs.cost">Cost</th>
+            <th class="col-name" data-i18n="common.name">Name</th>
+            <th class="col-count" data-i18n="printJobs.jobCount">Prints</th>
+            <th class="col-weight" data-i18n="printJobs.weight">Weight</th>
+            <th class="col-cost" data-i18n="printJobs.cost">Cost</th>
             <th style="text-align: right;" data-i18n="common.actions">Actions</th>
           </tr>
         </thead>
@@ -131,6 +133,12 @@ import Layout from '../../layouts/Layout.astro'
     <form id="complete-form" class="fm-compact-form">
       <p id="complete-name" style="font-weight: 600; margin: 0;"></p>
       <p style="color: var(--text-muted); margin: 0;" data-i18n="printJobs.completeHint">Adjust the grams actually used per spool. They are deducted from the spools.</p>
+      <p id="complete-measured-hint" class="hidden" style="color: var(--text-muted); margin: 0;" data-i18n="printJobs.completeMeasuredHint">The printer has already booked the consumption. FilaMan takes the measured values and deducts nothing more.</p>
+      <div>
+        <label for="complete-project" class="fm-label" data-i18n="printJobs.project">Project</label>
+        <select id="complete-project" class="fm-select"></select>
+        <input type="text" id="complete-new-project" maxlength="255" class="fm-input hidden" style="margin-top: 6px;" placeholder="New project name" data-i18n-placeholder="printJobs.newProjectName" />
+      </div>
       <div id="complete-rows" style="display: grid; gap: 8px;"></div>
       <label class="fm-label" style="display: flex; align-items: center; gap: 8px;">
         <input type="checkbox" id="complete-success" checked />
@@ -162,6 +170,9 @@ import Layout from '../../layouts/Layout.astro'
     </form>
   </FormDialog>
 
+  <style>
+    .fm-print-job-filters { flex-wrap: wrap; }
+  </style>
   <script>
     import type { AppDialogs } from '../../lib/form-dialog'
     import { bindFormDialog } from '../../lib/form-dialog'
@@ -170,15 +181,19 @@ import Layout from '../../layouts/Layout.astro'
     import { api, request } from '../../lib/api'
     import { escapeHtml } from '../../lib/extra-fields'
     import { formatPrice, getCurrency, initCurrency } from '../../lib/format'
+    import { initColumnReorder } from '../../lib/column-reorder'
     import { mountPanel } from '../../lib/panel-navigation'
     import {
-      buildCompletePayload, buildCreatePayload, formatGrams, statusPillStyle,
+      buildCompletePayload, buildCreatePayload, completePrefill, formatGrams, statusPillStyle, usesMeasured,
       type PrintJob, type PrintProject,
     } from '../../lib/print-jobs'
 
     mountPanel('print-jobs', async (panelSignal) => {
     await initI18n()
     await initCurrency()
+    if (panelSignal.aborted) return
+    const jobOrder = initColumnReorder({ tableSelector: '#print-jobs-list', storageKey: 'filaman-column-order-print-jobs', signal: panelSignal })
+    const projectOrder = initColumnReorder({ tableSelector: '#print-projects-list', storageKey: 'filaman-column-order-print-projects', signal: panelSignal })
 
     interface SpoolOption { id: number; remaining_weight_g: number | null; filament?: { designation?: string; manufacturer?: { name?: string } | null } | null }
     interface Paginated<T> { items: T[]; total: number; page: number; page_size: number }
@@ -242,23 +257,25 @@ import Layout from '../../layouts/Layout.astro'
              <button class="fm-btn fm-btn-outline" type="button" data-action="discard" data-id="${job.id}">${t('printJobs.discard')}</button>`
           : ''
         return `<tr>
-          <td><a href="/print-jobs/${job.id}">${escapeHtml(job.name)}</a></td>
-          <td>${escapeHtml(job.project_name || '–')}</td>
-          <td>${escapeHtml(job.printer_name || '–')}</td>
-          <td><span class="fm-pill" style="${statusPillStyle(job.status)}">${t(`printJobs.status.${job.status}`)}</span></td>
-          <td style="font-size: .85rem; color: var(--text-muted);">${new Date(when).toLocaleString()}</td>
-          <td style="font-family: monospace;">${formatGrams(job.total_weight_g)}</td>
-          <td>${money(job.total_cost)}</td>
+          <td class="col-name"><a href="/print-jobs/${job.id}">${escapeHtml(job.name)}</a></td>
+          <td class="col-project">${escapeHtml(job.project_name || '–')}</td>
+          <td class="col-printer">${escapeHtml(job.printer_name || '–')}</td>
+          <td class="col-status"><span class="fm-pill" style="${statusPillStyle(job.status)}">${t(`printJobs.status.${job.status}`)}</span></td>
+          <td class="col-date" style="font-size: .85rem; color: var(--text-muted);">${new Date(when).toLocaleString()}</td>
+          <td class="col-weight" style="font-family: monospace;">${formatGrams(job.total_weight_g)}</td>
+          <td class="col-cost">${money(job.total_cost)}</td>
           <td style="text-align: right; white-space: nowrap;">${actions}</td>
         </tr>`
       }).join('')
+      jobOrder.applyOrder()
     }
 
     function renderPagination(total: number) {
+      document.querySelector<HTMLElement>('[data-inventory-count]')!.textContent = t('printJobs.printCount', { count: total })
       const pages = Math.max(1, Math.ceil(total / pageSize))
       $('jobs-pagination').innerHTML = `
         <button class="fm-btn fm-btn-outline" type="button" id="page-prev" ${page <= 1 ? 'disabled' : ''}>&larr;</button>
-        <span>${page} / ${pages} (${total})</span>
+        <span>${page} / ${pages}</span>
         <button class="fm-btn fm-btn-outline" type="button" id="page-next" ${page >= pages ? 'disabled' : ''}>&rarr;</button>`
       $('page-prev').addEventListener('click', () => { page -= 1; void loadJobs() })
       $('page-next').addEventListener('click', () => { page += 1; void loadJobs() })
@@ -275,6 +292,7 @@ import Layout from '../../layouts/Layout.astro'
       const to = $<HTMLInputElement>('filter-to').value
       if (from) params.set('from', new Date(`${from}T00:00:00`).toISOString())
       if (to) params.set('to', new Date(`${to}T23:59:59`).toISOString())
+      $<HTMLButtonElement>('filter-clear').hidden = params.size === 2
       try {
         const data = await api.get<Paginated<PrintJob>>(`/print-jobs?${params}`, { signal: panelSignal })
         if (panelSignal.aborted || request !== jobRequest) return
@@ -287,7 +305,16 @@ import Layout from '../../layouts/Layout.astro'
       }
     }
 
-    function applyFilters() { page = 1; void loadJobs() }
+    /** Keep ?project= in the address so a reload or shared link shows the same project. */
+    function syncProjectParam() {
+      const url = new URL(window.location.href)
+      const value = $<HTMLSelectElement>('filter-project').value
+      if (value) url.searchParams.set('project', value)
+      else url.searchParams.delete('project')
+      history.replaceState(history.state, '', url)
+    }
+
+    function applyFilters() { page = 1; syncProjectParam(); void loadJobs() }
     for (const id of ['filter-status', 'filter-project', 'filter-printer', 'filter-from', 'filter-to']) {
       $(id).addEventListener('change', applyFilters)
     }
@@ -295,6 +322,7 @@ import Layout from '../../layouts/Layout.astro'
       for (const id of ['filter-status', 'filter-project', 'filter-printer', 'filter-from', 'filter-to']) {
         ($(id) as HTMLInputElement | HTMLSelectElement).value = ''
       }
+      $('filter-status').focus()
       applyFilters()
     })
 
@@ -322,13 +350,27 @@ import Layout from '../../layouts/Layout.astro'
       $('complete-name').textContent = job.name
       $('complete-error').classList.add('hidden')
       $<HTMLInputElement>('complete-success').checked = true
+      $('complete-measured-hint').classList.toggle('hidden', !job.usages.some(usage => usesMeasured(job, usage)))
+      const projectSelect = $<HTMLSelectElement>('complete-project')
+      const options = projects.filter(p => !p.is_archived || p.id === job.project_id)
+      projectSelect.innerHTML = `<option value="">${escapeHtml(t('printJobs.noProject'))}</option>`
+        + options.map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('')
+        + `<option value="new">${escapeHtml(t('printJobs.createProject'))}</option>`
+      projectSelect.value = job.project_id != null ? String(job.project_id) : ''
+      $<HTMLInputElement>('complete-new-project').value = ''
+      syncCompleteProjectSelect()
       $('complete-rows').innerHTML = job.usages.map(usage => `
-        <label style="display: grid; grid-template-columns: 1fr 7rem; gap: 8px; align-items: center;">
+        <label style="display: grid; grid-template-columns: 1fr 9rem; gap: 8px; align-items: center;">
           <span>${escapeHtml(usage.spool_name || (usage.slot_no != null ? `${t('printJobs.slot')} ${usage.slot_no}` : '–'))}${usage.spool_id ? ` <small style="color: var(--text-muted);">#${usage.spool_id}</small>` : ''}</span>
-          <input class="fm-input complete-grams" inputmode="decimal" data-usage-id="${usage.id}" value="${usage.planned_weight_g}" aria-label="${t('printJobs.usedGrams')}" />
+          <span style="display: flex; align-items: stretch; gap: 6px; min-width: 0;"><input class="fm-input complete-grams" inputmode="decimal" style="min-width: 0;" data-usage-id="${usage.id}" value="${completePrefill(job, usage)}" aria-label="${t('printJobs.usedGrams')}" /><span class="fm-input-unit-label">g</span></span>
         </label>`).join('')
       completeDialog.open()
     }
+
+    function syncCompleteProjectSelect() {
+      $('complete-new-project').classList.toggle('hidden', $<HTMLSelectElement>('complete-project').value !== 'new')
+    }
+    $('complete-project').addEventListener('change', syncCompleteProjectSelect)
 
     $('complete-form').addEventListener('submit', async (event) => {
       event.preventDefault()
@@ -337,11 +379,18 @@ import Layout from '../../layouts/Layout.astro'
       error.classList.add('hidden')
       const rows = Array.from(document.querySelectorAll<HTMLInputElement>('.complete-grams'))
         .map(input => ({ usageId: Number(input.dataset.usageId), value: input.value }))
-      const payload = buildCompletePayload($<HTMLInputElement>('complete-success').checked, rows)
+      const projectChoice = $<HTMLSelectElement>('complete-project').value
+      const payload = buildCompletePayload($<HTMLInputElement>('complete-success').checked, rows, projectChoice)
       if (!payload) { showError(error, new Error(t('printJobs.invalidWeight'))); return }
       const submit = $<HTMLButtonElement>('complete-submit')
       submit.disabled = true
       try {
+        if (projectChoice === 'new') {
+          const name = $<HTMLInputElement>('complete-new-project').value.trim()
+          if (!name) throw new Error(t('printJobs.invalidForm'))
+          const created = await api.post<PrintProject>('/print-projects', { name }, { signal: panelSignal })
+          payload.project_id = created.id
+        }
         await api.post(`/print-jobs/${completing.id}/complete`, payload, { signal: panelSignal })
         completeDialog.close()
         await Promise.all([loadJobs(), loadProjects()])
@@ -357,13 +406,13 @@ import Layout from '../../layouts/Layout.astro'
     function addUsageRow(spoolId = '', grams = '') {
       const row = document.createElement('div')
       row.className = 'job-usage-row'
-      row.style.cssText = 'display: grid; grid-template-columns: 1fr 7rem auto; gap: 8px; align-items: center;'
+      row.style.cssText = 'display: grid; grid-template-columns: 1fr 9rem auto; gap: 8px; align-items: center;'
       row.innerHTML = `
         <select class="fm-select usage-spool" aria-label="${t('printJobs.spool')}">
           <option value="">${t('printJobs.selectSpool')}</option>
           ${spools.map(s => `<option value="${s.id}">${escapeHtml(spoolLabel(s))}</option>`).join('')}
         </select>
-        <input class="fm-input usage-grams" inputmode="decimal" placeholder="g" aria-label="${t('printJobs.usedGrams')}" />
+        <span style="display: flex; align-items: stretch; gap: 6px; min-width: 0;"><input class="fm-input usage-grams" inputmode="decimal" style="min-width: 0;" aria-label="${t('printJobs.usedGrams')}" /><span class="fm-input-unit-label">g</span></span>
         <button type="button" class="fm-btn fm-btn-outline usage-remove" aria-label="${t('common.delete')}">&times;</button>`
       row.querySelector<HTMLSelectElement>('.usage-spool')!.value = spoolId
       row.querySelector<HTMLInputElement>('.usage-grams')!.value = grams
@@ -462,16 +511,17 @@ import Layout from '../../layouts/Layout.astro'
         return
       }
       tbody.innerHTML = projects.map(project => `<tr>
-        <td><strong>${escapeHtml(project.name)}</strong>${project.is_archived ? ` <span class="fm-pill" style="${statusPillStyle('cancelled')}">${t('printJobs.archived')}</span>` : ''}
+        <td class="col-name"><a href="/print-jobs?project=${project.id}" data-action="show-jobs" data-id="${project.id}"><strong>${escapeHtml(project.name)}</strong></a>${project.is_archived ? ` <span class="fm-pill" style="${statusPillStyle('cancelled')}">${t('printJobs.archived')}</span>` : ''}
           ${project.description ? `<div style="color: var(--text-muted); font-size: .85rem;">${escapeHtml(project.description)}</div>` : ''}</td>
-        <td>${project.job_count}</td>
-        <td style="font-family: monospace;">${formatGrams(project.total_weight_g)}</td>
-        <td>${money(project.total_cost)}</td>
+        <td class="col-count">${project.job_count}</td>
+        <td class="col-weight" style="font-family: monospace;">${formatGrams(project.total_weight_g)}</td>
+        <td class="col-cost">${money(project.total_cost)}</td>
         <td style="text-align: right; white-space: nowrap;">
           <button class="fm-btn fm-btn-outline" type="button" data-action="show-jobs" data-id="${project.id}">${t('printJobs.showPrints')}</button>
           <button class="fm-btn fm-btn-outline" type="button" data-action="edit-project" data-id="${project.id}">${t('common.edit')}</button>
           <button class="fm-btn fm-btn-outline" type="button" data-action="delete-project" data-id="${project.id}">${t('common.delete')}</button>
         </td></tr>`).join('')
+      projectOrder.applyOrder()
     }
 
     function openProjectDialog(project: PrintProject | null) {
@@ -508,8 +558,9 @@ import Layout from '../../layouts/Layout.astro'
     })
 
     $('projects-table').addEventListener('click', async (event) => {
-      const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-action]')
+      const button = (event.target as HTMLElement).closest<HTMLElement>('[data-action]')
       if (!button) return
+      if (button.tagName === 'A') event.preventDefault()
       const project = projects.find(item => item.id === Number(button.dataset.id))
       if (!project) return
       if (button.dataset.action === 'edit-project') openProjectDialog(project)
@@ -551,6 +602,11 @@ import Layout from '../../layouts/Layout.astro'
     } catch (error) {
       if (isAbortError(error)) return
       console.error('Failed to load print job lookups:', error)
+    }
+    const projectParam = new URLSearchParams(window.location.search).get('project')
+    const projectFilter = $<HTMLSelectElement>('filter-project')
+    if (projectParam && Array.from(projectFilter.options).some(option => option.value === projectParam)) {
+      projectFilter.value = projectParam
     }
     renderProjects()
     await loadJobs()

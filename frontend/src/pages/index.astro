@@ -7,6 +7,7 @@ import FormDialog from '../components/FormDialog.astro'
 <Layout panel="dashboard" title="FilaMan - Dashboard">
   <div class="dashboard-page">
     <div id="spool-link-banner"></div>
+    <div id="news-banner"></div>
     <div class="dashboard-header">
       <h1 class="dashboard-title" data-i18n="dashboard.title">Dashboard</h1>
       <div class="fm-list-controls" data-help-slot>
@@ -142,7 +143,7 @@ import FormDialog from '../components/FormDialog.astro'
   </FormDialog>
 
   <style>
-    .dashboard-page { --dash-grid-cols: 4; --dashboard-columns: repeat(2, minmax(0, 1.2fr)) minmax(0, 1fr) minmax(0, 1.1fr); width: 100%; max-width: var(--content-max-width); }
+    .dashboard-page { --dash-grid-cols: 4; --dashboard-columns: repeat(2, minmax(0, 1.2fr)) minmax(0, 1fr) minmax(0, 1.1fr); width: 100%; }
     .dashboard-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 0 0 20px; }
     .dashboard-title { font: 700 var(--page-title-size) var(--font-serif); margin: 0; }
     .dashboard-widget-menu { position: relative; }
@@ -326,6 +327,7 @@ import FormDialog from '../components/FormDialog.astro'
     import { mountPanel } from '../lib/panel-navigation'
     import { compareVersions, hasNotes, loadFirmwareChangelog, planFirmwareNotice, readSeenVersions, renderVersionNotes, versionsBetween, writeSeenVersions, type FirmwareDevice } from '../lib/changelog-view'
     import { mountSpoolLinkBanner } from '../lib/spool-link-banner'
+    import { mountNewsBanner } from '../lib/news-banner'
     import {
       applyCardSizes, applyWidgetOrder, gridColumnCount, isWidgetHeight, isWidgetWidth, layoutItems, normalizeWidgetSizes,
       startWidgetDrag, startWidgetResize, WIDGET_HEIGHTS, WIDGET_WIDTHS,
@@ -1592,6 +1594,7 @@ import FormDialog from '../components/FormDialog.astro'
     }
     init()
     void mountSpoolLinkBanner(document.getElementById('spool-link-banner')!, panelSignal, () => loadDashboardData())
+    void mountNewsBanner(document.getElementById('news-banner'), panelSignal)
 
     // Live-Update via SSE: Daten automatisch neu laden
     let _dashboardReloadTimer: ReturnType<typeof setTimeout> | null = null

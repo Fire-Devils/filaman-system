@@ -32,7 +32,8 @@
     "handbookThisPage": "Manuel de cette page",
     "reportProblem": "Signaler un problème",
     "printJobs": "Travaux d'impression",
-    "analytics": "Analyse"
+    "analytics": "Analyse",
+    "news": "Actualités"
   },
   "theme": {
     "colorMode": "Mode de couleur",
@@ -43,6 +44,7 @@
   },
   "common": {
     "clearSelection": "Désélectionner",
+    "invalidValue": "Veuillez vérifier vos saisies. Au moins une valeur n'est pas valide.",
     "default": "Par défaut",
     "save": "Enregistrer",
     "select": "Sélectionner…",
@@ -350,6 +352,8 @@
     "langEn": "English",
     "langDe": "Deutsch",
     "langFr": "Français",
+    "langRu": "Русский",
+    "langUk": "Українська",
     "saveProfile": "Enregistrer le profil",
     "profileSaved": "Profil enregistré",
     "profileFailed": "Échec de l'enregistrement du profil",
@@ -536,6 +540,13 @@
     "clearFilters": "Effacer les filtres",
     "visualColorFilter": "Filtre visuel de couleur",
     "selectExistingFilamentColor": "Sélectionner une couleur de filament existante",
+    "selectedColor": "Couleur sélectionnée",
+    "selectedColors": "Couleurs sélectionnées",
+    "renameColor": "Renommer",
+    "colorRenamed": "Nom de la couleur enregistré",
+    "colorRenameFailed": "Impossible de renommer la couleur",
+    "colorNameExists": "Une couleur avec ce nom et cette valeur existe déjà.",
+    "renameColorHint": "S'applique à tous les filaments avec cette couleur.",
     "selectExistingFilamentColors": "Sélectionner des couleurs de filament existantes",
     "clickSelectionOrder": "Cliquer dans l’ordre de sélection",
     "optional": "facultatif",
@@ -618,7 +629,8 @@
     "confirmCascadeDelete": "Ce filament possède encore des bobines associées. Voulez-vous vraiment supprimer ce filament ainsi que toutes ses bobines ? Cette action est irréversible !",
     "failedDelete": "Échec de la suppression du filament",
     "groupByManufacturer": "Grouper par fabricant",
-    "filamentsInGroup": "{count} filament(s)",
+    "filamentsInGroupOne": "{count} filament",
+    "filamentsInGroup": "{count} filaments",
     "selectLoaded": "Sélectionner les filaments chargés",
     "deselectLoaded": "Désélectionner les filaments chargés",
     "bulkSelected": "{count} filament(s) sélectionné(s)",
@@ -634,6 +646,7 @@
     "bulkConfirmDeleteForce": "Supprimer aussi définitivement toutes les bobines associées. Cette action est irréversible.",
     "bulkSuccess": "{count} filament(s) mis à jour avec succès",
     "bulkDeleteSuccess": "{count} filament(s) supprimé(s) avec succès",
+    "bulkDeleteIncomplete": "{count} filament(s) supprimé(s). {skipped} n’ont pas pu être supprimés. Si un filament est encore associé à des bobines, réessaie en activant l’option de suppression de ses bobines.",
     "bulkError": "L'opération par lot a échoué",
     "colPrice": "Prix",
     "colMfrColor": "Coul. fabricant",
@@ -649,11 +662,14 @@
   "spools": {
     "title": "Bobines",
     "hideSealed": "Masquer les bobines scellées",
+    "remainingWeightUnknown": "Poids restant inconnu",
+    "remainingWeightPartial": "{weight} connus · {count} sans poids connu",
     "groupRemaining": "Poids restant des bobines affichées",
     "addSpool": "Ajouter une bobine",
-    "addSpoolFromEmpty": "À partir d'une bobine vide",
+    "addSpoolFromEmpty": "Réutiliser une bobine vide",
     "selectEmptySpoolTitle": "Sélectionner une bobine vide",
-    "selectEmptySpoolLabel": "Choisissez une bobine vide comme modèle. Les propriétés de la bobine seront reprises.",
+    "selectEmptySpoolLabel": "Continuez pour reprendre le poids à vide, les dimensions, le matériau et les tags RFID dans le formulaire de la nouvelle bobine. La fiche d’origine est alors archivée.",
+    "reuseEmptySpoolError": "Impossible de préparer la bobine vide pour la réutiliser. Vérifiez que vous pouvez y accéder et l’archiver, puis réessayez.",
     "noEmptySpools": "Aucune bobine vide disponible",
     "newSpool": "Nouvelle bobine",
     "createSpool": "Créer la bobine",
@@ -679,6 +695,9 @@
     "initialWeightPlaceholder": "ex. 1250",
     "emptySpoolWeight": "Poids de la bobine vide (g)",
     "emptySpoolWeightLabel": "Poids de la bobine vide",
+    "currentWeightLabel": "Poids actuel (pesé, avec la bobine)",
+    "currentWeightHint": "Laisser vide si la bobine est pleine.",
+    "currentWeightNeedsEmpty": "Saisis le poids de la bobine vide pour pouvoir calculer le poids restant à partir du poids actuel.",
     "emptySpoolWeightPlaceholder": "ex. 250",
     "spoolCoreWeight": "Poids du support / adaptateur (g)",
     "spoolCoreWeightLabel": "Poids du support / adaptateur",
@@ -759,6 +778,34 @@
     "undoSpoolFull": "Annuler",
     "undoSpoolFullConfirm": "Annuler « bobine pleine » ? Le poids à vide et le poids restant reviendront à leurs valeurs précédentes.",
     "undoSpoolFullFailed": "Échec de l'annulation",
+    "undoFromHere": "Annuler à partir d'ici",
+    "undoAllEvents": "Annuler tous les événements",
+    "undoEventsConfirm": "Annuler",
+    "undoWillUndo": "{count} événement(s) seront annulés :",
+    "undoBefore": "Maintenant",
+    "undoAfter": "Après",
+    "undoNothing": "Il n'y a rien à annuler.",
+    "undoOverridesHint": "Facultatif : définis l'état de la bobine après l'annulation. Les champs vides sont calculés à partir de l'historique.",
+    "undoStartWeight": "Poids restant de départ (g)",
+    "undoStartStatus": "Statut de départ",
+    "undoStartStatusKeep": "Calculer à partir de l'historique",
+    "undoErrors_history_changed": "Un nouvel événement est arrivé entre-temps. L'aperçu a été rechargé. Vérifie-le et confirme à nouveau.",
+    "undoErrors_untracked_change": "La bobine a été modifiée entre-temps sans événement. Rien n'a été annulé.",
+    "undoErrors_not_reversible": "Un ancien événement date d'avant le suivi des modifications et ne peut pas être annulé seul. Tu ne peux annuler que tous les événements.",
+    "undoErrors_overrides_need_all": "Le poids et le statut de départ ne fonctionnent que si tu annules tous les événements.",
+    "undoErrors_weight_not_derivable": "Le poids restant ne peut pas être calculé à partir des anciens événements. Indique un poids restant de départ.",
+    "undoErrors_status_missing": "Le statut enregistré n'existe plus.",
+    "undoErrors_status_not_found": "Ce statut n'existe pas.",
+    "undoErrors_event_not_found": "L'événement est introuvable. Recharge la page.",
+    "undoErrors_confirmation_required": "Merci de confirmer l'annulation.",
+    "undoErrors_forbidden": "Tu n'as pas l'autorisation pour cela.",
+    "undoErrors_generic": "L'annulation a échoué.",
+    "undoWarnings_location_missing": "Un ancien emplacement a été supprimé depuis. La bobine n'aura plus d'emplacement.",
+    "undoWeightSource_recorded": "Le poids est rétabli exactement à partir des valeurs enregistrées.",
+    "undoWeightSource_deltas": "Le poids est estimé à partir des consommations enregistrées.",
+    "undoWeightSource_initial": "Le poids est estimé à partir du poids de départ de la bobine.",
+    "undoWeightSource_override": "Le poids est défini sur ta valeur.",
+    "undoWeightSource_unchanged": "Le poids reste inchangé.",
     "spoolFullTaraChange": "Tare : {old} → {new}",
     "spoolFullUndone": "annulé",
     "spoolFullTaraNone": "–",
@@ -776,6 +823,9 @@
     "newStatus": "Nouveau statut *",
     "newLocation": "Nouvel emplacement",
     "lowThresholdLabel": "Seuil faible",
+    "refillLabel": "Recharge (sans bobine)",
+    "refillBadge": "Recharge",
+    "refillHint": "Le filament est livré sans bobine propre. Indique le poids à vide de la bobine sur laquelle tu le monteras. Le stock est compté comme d'habitude.",
     "emptySpool": "Bobine vide",
     "statusNew": "Neuve",
     "statusOpened": "Ouverte",
@@ -790,7 +840,8 @@
     "allMaterials": "Tous les matériaux",
     "groupByFilament": "Grouper par filament",
     "noResults": "Aucune bobine ne correspond aux filtres actuels.",
-    "spoolsInGroup": "{count} bobine(s)",
+    "spoolsInGroupOne": "{count} bobine",
+    "spoolsInGroup": "{count} bobines",
     "manageCustomFields": "Gérer les champs personnalisés",
     "editSpool": "Modifier la bobine",
     "saveSpool": "Enregistrer la bobine",
@@ -928,13 +979,14 @@
     "editRgbColor": "Modifier la couleur RGB",
     "name": "Nom",
     "hexCode": "Code hex",
-    "usage": "Utilisation",
-    "usedIn": "{count} affectations de filament",
-    "usedInFilaments": "{count} affectations de filament",
-    "showSpools": "Afficher les bobines",
+    "filaments": "Filaments",
+    "spools": "Bobines",
+    "showFilaments": "Afficher les filaments de cette couleur",
+    "showSpools": "Afficher les bobines de cette couleur",
     "noColors": "Aucune couleur trouvée.",
     "failedLoad": "Échec du chargement des couleurs",
     "failedSave": "Échec de l'enregistrement de la couleur",
+    "colorExists": "Une couleur avec ce nom et cette valeur existe déjà.",
     "failedDelete": "Échec de la suppression de la couleur",
     "confirmDelete": "Voulez-vous vraiment supprimer cette couleur ?",
     "inUseWarning": "Cette couleur est utilisée par des filaments et ne peut pas être supprimée. Remplacez-la dans ces filaments ou fusionnez-la avec une autre couleur au préalable."
@@ -1045,6 +1097,12 @@
     "debugConsole": "Console de débogage",
     "debugConsoleTitle": "Console de débogage MQTT",
     "clearLog": "Vider",
+    "debugPause": "Pause",
+    "debugResume": "Reprendre",
+    "debugExport": "Enregistrer en fichier",
+    "debugExportHint": "Vous pouvez joindre ce fichier à un ticket dans le support.",
+    "debugExportHintLink": "Aller au support",
+    "debugPausedHint": "En pause – {count} nouveaux messages",
     "noDebugMessages": "Aucun message pour l'instant",
     "incoming": "IN",
     "outgoing": "OUT",
@@ -1060,9 +1118,15 @@
     "externalSlot": "Bobine externe",
     "slotOccupied": "Occupé",
     "slotEmpty": "Vide",
+    "slotActive": "actif",
     "nozzleDiameter": "Diamètre de buse",
     "nozzleHardened": "Buse trempée",
     "nozzleHardenedUnknown": "Inconnu",
+    "consumptionBy": "Consommation comptabilisée par",
+    "consumptionAuto": "Automatique",
+    "consumptionPrinter": "Imprimante",
+    "consumptionFilaman": "FilaMan",
+    "consumptionHint": "Détermine qui déduit le filament lors de la confirmation d'un travail d'impression. Automatique reprend les valeurs mesurées si l'imprimante a déjà comptabilisé la consommation.",
     "modelSearch": "Rechercher un modèle d'imprimante",
     "modelSearchPlaceholder": "p. ex. Bambu Lab X1 Carbon",
     "modelNotListedHint": "Absent de la liste ? Saisissez le fabricant et le modèle ci-dessous.",
@@ -1183,6 +1247,7 @@
     "profilePickerNozzleMmNozzle": "buse {size} mm"
   },
   "locations": {
+    "locationCount": "{count} emplacements",
     "title": "Emplacements",
     "addLocation": "Ajouter un emplacement",
     "editLocation": "Modifier l'emplacement",
@@ -1197,14 +1262,12 @@
     "typeManagedHint": "Cet emplacement AMS est géré par un pilote d'imprimante. Son type ne peut pas être modifié.",
     "identifierManaged": "Le pilote d'imprimante définit cet identifiant.",
     "type": "Type",
-    "filterType": "Type",
-    "hideDriverManaged": "Masquer les gérés par pilote",
-    "filterAll": "Tous les types",
+    "driverManaged": "Géré par le pilote",
     "typeNone": "Aucun type",
     "selectTypePlaceholder": "Choisir un type…",
     "typeWriteIn": "Autre (saisir)…",
     "typeWriteInPlaceholder": "Nom du nouveau type",
-    "noMatches": "Aucun emplacement de ce type.",
+    "noMatches": "Aucun emplacement ne correspond à ces filtres.",
     "selectShown": "Sélectionner les emplacements affichés",
     "selectLocation": "Sélectionner {name}",
     "bulkSelected": "{count} emplacement(s) sélectionné(s)",
@@ -1768,7 +1831,12 @@
     "mcpCopied": "Copié",
     "mcpCopyFailed": "Échec de la copie – sélectionnez le texte manuellement",
     "mcpOtherClients": "Autres clients (p. ex. n8n, LM Studio, Open WebUI) : transport « Streamable HTTP », l'adresse ci-dessus et l'en-tête « Authorization: ApiKey <API-KEY> ».",
-    "mcpWebLimitation": "Les connecteurs web de claude.ai ou ChatGPT nécessitent une connexion OAuth et une adresse HTTPS publique. Ce n'est pas encore pris en charge ; utilisez un client de bureau ou en ligne de commande."
+    "mcpWebLimitation": "Les connecteurs web de claude.ai ou ChatGPT nécessitent une connexion OAuth et une adresse HTTPS publique. Ce n'est pas encore pris en charge ; utilisez un client de bureau ou en ligne de commande.",
+    "newsTitle": "Actualités",
+    "newsEnabled": "Afficher les actualités de la FilaMan-DB",
+    "newsEnabledHint": "FilaMan récupère des annonces (nouvelles fonctions, plugins, avis importants) depuis la FilaMan-DB. La requête ne contient aucune donnée sur votre installation. Désactivé : rien n'est récupéré et la page Actualités reste vide.",
+    "newsStatsEnabled": "Signaler anonymement quelles actualités ont été affichées et lues",
+    "newsStatsEnabledHint": "Seule une valeur aléatoire par actualité est envoyée, afin que la FilaMan-DB puisse compter combien d'installations l'ont vue et lue. Elle ne contient aucune donnée sur votre installation, vos utilisateurs ou votre inventaire. S'applique uniquement tant que les actualités sont affichées."
   },
   "changelog": {
     "title": "Journal des modifications",
@@ -1895,6 +1963,7 @@
     "failedLoad": "Échec du chargement des événements de bobine"
   },
   "printJobs": {
+    "printCount": "{count} impressions",
     "title": "Travaux d'impression",
     "logPrint": "Saisir une impression",
     "newProject": "Nouveau projet",
@@ -1941,6 +2010,7 @@
     "printSucceeded": "Impression réussie",
     "completeTitle": "Terminer l'impression",
     "completeHint": "Ajustez les grammes réellement utilisés par bobine. Ils sont déduits des bobines.",
+    "completeMeasuredHint": "L'imprimante a déjà comptabilisé la consommation. FilaMan reprend les valeurs mesurées et ne déduit plus rien.",
     "invalidWeight": "Veuillez saisir des grammes valides",
     "invalidForm": "Veuillez saisir un nom et, par ligne, une bobine avec ses grammes",
     "description": "Description",
@@ -2855,6 +2925,20 @@
     "frameTitle": "Page du plugin",
     "notFound": "Cette page de plugin n'est pas disponible."
   },
+  "grouping": {
+    "groupBy": "Grouper par {column}",
+    "groupedBy": "Groupé par {column}",
+    "remove": "Supprimer le regroupement par {column}",
+    "color": {
+      "black": "Noir",
+      "white": "Blanc",
+      "grey": "Gris",
+      "multicolor": "Multicolore",
+      "other": "Autre",
+      "clear": "Transparent",
+      "none": "Sans couleur"
+    }
+  },
   "filters": {
     "triadicMarks": "Triadique (2 repères)",
     "colorHarmony": "Harmonie des couleurs",
@@ -2930,6 +3014,8 @@
     "notSorted": "non trié"
   },
   "printerSetup": {
+    "originalLocation": "Emplacement avant chargement",
+    "noLocation": "Aucun emplacement",
     "driverLabel": "Pilote",
     "profilesTitle": "Profils de découpage",
     "driverDisabled": "Pilote désactivé",
@@ -3252,6 +3338,7 @@
     "title": "Envoyer à FilaMan-DB",
     "send": "Envoyer à FilaMan-DB",
     "sendUpdate": "Envoyer la mise à jour",
+    "notSendable": "Cet élément ne peut pas être envoyé à la FilaMan-DB pour le moment.",
     "bulkSend": "Envoyer à FilaMan-DB",
     "bulkChecking": "Vérification {done} sur {total} …",
     "bulkIntro": "{send} éléments sur {total} peuvent être envoyés.",
@@ -3278,22 +3365,27 @@
     "bulkMatchApply": "Appliquer la sélection ({count})",
     "bulkMatchProgress": "Application {done} sur {total} …",
     "bulkMatchDone": "Appliqués : {done}, erreurs ou non envoyés : {failed}",
+    "compare": {
+      "summary": "Comparer",
+      "loading": "Chargement de l'entrée …",
+      "loadFailed": "L'entrée complète n'a pas pu être chargée. Seuls les détails courts sont affichés.",
+      "remote": "FilaMan-DB",
+      "local": "Votre entrée",
+      "differs": "Différent",
+      "adopt": "Reprendre la valeur de la FilaMan-DB",
+      "adoptHint": "Sans coche, vos valeurs restent inchangées. Avec une coche, la valeur de la FilaMan-DB est copiée dans votre filament lors de la liaison.",
+      "field": {
+        "manufacturer": "Fabricant",
+        "material": "Matériau",
+        "name": "Nom",
+        "sku": "Réf.",
+        "score": "Correspondance"
+      }
+    },
     "bulkMatch": {
       "cancelled": "Annulé avant toute vérification.",
       "unlink": "Supprimer le lien",
       "dismiss": "Rejeter",
-      "details": "Détails",
-      "detailsLoading": "Chargement des détails …",
-      "detailsRemote": "FilaMan-DB",
-      "detailsLocal": "Local",
-      "field": {
-        "manufacturer": "Fabricant",
-        "material": "Matériau",
-        "color_name": "Nom de la couleur",
-        "color_hex": "Couleur (hex)",
-        "diameter_mm": "Diamètre (mm)",
-        "score": "Correspondance"
-      },
       "progress": "{done} sur {total} vérifiées …",
       "cancel": "Annuler",
       "allLinked": "Tout est déjà lié : rien à rapprocher.",
@@ -3380,6 +3472,9 @@
       "implausible_value": "Valeur peu plausible"
     },
     "errors": {
+      "filament_protected": "Ce filament est protégé de la synchronisation FilaMan-DB. Aucune valeur ne peut être reprise.",
+      "adopt_field_invalid": "Ce champ ne peut pas être repris depuis la FilaMan-DB.",
+      "adopt_value_invalid": "La valeur de la FilaMan-DB ne convient pas à votre filament (par exemple une plage de température). Reprenez le minimum et le maximum ensemble.",
       "already_submitted": "Un autre utilisateur a déjà soumis cet élément. La soumission est encore en attente.",
       "link_dead": "L'entrée liée n'existe plus dans la FilaMan-DB. Veuillez la relier à nouveau ou la dissocier.",
       "contribution_not_withdrawable": "Cette soumission ne peut plus être retirée.",
@@ -3592,7 +3687,8 @@
       "disconnected": "Ancienne connexion",
       "unread": "Nouvelle réponse",
       "draftMessages": "Réponses non envoyées : {n}",
-      "draftMessage": "Brouillon, non envoyé"
+      "draftMessage": "Brouillon, non envoyé",
+      "aiReply": "Réponse automatique de l'IA"
     },
     "create": {
       "heading": "Nouveau ticket",
@@ -3617,6 +3713,7 @@
     },
     "counter": "{n}/{max}",
     "screenshots": {
+      "pasteHint": "Ou colle une capture d'écran avec Cmd/Ctrl+V.",
       "label": "Captures d'écran (facultatif)",
       "hint": "Jusqu'à {count} images de {mb} Mo maximum chacune. PNG, JPEG et WebP sont acceptés.",
       "remove": "Supprimer la capture d'écran {name}",
@@ -3626,6 +3723,19 @@
         "type": "« {name} » n'est pas une image PNG, JPEG ou WebP.",
         "size": "« {name} » dépasse {mb} Mo.",
         "count": "« {name} » n'a pas été ajouté : {count} images au maximum sont autorisées."
+      }
+    },
+    "dataFile": {
+      "label": "Joindre un fichier JSON (facultatif)",
+      "hint": "p. ex. le fichier de « Enregistrer en fichier » de la console de débogage. Les numéros de série, les identifiants et les adresses IP sont masqués avant l'envoi.",
+      "choose": "Choisir un fichier JSON",
+      "removeShort": "Retirer",
+      "chosen": "{name} ({size})",
+      "rejected": {
+        "name": "« {name} » n'est pas un fichier .json.",
+        "size": "« {name} » dépasse {mb} Mo.",
+        "empty": "« {name} » est vide.",
+        "json": "« {name} » ne contient pas de JSON valide (objet ou liste)."
       }
     },
     "logs": {
@@ -3720,6 +3830,9 @@
       "resetDone": "La connexion au support a été reconfigurée."
     },
     "error": {
+      "data_file_too_large": "Le fichier JSON dépasse 2 Mo.",
+      "data_file_invalid": "Le fichier JSON n'est pas un JSON valide (objet ou liste, UTF-8).",
+      "too_many_data_files": "Un seul fichier JSON est autorisé.",
       "support_key_invalid": "FilaMan-DB refuse la connexion au support (clé non valide).",
       "support_key_undecryptable": "La clé de support enregistrée ne peut pas être lue.",
       "keyInvalidAdmin": "En tant qu'admin, vous pouvez reconfigurer la connexion. Les tickets existants ne sont alors plus affichés que localement.",
@@ -3763,6 +3876,29 @@
       "adminAppSettings": "Paramètres de l'application",
       "adminSpoolmanImport": "Import Spoolman",
       "contents": "Autre / sommaire"
+    }
+  },
+  "news": {
+    "title": "Actualités",
+    "markAllRead": "Tout marquer comme lu",
+    "empty": "Aucune actualité pour le moment.",
+    "unread": "Nouveau",
+    "loadFailed": "Impossible de charger les actualités.",
+    "disabled": "Les actualités sont désactivées. Un administrateur peut les activer sous Admin > Paramètres de l'application.",
+    "openLink": "En savoir plus",
+    "dismiss": "Masquer",
+    "banner": {
+      "label": "Actualité importante"
+    },
+    "nav": {
+      "unread": "{n} non lu(s)",
+      "withCount": "Actualités ({n} non lues)"
+    },
+    "type": {
+      "info": "Info",
+      "plugin": "Plugin",
+      "release": "Version",
+      "important": "Important"
     }
   }
 }

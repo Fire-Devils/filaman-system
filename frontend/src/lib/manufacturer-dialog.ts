@@ -310,11 +310,13 @@ export function createManufacturerDialog(options: {
       const id = fdbLinkId()
       const host = document.createElement('section')
       host.className = 'manufacturer-section manufacturer-source'
-      host.innerHTML = `<h3><span class="manufacturer-source-summary"><span>${label('manufacturers.fdbSection')}</span></span><span class="manufacturer-source-actions"><small data-fdb-status>${id ? e(t('manufacturers.fdbLinkedId', { id })) : label('manufacturers.notLinked')}</small></span></h3><div class="manufacturer-section-body">
+      host.innerHTML = `<div class="manufacturer-fdb-heading"><div class="manufacturer-source-summary"><h3>${label('manufacturers.fdbSection')}</h3><small data-fdb-status>${id ? e(t('manufacturers.fdbLinkedId', { id })) : label('manufacturers.notLinked')}</small></div><div class="manufacturer-fdb-actions">
+        <button type="button" class="fm-btn fm-btn-fdb" data-fdb-change aria-expanded="false" aria-controls="manufacturer-fdb-search"><svg width="14" height="14" aria-hidden="true"><use href="/icons.svg?v=5#icon-edit" /></svg>${label(id ? 'manufacturers.fdbChangeLink' : 'manufacturers.fdbLink')}</button>
+        ${id ? `<button type="button" class="fm-btn fm-btn-fdb" data-fdb-unlink><svg width="14" height="14" aria-hidden="true"><use href="/icons.svg?v=5#icon-close" /></svg>${label('manufacturers.fdbUnlink')}</button>` : ''}
+        </div></div><div class="manufacturer-section-body">
         ${id && options.getLinkIssue?.(manufacturer.id) ? linkIssueNoticeHtml(options.getLinkIssue(manufacturer.id)!) : ''}
-        <div class="manufacturer-fdb-buttons"><button type="button" class="fm-btn fm-btn-fdb" data-fdb-change>${label(id ? 'manufacturers.fdbChangeLink' : 'manufacturers.fdbLink')}</button>${id ? ` <button type="button" class="fm-btn fm-btn-fdb" data-fdb-unlink>${label('manufacturers.fdbUnlink')}</button>` : ''}</div>
-        <div class="manufacturer-field"><label for="manufacturer-dialog-protection">${label('fdbContrib.protectLabel')}</label><div class="manufacturer-value"><select id="manufacturer-dialog-protection" class="fm-input fm-select" data-fdb-protection ${editing ? '' : 'disabled'}>${(['none', 'data', 'all'] as const).map(value => `<option value="${value}"${value === protection ? ' selected' : ''}>${label(({ none: 'fdbContrib.protectNone', data: 'fdbContrib.protectData', all: 'fdbContrib.protectAll' })[value])}</option>`).join('')}</select></div><small class="fm-field-hint">${label('fdbContrib.protectManufacturerHint')}</small></div>
-        <div data-fdb-search hidden></div><p class="manufacturer-source-error" role="status" data-fdb-error></p></div>`
+        <div class="manufacturer-field manufacturer-fdb-protection"><label for="manufacturer-dialog-protection">${label('fdbContrib.protectLabel')}</label><div class="manufacturer-value"><select id="manufacturer-dialog-protection" aria-describedby="manufacturer-fdb-protection-hint" class="fm-input fm-select" data-fdb-protection ${editing ? '' : 'disabled'}>${(['none', 'data', 'all'] as const).map(value => `<option value="${value}"${value === protection ? ' selected' : ''}>${label(({ none: 'fdbContrib.protectNone', data: 'fdbContrib.protectData', all: 'fdbContrib.protectAll' })[value])}</option>`).join('')}</select></div><small id="manufacturer-fdb-protection-hint" class="fm-field-hint">${label('fdbContrib.protectManufacturerHint')}</small></div>
+        <div id="manufacturer-fdb-search" data-fdb-search hidden></div><p class="manufacturer-source-error" role="status" data-fdb-error></p></div>`
       fdbContainer.replaceChildren(host)
       host.querySelector<HTMLSelectElement>('[data-fdb-protection]')!.addEventListener('change', event => {
         protection = (event.target as HTMLSelectElement).value as typeof protection
@@ -327,11 +329,14 @@ export function createManufacturerDialog(options: {
         const status = host.querySelector('[data-fdb-status]')
         if (status) status.textContent = t('manufacturers.fdbLinkedTo', { name: fdb.name, id })
       }).catch(() => undefined)
-      host.querySelector('[data-fdb-change]')!.addEventListener('click', () => {
+      const changeLink = host.querySelector('[data-fdb-change]')!
+      changeLink.addEventListener('click', () => {
         if (busy) return
         const area = host.querySelector<HTMLElement>('[data-fdb-search]')!
-        if (!area.hidden) { area.hidden = true; fdbLookup?.destroy(); fdbLookup = null; return }
-        area.hidden = false; errorLine.textContent = ''
+        area.hidden = !area.hidden
+        changeLink.setAttribute('aria-expanded', String(!area.hidden))
+        if (area.hidden) { fdbLookup?.destroy(); fdbLookup = null; return }
+        errorLine.textContent = ''
         fdbLookup = createFilamentDbLookup<Record<string, unknown>>({
           container: area, endpoint: fdbSource.endpoint, placeholder: t('filamentdbLookup.searchManufacturer'), initialQuery: manufacturer.name,
           fuzzyScore: item => fuzzyTokenScore(String(item.name || ''), manufacturer.name),

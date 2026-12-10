@@ -7,6 +7,7 @@ import { ApiError, api } from './api'
 import { getMe, hasPermission } from './auth'
 import { escapeHtml } from './extra-fields'
 import { FILAMENTDB_SITE_URL } from './filamentdb-lookup'
+import { ADOPTABLE_FILAMENT_FIELDS, bindCompare, renderCompareBox, renderMatchInfo } from './filamentdb-match-compare'
 import { bindFormDialog } from './form-dialog'
 import { t } from './i18n'
 
@@ -475,11 +476,26 @@ export function matchScoreBadge(score: number | undefined): string {
   return `<span class="fdb-score ${strong ? 'fdb-score-strong' : 'fdb-score-weak'}" data-fdb-score="${pct}">${escapeHtml(t('fdbContrib.matchScore', { score: pct }))}</span>`
 }
 
+/** Eigene Werte (Beitrags-Payload) nach Vergleichsfeld; der Hersteller-/Materialname kommt aus `display`. */
+export function localCompareValues(type: ContribType, payload: Record<string, unknown>, display?: Record<string, string>): Record<string, unknown> {
+  if (type === 'manufacturer') return { name: payload.name, website: payload.website }
+  return {
+    ...payload,
+    manufacturer: display?.manufacturer_id,
+    material: display?.material_id ?? display?.new_material,
+  }
+}
+
 /** Auffälliger Block „Ähnliche Einträge“: steht ganz oben, damit keine Duplikate gesendet werden. */
-function renderMatchesBlock(matches: ContribMatch[]): string {
+function renderMatchesBlock(matches: ContribMatch[], type: ContribType): string {
   const e = escapeHtml
-  const items = matches.map(m => `<li class="fdb-match"><span class="fdb-match-label">${e(m.label ?? `#${m.id}`)} ${matchScoreBadge(m.score)}</span>
-      <button type="button" class="fm-btn fm-btn-fdb fm-btn-sm" data-fdb-link="${Number(m.id)}">${e(t('fdbContrib.thisIsIt'))}</button></li>`).join('')
+  const comparable = type === 'filament' || type === 'manufacturer'
+  const items = matches.map(m => {
+    const link = `<button type="button" class="fm-btn fm-btn-fdb fm-btn-sm" data-fdb-link="${Number(m.id)}">${e(t('fdbContrib.thisIsIt'))}</button>`
+    const info = comparable ? renderMatchInfo(type, m) : ''
+    if (!comparable) return `<li class="fdb-match"><span class="fdb-match-label">${e(m.label ?? `#${m.id}`)} ${matchScoreBadge(m.score)}</span>${link}</li>`
+    return `<li class="fdb-match fdb-match-stack"><span class="fdb-match-label">${e(m.label ?? `#${m.id}`)} ${matchScoreBadge(m.score)}</span>${info}${renderCompareBox('data-fdb-cmp', `${type}:${Number(m.id)}`, link)}</li>`
+  }).join('')
   return `<div class="fdb-matches fdb-matches-alert" role="status"><div class="fdb-matches-head"><span class="fdb-matches-icon" aria-hidden="true">⚠</span><strong class="fdb-matches-title">${e(t('fdbContrib.matchesTitle'))}</strong></div><p class="fdb-matches-hint">${e(t('fdbContrib.matchesHint'))}</p><ul>${items}</ul></div>`
 }
 
@@ -503,7 +519,7 @@ export function renderPreviewBody(preview: ContribPreview): string {
     parts.push(`<div class="fm-alert-error" role="alert"><strong>${e(t('fdbContrib.blockersTitle'))}</strong><ul>${items}</ul></div>`)
   }
 
-  if (preview.matches.length) parts.push(renderMatchesBlock(preview.matches))
+  if (preview.matches.length) parts.push(renderMatchesBlock(preview.matches, preview.type))
 
   if (preview.dependencies.length) {
     const items = preview.dependencies.map(d => `<li>${e(t(`fdbContrib.types.${d.type}`))}: ${e(d.label)}</li>`).join('')
@@ -548,6 +564,11 @@ export interface ContributeDialogOptions {
   onDone?: (entry: ContribRef) => void
 }
 
+export async function isContributionSendable(type: ContribType, localId: number, signal?: AbortSignal): Promise<boolean | undefined> {
+  const result = await api.post<{ sendable?: boolean }>('/filamentdb/contributions/sendable', { type, local_id: localId }, { signal })
+  return result?.sendable
+}
+
 /** Vorschau öffnen, Treffer zum Verknüpfen zeigen und das Einreichen auslösen. */
 export async function openContributeDialog(options: ContributeDialogOptions): Promise<void> {
   const dialog = createDialog()
@@ -572,6 +593,22 @@ export async function openContributeDialog(options: ContributeDialogOptions): Pr
     return
   }
   body.innerHTML = renderPreviewBody(preview)
+  const adoptions = new Map<number, Set<string>>()
+  if (preview.type === 'filament' || preview.type === 'manufacturer') {
+    const compareType = preview.type
+    bindCompare(body, 'data-fdb-cmp', box => {
+      const id = Number((box.getAttribute('data-fdb-cmp') ?? '').split(':')[1])
+      const match = preview.matches.find(m => m.id === id)
+      if (!match) return null
+      // Felder übernehmen gibt es nur beim Verknüpfen von Filamenten.
+      let adopt: Set<string> | undefined
+      if (compareType === 'filament') {
+        adopt = adoptions.get(id) ?? new Set<string>()
+        adoptions.set(id, adopt)
+      }
+      return { type: compareType, match, adopt, local: localCompareValues(compareType, preview.payload, preview.display) }
+    })
+  }
   submit.textContent = t(preview.matches.length ? 'fdbContrib.submitAnyway' : 'fdbContrib.submit')
   submit.classList.toggle('hidden', preview.blockers.length > 0)
   const hint = preview.matches.length && !preview.blockers.length
@@ -582,6 +619,9 @@ export async function openContributeDialog(options: ContributeDialogOptions): Pr
     : null
 
   async function send(action: 'submit' | 'link', matchId?: number) {
+    const adoptFields = action === 'link' && options.type === 'filament' && matchId !== undefined
+      ? [...(adoptions.get(matchId) ?? [])].filter(k => ADOPTABLE_FILAMENT_FIELDS.has(k))
+      : []
     submit.disabled = true
     body.querySelectorAll('button').forEach(b => { (b as HTMLButtonElement).disabled = true })
     try {
@@ -591,6 +631,7 @@ export async function openContributeDialog(options: ContributeDialogOptions): Pr
         action,
         match_id: matchId,
         shown_matches: preview.matches.map(m => ({ type: m.type, id: m.id, score: m.score })),
+        ...(adoptFields.length ? { adopt_fields: adoptFields } : {}),
       })
       const key = entry.no_changes ? 'no_changes' : entry.status === 'waiting' ? 'waiting' : entry.status === 'linked' ? 'linked' : entry.status === 'published' ? 'published' : 'pending'
       body.innerHTML = `<p role="status">${escapeHtml(t(`fdbContrib.result.${key}`))}</p><p>${statusBadge(entry)}</p>`
@@ -616,9 +657,11 @@ export async function openContributeDialog(options: ContributeDialogOptions): Pr
  * Knopf + Status an einem Objekt. Der Knopf erscheint nur, wenn Plugin, Token
  * und Recht passen; fehlt nur der Token, kommt die Hinweisbox.
  */
-export async function mountContributeControl(host: HTMLElement, type: ContribType, localId: number, options: { showNotice?: boolean; linkIssue?: LinkIssue | null; linked?: boolean; protected?: boolean } = {}): Promise<void> {
+export async function mountContributeControl(host: HTMLElement, type: ContribType, localId: number, options: { showNotice?: boolean; showIcon?: boolean; linkIssue?: LinkIssue | null; linked?: boolean; protected?: boolean; statusHost?: HTMLElement } = {}): Promise<void> {
   const context = await loadContribContext()
+  const { statusHost } = options
   host.innerHTML = ''
+  statusHost?.replaceChildren()
   if (context.needsToken && options.showNotice) {
     host.innerHTML = noTokenNoticeHtml()
     return
@@ -634,7 +677,10 @@ export async function mountContributeControl(host: HTMLElement, type: ContribTyp
   mountSeq.tokens.set(host, token)
   const stale = () => mountSeq.tokens.get(host) !== token || !host.isConnected
   const render = (withButton: boolean) => {
-    host.innerHTML = `${entry ? statusBadge(entry) : ''}${withButton && mode ? `<button type="button" class="fm-btn fm-btn-fdb fm-btn-sm" data-fdb-send>${escapeHtml(sendButtonLabel(mode))}</button>` : ''}`
+    const status = entry ? statusBadge(entry) : ''
+    if (statusHost) statusHost.innerHTML = status
+    const icon = options.showIcon ? '<svg aria-hidden="true"><use href="/icons.svg?v=6#icon-database-upload" /></svg>' : ''
+    host.innerHTML = `${statusHost ? '' : status}${withButton && mode ? `<button type="button" class="fm-btn fm-btn-fdb fm-btn-sm" data-fdb-send>${icon}${escapeHtml(sendButtonLabel(mode))}</button>` : ''}`
     host.querySelector('[data-fdb-send]')?.addEventListener('click', () => {
       void openContributeDialog({ type, localId, onDone: () => void mountContributeControl(host, type, localId, options) })
     })
@@ -643,10 +689,7 @@ export async function mountContributeControl(host: HTMLElement, type: ContribTyp
     // Statuspille sofort, Knopf erst nach der Sendbar-Pruefung (Fehler: Knopf wie bisher).
     render(false)
     let sendable = true
-    try {
-      const res = await api.post<{ sendable?: boolean }>('/filamentdb/contributions/sendable', { type, local_id: localId })
-      if (res?.sendable === false) sendable = false
-    } catch { /* Knopf wie bisher */ }
+    try { sendable = await isContributionSendable(type, localId) !== false } catch { /* Knopf wie bisher */ }
     if (stale()) return
     if (sendable) render(true)
     return

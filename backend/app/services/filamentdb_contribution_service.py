@@ -1036,6 +1036,12 @@ async def _local_summary(db: AsyncSession, entity_type: str, local_id: int) -> d
         or (color.name if color else None),
         "color_hex": color.hex_code if color else None,
         "diameter_mm": fil.diameter_mm,
+        "density_g_cm3": fil.density_g_cm3,
+        "nominal_weight_g": fil.raw_material_weight_g,
+        "temp_nozzle_min": (fil.extruder_temp_range_c or {}).get("min"),
+        "temp_nozzle_max": (fil.extruder_temp_range_c or {}).get("max"),
+        "temp_bed": (fil.bed_temp_range_c or {}).get("min"),
+        "color_mode": fil.color_mode,
     }
 
 
@@ -1367,14 +1373,42 @@ async def _take_over(db: AsyncSession, row: FilamentDBContribution, user_id: int
         row.last_checked_at = None
 
 
+async def _adopt_remote_fields(db: AsyncSession, local_id: int, match_id: int, keys: list[str]) -> None:
+    """Gewählte Felder des FilaMan-DB-Eintrags ins lokale Filament übernehmen (Werte holt der Server selbst)."""
+    from app.services.filamentdb_adopt import ADOPTABLE_FIELDS, apply_adopted_fields
+
+    unknown = [k for k in keys if k not in ADOPTABLE_FIELDS]
+    if unknown:
+        raise _err(422, "adopt_field_invalid", f"Field cannot be adopted: {unknown[0]}")
+    if await is_protected(db, "filament", local_id):
+        raise _err(409, "filament_protected", "This filament is protected from FilaMan-DB sync")
+    fil = await _get_filament(db, local_id)
+    remote = await fdb_request("GET", f"/filaments/{match_id}")
+    if not isinstance(remote, dict):
+        raise _err(502, "filamentdb_invalid_response", "FilaMan-DB returned an invalid filament")
+    try:
+        await apply_adopted_fields(db, fil, remote, keys)
+    except ValueError as exc:
+        raise _err(422, "adopt_value_invalid", f"The FilaMan-DB value cannot be adopted: {exc}") from exc
+
+
 async def link(
-    db: AsyncSession, user_id: int | None, entity_type: str, local_id: int, match_id: int
+    db: AsyncSession,
+    user_id: int | None,
+    entity_type: str,
+    local_id: int,
+    match_id: int,
+    adopt_fields: list[str] | None = None,
 ) -> FilamentDBContribution:
     await build(db, entity_type, local_id)  # prüft, dass das lokale Objekt existiert
     existing = await get_row(db, entity_type, local_id)
     if existing is not None:
         # Offene Einreichung eines anderen Users nicht verwaisen lassen (wie beim Senden).
         await _guard_foreign_active(db, existing, user_id)
+    if adopt_fields:
+        if entity_type != "filament":
+            raise _err(422, "adopt_not_allowed", "Fields can only be adopted for filaments")
+        await _adopt_remote_fields(db, local_id, match_id, adopt_fields)
     await _apply_link(db, entity_type, local_id, match_id)
     row = await _upsert_row(db, entity_type, local_id, user_id)
     row.status = "linked"
@@ -1574,11 +1608,19 @@ async def submit(
     action: str,
     match_id: int | None = None,
     shown_matches: list[dict[str, Any]] | None = None,
+    adopt_fields: list[str] | None = None,
 ) -> FilamentDBContribution:
     # Eine Sperre je (Typ, lokale ID): Doppelklick oder parallele Anfragen laufen nacheinander.
     async with entity_lock(entity_type, local_id):
         return await _submit_locked(
-            db, user_id, entity_type, local_id, action=action, match_id=match_id, shown_matches=shown_matches
+            db,
+            user_id,
+            entity_type,
+            local_id,
+            action=action,
+            match_id=match_id,
+            shown_matches=shown_matches,
+            adopt_fields=adopt_fields,
         )
 
 
@@ -1618,6 +1660,7 @@ async def _submit_locked(
     action: str,
     match_id: int | None = None,
     shown_matches: list[dict[str, Any]] | None = None,
+    adopt_fields: list[str] | None = None,
 ) -> FilamentDBContribution:
     if action == "link":
         if not match_id:
@@ -1628,7 +1671,7 @@ async def _submit_locked(
         matches = await check_matches(db, b, token)
         if match_id not in {m["id"] for m in matches}:
             raise _err(400, "filamentdb_match_invalid", "match_id is not a match for this object")
-        return await link(db, user_id, entity_type, local_id, match_id)
+        return await link(db, user_id, entity_type, local_id, match_id, adopt_fields)
     token = await require_token(db, user_id)
     existing = await _existing_unchanged_pending(db, user_id, entity_type, local_id)
     if existing is not None:

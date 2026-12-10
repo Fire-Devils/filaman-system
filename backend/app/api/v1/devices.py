@@ -78,6 +78,9 @@ _MATERIAL_TEMP_DEFAULTS: dict[str, tuple[int, int]] = {
 }
 _DEFAULT_TEMP = (190, 230)
 
+# Drivers whose health() reports auto_assign_confirm; "off" skips the printer.
+_CONFIRMABLE_AUTO_ASSIGN_DRIVERS = frozenset({"moonraker_filaman", "snapmaker_u1"})
+
 
 def _rfid_temperature(value: str | None, default: int) -> int:
     if not value:
@@ -795,7 +798,7 @@ async def weigh_spool(
                     health = driver.health()
                     connected = health.get("connected") is not False
                     if (
-                        getattr(driver, "driver_key", None) == "moonraker_filaman"
+                        getattr(driver, "driver_key", None) in _CONFIRMABLE_AUTO_ASSIGN_DRIVERS
                         and health.get("auto_assign_confirm") == "off"
                     ):
                         continue

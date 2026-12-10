@@ -43,6 +43,8 @@ const label = (key: string) => en.spools[key.replace('spools.', '') as keyof typ
                 <span class="filament-spec-label" data-i18n={row.labelKey}>{label(row.labelKey)}</span>
                 <Fragment set:html={renderSpoolFieldInput(row, row.key === 'low_weight_threshold_g' ? 100 : '', label, row.key)} />
               </label>)}
+            {section.key === 'spool' && <label class="filament-spec-row" for="current_weight_g"><span class="filament-spec-label" data-i18n="spools.currentWeightLabel">Current weight (weighed, with spool)</span><span class="spool-input-unit"><input id="current_weight_g" name="current_weight_g" type="number" step="1" min="0" class="fm-input spool-edit-input" aria-describedby="current-weight-help" /><span>g</span></span></label>}
+            {section.key === 'spool' && <small id="current-weight-help" class="fm-field-hint" data-i18n="spools.currentWeightHint">Leave empty if the spool is full.</small>}
             {section.key === 'identity' && <label class="filament-spec-row" for="location_id"><span class="filament-spec-label" data-i18n="spools.location">Location</span><select id="location_id" name="location_id" class="fm-select spool-edit-input"><option value="" data-i18n="spools.noLocation">No location</option></select></label>}
           </div>
         </section>)}

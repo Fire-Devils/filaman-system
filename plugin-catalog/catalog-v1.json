@@ -16,10 +16,10 @@
     "description": "Connects to Bambuddy for AMS inventory and filament usage.",
     "publisher": "Fire-Devils",
     "repository_url": "https://github.com/Fire-Devils/filaman-bambuddy-plugin",
-    "version": "1.4.2",
+    "version": "1.4.4",
     "min_filaman_version": "2.0.3",
-    "zip_path": "bambuddy-1.4.2.zip",
-    "sha256": "f484b0cf5595f1ceb1918066ef43cec69fc50f64d7839f38dd6fe5fa7c6bb245"
+    "zip_path": "bambuddy-1.4.4.zip",
+    "sha256": "d2d969c6c55bd7f35cf9dfe49f8f6b9a9f04500418be4c89db480b5aa63c7fda"
   },
   {
     "plugin_key": "filament_swatch",
@@ -27,10 +27,10 @@
     "description": "Browse filament inventory and colors, compare color harmonies, and pin palettes.",
     "publisher": "akira69",
     "repository_url": "https://github.com/akira69/filaman-filament-swatch",
-    "version": "1.2.1",
+    "version": "1.2.2",
     "min_filaman_version": "2.4.0",
-    "github_release_url": "https://github.com/akira69/filaman-filament-swatch/releases/download/filaman-v1.2.1/filament-swatch-1.2.1.zip",
-    "sha256": "910e40e0bf055f7cc31a8176d8f375dd953388b34029c025266f7bc79d9a28d9"
+    "github_release_url": "https://github.com/akira69/filaman-filament-swatch/releases/download/filaman-v1.2.2/filament-swatch-1.2.2.zip",
+    "sha256": "cfd47285bbab49519f799eb0073c9a9f3bd36d2d07dec067f6434e7dab8d7889"
   },
   {
     "plugin_key": "moonraker_filaman",
@@ -38,10 +38,10 @@
     "description": "Sends spool assignments to Klipper printers through Moonraker. Setup also requires the FilaMan component on the Moonraker host.",
     "publisher": "Fire-Devils",
     "repository_url": "https://github.com/Fire-Devils/FilaMan-Moonraker-Plugin",
-    "version": "0.5.1",
+    "version": "0.6.0",
     "min_filaman_version": "2.0.3",
-    "zip_path": "moonraker_filaman-0.5.1.zip",
-    "sha256": "fae392e262bd7d183eed93693bef8c20ac3c7a7bd6ea5a2f5da740f1ef4a934c"
+    "zip_path": "moonraker_filaman-0.6.0.zip",
+    "sha256": "560ccf10b6d22700e3d6f2f12e4ac808c02e8831c61bd25e3eef3d05d5b0e185"
   },
   {
     "plugin_key": "spoolmanapi",
@@ -60,10 +60,10 @@
     "description": "Development preview of source-backed filament and spool research in FilaMan. Connect an OpenAI-compatible model endpoint for model-assisted research and chat.",
     "publisher": "akira69",
     "repository_url": "https://github.com/akira69/filabrain",
-    "version": "0.1.29",
+    "version": "0.1.30",
     "min_filaman_version": "2.2.2",
-    "github_release_url": "https://github.com/akira69/filabrain/releases/download/v0.1.29-preview.1/filabrain-0.1.29.zip",
-    "sha256": "7f81666c6be3a7d2e6efd081f43cd93238d550f115998e3e4dd99d455df76c54"
+    "github_release_url": "https://github.com/akira69/filabrain/releases/download/v0.1.30-preview.1/filabrain-0.1.30.zip",
+    "sha256": "529f4243b4f6bf698362022661350f8614434ea47bf012612fd7ceb54962e1bb"
   },
   {
     "plugin_key": "spoolmanscale",
@@ -79,13 +79,13 @@
   {
     "plugin_key": "bambu_usage",
     "name": "Bambu Usage Tracking",
-    "description": "Deducts the filament of Bambu Lab prints from the matching FilaMan spools and keeps a print history with plate previews. Needs the Bambu Lab driver plugin with the printer set up, and one restart of FilaMan after the first install. Do not combine with Bambuddy's usage tracking on the same printer.",
+    "description": "Deducts the filament of Bambu Lab prints from the matching FilaMan spools and keeps a print history with plate previews. Needs the Bambu Lab driver plugin with the printer set up, and one restart of FilaMan after the first install. Do not combine with Bambuddy's usage tracking on the same printer, and leave the driver's \"Synchronize Estimated Spool Weight\" off.",
     "publisher": "Niko11111",
     "repository_url": "https://github.com/Niko11111/FilaManBambuUsage",
-    "version": "1.0.0",
+    "version": "1.1.1",
     "min_filaman_version": "2.0.6",
-    "github_release_url": "https://github.com/Niko11111/FilaManBambuUsage/releases/download/v1.0.0/bambu_usage-1.0.0.zip",
-    "sha256": "70db18b5c7be8e3f4059a1df47a1e531335b8dfa04bf601788ddcfee0313a1de"
+    "github_release_url": "https://github.com/Niko11111/FilaManBambuUsage/releases/download/v1.1.1/bambu_usage-1.1.1.zip",
+    "sha256": "9620a24e2b5cd4c06ec4f94762487bfa4ef9f862ab5e1c5e4bfc894eb0e9def0"
   },
   {
     "plugin_key": "centauri_cc1",
@@ -97,5 +97,38 @@
     "min_filaman_version": "2.3.1",
     "github_release_url": "https://github.com/Un0kNow/filaman-centauri-cc1/releases/download/v0.1.16/centauri_cc1-0.1.16.zip",
     "sha256": "ccdab70d5a85d080daca0d70852000235734f57d7ae3bffa9fd8290f75022429"
+  },
+  {
+    "plugin_key": "stock_alarm",
+    "name": "Stock Alarm",
+    "description": "Sends Telegram alerts when filaments drop below their minimum stock, with scheduled summaries, chat commands, quiet hours and pause. Needs a dedicated Telegram bot and outbound HTTPS access to api.telegram.org. Everyone in the configured chat can use the commands. English and German.",
+    "publisher": "RainerBavaria",
+    "repository_url": "https://github.com/RainerBavaria/filaman-stock-alarm",
+    "version": "1.5.1",
+    "min_filaman_version": "2.16.0",
+    "github_release_url": "https://github.com/RainerBavaria/filaman-stock-alarm/releases/download/v1.5.1/stock_alarm-1.5.1.zip",
+    "sha256": "0e55f71a3c4277ef104f3d95ff5e751b37d91cc7767c04bf3526a1318f779dfb"
+  },
+  {
+    "plugin_key": "octoprint_filaman",
+    "name": "OctoPrint",
+    "description": "Shows the tools of an OctoPrint printer and the spools selected for them in the slot view, and selects a spool in OctoPrint when you assign it in FilaMan. Setup also requires the FilaMan plugin in OctoPrint and an OctoPrint API key with the Status and Manage FilaMan permissions. Usage and spool locations are handled by the OctoPrint plugin.",
+    "publisher": "Fire-Devils",
+    "repository_url": "https://github.com/Fire-Devils/FilaMan-OctoPrint-Driver",
+    "version": "0.1.0",
+    "min_filaman_version": "2.14.1",
+    "github_release_url": "https://github.com/Fire-Devils/FilaMan-OctoPrint-Driver/releases/download/v0.1.0/octoprint_filaman-0.1.0.zip",
+    "sha256": "976f1a98dac1f3958f9adb4f336ad0f6ae4628432d43187a4e5732fb7972a471"
+  },
+  {
+    "plugin_key": "snapmaker_u1",
+    "name": "Snapmaker U1 (Extended Firmware)",
+    "description": "Shows and sets the spool of each Snapmaker U1 toolhead through Moonraker. Requires the Extended Firmware with its Spoolman integration pointing at FilaMan; no FilaMan component needed.",
+    "publisher": "Fire-Devils",
+    "repository_url": "https://github.com/Fire-Devils/filaman-snapmaker-u1-plugin",
+    "version": "0.1.0",
+    "min_filaman_version": "3.6.0",
+    "github_release_url": "https://github.com/Fire-Devils/filaman-snapmaker-u1-plugin/releases/download/snapmaker_u1-v0.1.0/snapmaker_u1-0.1.0.zip",
+    "sha256": "0060dc88f964e07253e33bc4f362a7211ffb069a851c3456a58d0e156d8552f0"
   }
 ]

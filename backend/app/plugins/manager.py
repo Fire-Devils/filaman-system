@@ -300,29 +300,44 @@ class PluginManager:
         present: bool | None = None,
     ) -> dict:
         """Point an assignment at a spool and mirror its material/color into meta."""
-        assignment.spool_id = spool_id
-        assignment.present = (spool_id is not None) if present is None else present
-
         meta = dict(meta or {})
-        meta["active_spool_id"] = spool_id
+
+        spool: Spool | None = None
+        if spool_id is not None:
+            # Look the spool up before touching the assignment, and without
+            # autoflush: a pending assignment pointing at an unknown spool
+            # would be flushed by this very query and break the spools FK.
+            with db.no_autoflush:
+                spool_res = await db.execute(
+                    select(Spool)
+                    .options(
+                        selectinload(Spool.filament).selectinload(Filament.manufacturer),
+                        selectinload(Spool.filament)
+                        .selectinload(Filament.filament_colors)
+                        .selectinload(FilamentColor.color),
+                    )
+                    .where(Spool.id == spool_id)
+                )
+                spool = spool_res.scalar_one_or_none()
+            if spool is None:
+                # The driver reported a spool this FilaMan does not know. Linking
+                # it would break the spools FK and drop every slot of the
+                # printer, so keep the bay loaded but unlinked.
+                logger.warning(
+                    "Printer slot reports unknown spool %s; leaving the slot unlinked",
+                    spool_id,
+                )
+
+        known_spool_id = spool.id if spool is not None else None
+        assignment.spool_id = known_spool_id
+        assignment.present = (spool_id is not None) if present is None else present
+        meta["active_spool_id"] = known_spool_id
 
         if spool_id is None:
             if not assignment.present:
                 meta.pop("tray_type", None)
                 meta.pop("tray_color", None)
             return meta
-
-        spool_res = await db.execute(
-            select(Spool)
-            .options(
-                selectinload(Spool.filament).selectinload(Filament.manufacturer),
-                selectinload(Spool.filament)
-                .selectinload(Filament.filament_colors)
-                .selectinload(FilamentColor.color),
-            )
-            .where(Spool.id == spool_id)
-        )
-        spool = spool_res.scalar_one_or_none()
         if spool is None:
             return meta
 

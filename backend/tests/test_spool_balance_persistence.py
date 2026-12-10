@@ -49,7 +49,7 @@ async def test_measurement_without_tare_persists_after_request_session_closes(
         assert event.spool_id == spool_id
         assert event.event_type == "measurement"
         assert event.measured_weight_g == 500.0
-        assert event.meta == {"tara_missing": True}
+        assert event.meta == {"tara_missing": True, "changes": {}}
         assert event.note == "Unknown tare fixture"
         assert event.source == "ui" and event.user_id is not None
         assert (await fresh.get(Spool, spool_id)).remaining_weight_g == remaining

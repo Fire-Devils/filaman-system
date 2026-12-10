@@ -28,12 +28,15 @@ try {
   let delayedDiscovery
   let iconAvailable = true
   let editorPluginActive = true
+  const legacyEditorName = 'Research this filament in the material library'
+  let legacyEditorLauncher = false
   page.on('pageerror', error => pageErrors.push(error.message))
   let filamentReads = 0
   const writes = []
   const colorWrites = []
   let accountTheme = 'light'
   let failFilamentLoad = false
+  let emptyFilamentInventory = false
   let locationName = 'Initial fixture room'
   const entityReads = { manufacturers: 0, locations: 0, colors: 0 }
   const heldEntityReads = new Map()
@@ -74,7 +77,8 @@ try {
       if (editor && delayedDiscovery) await delayedDiscovery
       const descriptor = p => ({...p, plugin_name: p.name, label: p.name, launcher_id: 'legacy', legacy: true, surface: url.searchParams.get('surface')})
       json = editor && !editorPluginActive ? [] : [
-        descriptor(editor ? { ...plugin, editor_launcher: { style: 'icon', allow_auto_open: true } } : plugin),
+        descriptor(editor ? { ...plugin, name: legacyEditorLauncher ? legacyEditorName : plugin.name,
+          editor_launcher: { style: legacyEditorLauncher ? 'text' : 'icon', allow_auto_open: true } } : plugin),
         descriptor({ ...plugin, name: 'External plugin', page_url: 'https://example.invalid/fixture' }),
       ]
     }
@@ -113,6 +117,7 @@ try {
         json = { items: items.slice(offset, offset + size).map(item => url.searchParams.get('include_record_token') === 'true'
           ? { ...item, record_token: item.record_token || `record-${item.id}` } : item), total: items.length }
       } else {
+        if (emptyFilamentInventory) return route.fulfill({ json: { items: [], total: 0 } })
         const size = Number(url.searchParams.get('page_size'))
         const offset = (Number(url.searchParams.get('page') || 1) - 1) * size
         json = { items: inventory.slice(offset, offset + size).map(({ record_token, ...item }) =>
@@ -287,7 +292,57 @@ try {
   await launch.locator('.fm-plugin-icon-mask').waitFor()
   assert.equal(await launch.textContent(), '')
   assert.equal(await dialog.isVisible(), false)
+  const editorToolbar = page.locator('.filament-detail-toolbar')
+  await page.setViewportSize({ width: 320, height: 900 })
+  const back = editorToolbar.getByRole('link', { name: 'Back to Filaments' })
+  assert.ok((await back.boundingBox()).width >= 24, 'the installed launcher leaves a usable Back control')
+  await field('designation').fill('Unsaved editor draft')
+  await field('unsaved-changes-status').waitFor()
+  const [saveOnPhone, cancelOnPhone] = await Promise.all([field('submit-btn').boundingBox(), field('filament-form-cancel').boundingBox()])
+  assert.equal(saveOnPhone.y, cancelOnPhone.y, 'the dirty editor keeps Save and Cancel together with the launcher installed')
+  await editorToolbar.getByRole('button', { name: 'Help', exact: true }).click()
+  const helpMenu = editorToolbar.getByRole('menu')
+  const helpBounds = await helpMenu.boundingBox()
+  assert.ok(helpBounds.x >= 0 && helpBounds.x + helpBounds.width <= 320, 'the open Help menu fits in the viewport')
+  await helpMenu.getByRole('menuitem').first().press('Escape')
+  await field('designation').fill(first.designation)
+  legacyEditorLauncher = true
+  await page.reload()
+  const legacyLauncher = editorToolbar.getByRole('button', { name: legacyEditorName, exact: true })
+  await legacyLauncher.waitFor()
+  await field('designation').fill('Unsaved editor draft')
+  await field('unsaved-changes-status').waitFor()
+  await page.waitForFunction(() => {
+    const back = document.querySelector('.filament-detail-toolbar .detail-back-link')
+    const rect = back?.getBoundingClientRect()
+    return rect && back.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2))
+  }, undefined, { timeout: 6000 })
+  const legacyLauncherOnPhone = await legacyLauncher.boundingBox()
+  assert.ok(legacyLauncherOnPhone.x >= 0 && legacyLauncherOnPhone.x + legacyLauncherOnPhone.width <= 320,
+    'a legacy text launcher fits without covering the native Back control')
+  await field('designation').fill(first.designation)
+  legacyEditorLauncher = false
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.reload()
+  await launch.waitFor()
+  async function checkEditorActionAlignment() {
+    await page.waitForFunction(() => {
+      const toolbar = document.querySelector('.filament-detail-toolbar')
+      const cancel = toolbar?.querySelector('#filament-form-cancel')
+      const help = [...(toolbar?.querySelectorAll(':scope > :is(.fm-help-btn, .fm-help-menu)') ?? [])]
+        .find(control => control.getClientRects().length)
+      if (!cancel?.getClientRects().length || !help) return false
+      const cancelRect = cancel.getBoundingClientRect()
+      const helpRect = help.getBoundingClientRect()
+      const gap = helpRect.left - cancelRect.right
+      const centerOffset = Math.abs(helpRect.top + helpRect.height / 2 - cancelRect.top - cancelRect.height / 2)
+      return gap >= 0 && gap <= 20 && centerOffset <= 2
+    })
+  }
+  await checkEditorActionAlignment()
   const edit = await openPlugin('editor')
+  assert.ok(await dialog.evaluate(el => el.hasAttribute('data-docked')), 'the editor has room to dock')
+  await checkEditorActionAlignment()
   const editing = await message(edit, 'filaman:filament-context')
   assert.equal(editing.mode, 'edit')
   assert.deepEqual(editing.capabilities, { color_staging: true, manufacturer_staging: false })
@@ -522,13 +577,35 @@ try {
   await page.evaluate(() => localStorage.setItem('filaman-columns-filaments-compact', '["type","colors"]'))
   await page.setViewportSize({ width: 1280, height: 844 })
   await page.goto(new URL('/filaments', base).href)
-  // Grouping sits next to the search at every width, independent of the visible columns.
-  const grouping = page.getByRole('checkbox', { name: 'Group by Manufacturer' })
+  const colorGrouping = page.getByRole('button', { name: 'Group by Colors', exact: true })
+  await colorGrouping.waitFor()
+  const colorHeaderControls = colorGrouping.locator('..').getByRole('button')
+  assert.deepEqual(await colorHeaderControls.evaluateAll(buttons => buttons.map(button => {
+    const { width, height } = button.getBoundingClientRect()
+    return [width, height]
+  })), [[20, 21], [20, 21], [20, 21]], 'desktop sort, filter and group targets measure 20 × 21 px')
+  await page.getByRole('button', { name: 'Group by Manufacturer', exact: true }).click()
+  const groupedRows = page.locator('#filaments-table [data-group-row]')
+  await groupedRows.first().waitFor()
+  const clearGrouping = page.getByRole('button', { name: 'Grouped by Manufacturer', exact: true })
+  await clearGrouping.focus()
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 844 })
-    await grouping.waitFor()
-    assert.equal(await grouping.evaluate(el => Boolean(el.closest('th, .fm-header-filter-panel'))), false)
+    await clearGrouping.waitFor()
+    assert.equal(await clearGrouping.evaluate(el =>
+      document.activeElement === el && el.nextElementSibling === document.getElementById('filter-clear')), true)
   }
+  assert.equal(await clearGrouping.getAttribute('aria-description'), 'Remove grouping by Manufacturer')
+  const groupHeading = page.locator('#filaments-table .fm-table-group button').first()
+  await groupHeading.focus()
+  emptyFilamentInventory = true
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('filaman:data-changed', { detail: { event: 'resync' } })))
+  await groupHeading.waitFor({ state: 'detached' })
+  assert.equal(await field('filter-search').evaluate(el => document.activeElement === el), true)
+  emptyFilamentInventory = false
+  await clearGrouping.click()
+  await page.locator('#filaments-table tr[data-filament-row]').first().waitFor()
+  assert.equal(await groupedRows.count(), 0)
 
   const filtered = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/filaments')
   await field('filter-search').fill('Keep this filter')
