@@ -25,6 +25,9 @@ class AppSettingsResponse(BaseModel):
     mcp_enabled: bool = False
     mcp_write_enabled: bool = False
     firmware_auto_import: bool = False
+    firmware_update_check: bool = True
+    # Read-only: any active device exists (without one the check is effectively off).
+    firmware_has_device: bool = True
     firmware_keep_latest_only: bool = True
     news_enabled: bool = True
     news_stats_enabled: bool = True
@@ -66,6 +69,7 @@ class AppSettingsUpdate(BaseModel):
     mcp_enabled: bool | None = None
     mcp_write_enabled: bool | None = None
     firmware_auto_import: bool | None = None
+    firmware_update_check: bool | None = None
     firmware_keep_latest_only: bool | None = None
     news_enabled: bool | None = None
     news_stats_enabled: bool | None = None
@@ -84,6 +88,13 @@ def _available_lookup_source(value: str) -> str:
     return value if value in ("filamandb", "disabled") else "filamandb"
 
 
+async def _with_device_flag(db: DBSession, resp: AppSettingsResponse) -> AppSettingsResponse:
+    from app.api.v1.system import _has_active_device
+
+    resp.firmware_has_device = await _has_active_device(db)
+    return resp
+
+
 def _to_response(settings_row: AppSettings) -> AppSettingsResponse:
     return AppSettingsResponse(
         login_disabled=settings_row.login_disabled,
@@ -98,6 +109,7 @@ def _to_response(settings_row: AppSettings) -> AppSettingsResponse:
         mcp_enabled=settings_row.mcp_enabled,
         mcp_write_enabled=settings_row.mcp_write_enabled,
         firmware_auto_import=settings_row.firmware_auto_import,
+        firmware_update_check=settings_row.firmware_update_check,
         firmware_keep_latest_only=settings_row.firmware_keep_latest_only,
         news_enabled=settings_row.news_enabled,
         news_stats_enabled=settings_row.news_stats_enabled,
@@ -116,17 +128,20 @@ async def get_app_settings(
     result = await db.execute(select(AppSettings).where(AppSettings.id == 1))
     settings_row = result.scalar_one_or_none()
     if settings_row is None:
-        return AppSettingsResponse(
-            login_disabled=False,
-            currency="EUR",
-            rfid_extended_data_enabled=False,
-            rfid_protocol="openspool",
-            rfid_display_colons=False,
-            default_empty_spool_weight_g=250.0,
-            filament_lookup_source="filamandb",
+        return await _with_device_flag(
+            db,
+            AppSettingsResponse(
+                login_disabled=False,
+                currency="EUR",
+                rfid_extended_data_enabled=False,
+                rfid_protocol="openspool",
+                rfid_display_colons=False,
+                default_empty_spool_weight_g=250.0,
+                filament_lookup_source="filamandb",
+            ),
         )
 
-    return _to_response(settings_row)
+    return await _with_device_flag(db, _to_response(settings_row))
 
 
 @router.put("/", response_model=AppSettingsResponse)
@@ -164,7 +179,7 @@ async def update_app_settings(
 
     response_cache.delete("app_settings_public")
 
-    return _to_response(settings_row)
+    return await _with_device_flag(db, _to_response(settings_row))
 
 
 public_router = APIRouter(prefix="/app-settings", tags=["app-settings"])

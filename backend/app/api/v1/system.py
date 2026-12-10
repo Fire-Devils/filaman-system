@@ -478,6 +478,34 @@ class VersionCheckResponse(BaseModel):
     latest_plugins: list[AvailablePluginResponse] = []
     firmware_updates: list[FirmwareUpdateInfo] = []
     firmware_auto_import: bool = False
+    firmware_update_check: bool = True
+
+
+async def _has_active_device(db: AsyncSession) -> bool:
+    from app.models import Device
+
+    found = await db.scalar(
+        select(Device.id).where(Device.is_active.is_(True), Device.deleted_at.is_(None)).limit(1)
+    )
+    return found is not None
+
+
+async def _firmware_update_check(db: AsyncSession) -> bool:
+    """Effective value: stored setting AND at least one active device."""
+    value = await db.scalar(select(AppSettings.firmware_update_check).where(AppSettings.id == 1))
+    if value is not None and not value:
+        return False
+    return await _has_active_device(db)
+
+
+async def _fetch_firmware_latest() -> dict[str, str]:
+    from app.services import firmware_github
+
+    try:
+        return (await firmware_github.fetch_latest_release_info())["projects"]
+    except firmware_github.GithubUnavailableError:
+        logger.warning("Failed to fetch latest ESP firmware version from GitHub")
+        return {}
 
 
 async def _firmware_auto_import(db: AsyncSession) -> bool:
@@ -505,7 +533,13 @@ async def version_check(
             version_key(cached["latest_version"]) > version_key(installed)
             if cached["latest_version"] else False
         )
-        cached["firmware_updates"] = await _firmware_updates(db, _VERSION_CACHE.get("firmware") or {})
+        check = await _firmware_update_check(db)
+        if check and _VERSION_CACHE.get("firmware") is None:
+            _VERSION_CACHE["firmware"] = await _fetch_firmware_latest()
+        cached["firmware_update_check"] = check
+        cached["firmware_updates"] = (
+            await _firmware_updates(db, _VERSION_CACHE.get("firmware") or {}) if check else []
+        )
         cached["firmware_auto_import"] = await _firmware_auto_import(db)
         return VersionCheckResponse(**cached)
 
@@ -533,13 +567,8 @@ async def version_check(
     else:
         plugin_updates = await _available_plugin_rows(db, releases, installed)
 
-    from app.services import firmware_github
-
-    try:
-        firmware_latest = (await firmware_github.fetch_latest_release_info())["projects"]
-    except firmware_github.GithubUnavailableError:
-        logger.warning("Failed to fetch latest ESP firmware version from GitHub")
-        firmware_latest = {}
+    check = await _firmware_update_check(db)
+    firmware_latest = await _fetch_firmware_latest() if check else None
 
     update_available = version_key(latest_version) > version_key(installed) if latest_version else False
 
@@ -556,7 +585,8 @@ async def version_check(
 
     return VersionCheckResponse(
         **result_data,
-        firmware_updates=await _firmware_updates(db, firmware_latest),
+        firmware_updates=await _firmware_updates(db, firmware_latest) if check else [],
+        firmware_update_check=check,
         firmware_auto_import=await _firmware_auto_import(db),
     )
 

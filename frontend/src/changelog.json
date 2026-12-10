@@ -9,6 +9,7 @@
           { "type": "improvement", "text": "Benutzereinstellungen: Die Seite nutzt jetzt die volle Breite und ist auf breiten Bildschirmen zweispaltig. Seitenleiste, API Keys, Slicer-Link und FilaMan-DB stehen gesammelt unter „Weitere Einstellungen“." },
           { "type": "improvement", "text": "Admin-Unterseiten: Die App-Einstellungen sind in Gruppen (Anmeldung, Anzeige, RFID & Etiketten, Waage & Gewichte, Integrationen, Materialien) mit Sprungmenü geordnet. Die Geräteseite trennt Geräte und Firmware, die Backup-Seite zeigt Export und Import nebeneinander, und die Rollenseite hat denselben Kopf wie die übrigen Admin-Seiten." },
           { "type": "improvement", "text": "Plugins: Verfügbare Updates werden beim Öffnen der Seite direkt angezeigt, ohne erst „Auf Aktualisierungen prüfen“ zu klicken." },
+          { "type": "feature", "text": "Geräte: Neuer Schalter „Automatisch auf neue Firmware prüfen“ (Standard an). Ist er aus, fragt FilaMan GitHub nicht nach neuer ESP-Firmware und zeigt keine Firmware-Hinweise. Ohne eingerichtetes Gerät ist die Prüfung automatisch aus." },
           { "type": "feature", "text": "Seitenleiste: Am Eintrag „Admin-Bereich“ zeigt ein roter Kreis die Zahl der verfügbaren Updates für FilaMan, Plugins und Waagen-Firmware. Firmware zählt nur, wenn neue Versionen nicht automatisch von GitHub geladen werden." }
         ],
         "en": [
@@ -16,6 +17,7 @@
           { "type": "improvement", "text": "User settings: The page now uses the full width and has two columns on wide screens. Sidebar, API keys, Slicer-Link and FilaMan-DB are collected under “More settings”." },
           { "type": "improvement", "text": "Admin subpages: App settings are ordered in groups (Login, Display, RFID & labels, Scale & weights, Integrations, Materials) with a jump menu. The Devices page separates devices and firmware, the Backup page shows export and import side by side, and the Roles page uses the same header as the other admin pages." },
           { "type": "improvement", "text": "Plugins: Available updates are shown as soon as the page opens, without clicking “Check for updates” first." },
+          { "type": "feature", "text": "Devices: New switch “Check for new firmware automatically” (on by default). When it is off, FilaMan does not ask GitHub for new ESP firmware and shows no firmware hints. Without a device set up, checking is off automatically." },
           { "type": "feature", "text": "Sidebar: A red circle on the “Admin Panel” entry shows how many updates are available for FilaMan, plugins and scale firmware. Firmware only counts when new versions are not loaded from GitHub automatically." }
         ]
       }

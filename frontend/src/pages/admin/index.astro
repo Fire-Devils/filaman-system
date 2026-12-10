@@ -257,7 +257,9 @@ import AdminHeader from '../../components/AdminHeader.astro'
         const fwText = document.getElementById('firmware-update-text')!
         const installed = [...new Set(firmware.map(f => f.current_version).filter(Boolean))]
         fwText.textContent = installed.length ? installed.map(v => `v${v}`).join(', ') : '—'
-        if (!firmware.length) {
+        if (data.firmware_update_check === false) {
+          setBase('firmware-update-base', t('admin.statusCheckOff'), 'muted')
+        } else if (!firmware.length) {
           setBase('firmware-update-base', '', 'muted')
         } else if (data.firmware_auto_import) {
           setBase('firmware-update-base', t('admin.statusAutomatic'), 'muted')

@@ -155,3 +155,70 @@ async def test_version_check_reports_firmware_auto_import(auth_client, db_sessio
         row.firmware_auto_import = True
     await db_session.commit()
     assert (await client.get(VC)).json()["firmware_auto_import"] is True  # cache hit reads fresh
+
+
+@pytest.mark.asyncio
+async def test_update_check_default_on_and_round_trip(auth_client):
+    client, csrf = auth_client
+    url = "/api/v1/admin/app-settings/"
+    assert (await client.get(url)).json()["firmware_update_check"] is True
+    r = await client.put(url, json={"firmware_update_check": False}, headers={"X-CSRF-Token": csrf})
+    assert r.status_code == 200 and r.json()["firmware_update_check"] is False
+    assert (await client.get(url)).json()["firmware_update_check"] is False
+    r = await client.put(url, json={"firmware_update_check": True}, headers={"X-CSRF-Token": csrf})
+    assert r.json()["firmware_update_check"] is True
+
+
+@pytest.mark.asyncio
+async def test_update_check_off_no_github_call_no_hints(auth_client, db_session, monkeypatch):
+    from app.models import AppSettings
+
+    client, csrf = auth_client
+    await add_device(db_session)
+    rel, _ = release("3.6.0")
+    hits = []
+    mock_github(monkeypatch, rel, {}, hits)
+    url = "/api/v1/admin/app-settings/"
+    await client.put(url, json={"firmware_update_check": False}, headers={"X-CSRF-Token": csrf})
+    calls = []
+    real = system_api._fetch_firmware_latest
+
+    async def spy():
+        calls.append(1)
+        return await real()
+
+    monkeypatch.setattr(system_api, "_fetch_firmware_latest", spy)
+    body = (await client.get(VC)).json()
+    assert body["firmware_update_check"] is False and body["firmware_updates"] == []
+    assert calls == []
+    body = (await client.get(VC)).json()  # cache hit path
+    assert body["firmware_updates"] == [] and calls == []
+    # turning it back on fetches lazily even though the cache is warm
+    await client.put(url, json={"firmware_update_check": True}, headers={"X-CSRF-Token": csrf})
+    body = (await client.get(VC)).json()
+    assert body["firmware_update_check"] is True and len(calls) == 1
+    assert fw(body)[ESP32]["update_available"] is True
+
+
+@pytest.mark.asyncio
+async def test_no_device_means_check_effectively_off(auth_client, db_session, monkeypatch):
+    client, _ = auth_client
+    rel, _ = release("3.6.0")
+    mock_github(monkeypatch, rel, {})
+    calls = []
+    real = system_api._fetch_firmware_latest
+
+    async def spy():
+        calls.append(1)
+        return await real()
+
+    monkeypatch.setattr(system_api, "_fetch_firmware_latest", spy)
+    url = "/api/v1/admin/app-settings/"
+    s = (await client.get(url)).json()
+    assert s["firmware_update_check"] is True and s["firmware_has_device"] is False  # stored stays true
+    body = (await client.get(VC)).json()
+    assert body["firmware_update_check"] is False and body["firmware_updates"] == [] and calls == []
+    await add_device(db_session)
+    assert (await client.get(url)).json()["firmware_has_device"] is True
+    body = (await client.get(VC)).json()
+    assert body["firmware_update_check"] is True and len(calls) == 1

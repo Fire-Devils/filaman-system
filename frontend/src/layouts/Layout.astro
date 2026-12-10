@@ -615,6 +615,7 @@ const panel = pagePanel ?? (Astro.url.pathname.replace(/\/$/, '') === '/settings
         latest_plugins?: { update_available?: boolean }[]
         firmware_updates?: { update_available?: boolean }[]
         firmware_auto_import?: boolean
+        firmware_update_check?: boolean
       }
 
       async function checkSystemVersion(user: User, signal: AbortSignal) {

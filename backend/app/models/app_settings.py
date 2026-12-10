@@ -52,6 +52,10 @@ class AppSettings(Base, TimestampMixin):
     mcp_write_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     # Periodically import new ESP firmware images from GitHub releases.
     firmware_auto_import: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # Check GitHub for new ESP firmware versions (update hints, banner).
+    firmware_update_check: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=sa_true(), nullable=False
+    )
     # Keep only the current and the latest other ESP firmware per project.
     firmware_keep_latest_only: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     # Show news from the FilaMan-DB (fetched live, rules checked locally).
