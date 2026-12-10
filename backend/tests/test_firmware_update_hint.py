@@ -35,13 +35,21 @@ async def upload(client, csrf, project_image):
     assert r.status_code in (200, 201), r.text
 
 
+async def add_device(db_session, **kw):
+    from app.models import Device
+
+    db_session.add(Device(name=kw.pop("name", "d"), device_type="scale", token_hash="x", **kw))
+    await db_session.commit()
+
+
 def fw(body):
     return {u["project"]: u for u in body["firmware_updates"]}
 
 
 @pytest.mark.asyncio
-async def test_update_available_and_equal_or_older(auth_client, monkeypatch):
+async def test_update_available_and_equal_or_older(auth_client, db_session, monkeypatch):
     client, csrf = auth_client
+    await add_device(db_session)
     await upload(client, csrf, make_image(ESP32, "3.5.0"))
     await upload(client, csrf, make_image(S3, "3.6.0"))
     rel, _ = release("3.6.0")
@@ -59,8 +67,9 @@ async def test_update_available_and_equal_or_older(auth_client, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_no_firmware_in_db(auth_client, monkeypatch):
+async def test_no_firmware_in_db(auth_client, db_session, monkeypatch):
     client, _ = auth_client
+    await add_device(db_session)
     rel, _ = release("3.6.0", s3=False)
     mock_github(monkeypatch, rel, {})
     updates = fw((await client.get(VC)).json())
@@ -78,8 +87,9 @@ async def test_github_down_empty_list(auth_client, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_cache_hit_recomputes_current(auth_client, monkeypatch):
+async def test_cache_hit_recomputes_current(auth_client, db_session, monkeypatch):
     client, csrf = auth_client
+    await add_device(db_session)
     rel, names = release("3.6.0", s3=False)
     hits = []
     mock_github(monkeypatch, rel, {names[0]: make_image(ESP32, "3.6.0")}, hits)
@@ -103,7 +113,28 @@ async def test_hint_only_reported_projects(auth_client, db_session, monkeypatch)
     client, _ = auth_client
     rel, _ = release("3.6.0")
     mock_github(monkeypatch, rel, {})
-    assert set(fw((await client.get(VC)).json())) == {ESP32, S3}  # no device reported
-    db_session.add(Device(name="d", device_type="scale", token_hash="x", firmware_project=S3))
+    await add_device(db_session)
+    assert set(fw((await client.get(VC)).json())) == {ESP32, S3}  # device without reported project
+    db_session.add(Device(name="d2", device_type="scale", token_hash="y", firmware_project=S3))
     await db_session.commit()
     assert set(fw((await client.get(VC)).json())) == {S3}  # cache hit, fresh filter
+
+
+@pytest.mark.asyncio
+async def test_no_devices_no_firmware_updates(auth_client, monkeypatch):
+    client, _ = auth_client
+    rel, _ = release("3.6.0")
+    mock_github(monkeypatch, rel, {})
+    assert (await client.get(VC)).json()["firmware_updates"] == []
+
+
+@pytest.mark.asyncio
+async def test_only_deleted_or_inactive_devices_count_as_none(auth_client, db_session, monkeypatch):
+    from datetime import datetime, timezone
+
+    client, _ = auth_client
+    rel, _ = release("3.6.0")
+    mock_github(monkeypatch, rel, {})
+    await add_device(db_session, name="gone", deleted_at=datetime.now(timezone.utc), firmware_project=S3)
+    await add_device(db_session, name="off", is_active=False)
+    assert (await client.get(VC)).json()["firmware_updates"] == []
