@@ -16,10 +16,10 @@
     "description": "Connects to Bambuddy for AMS inventory and filament usage.",
     "publisher": "Fire-Devils",
     "repository_url": "https://github.com/Fire-Devils/filaman-bambuddy-plugin",
-    "version": "1.4.5",
+    "version": "1.4.6",
     "min_filaman_version": "2.0.3",
-    "zip_path": "bambuddy-1.4.5.zip",
-    "sha256": "2cb8f3385bf1af56999b7271027921721a125ff7a0bf8887d83fdb20705414a3"
+    "zip_path": "bambuddy-1.4.6.zip",
+    "sha256": "2551e3530a24edda42ebfec5717a993ff512ccedf3fb676189db232a1d2c3eef"
   },
   {
     "plugin_key": "filament_swatch",
