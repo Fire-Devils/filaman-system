@@ -149,8 +149,9 @@ import AdminHeader from '../../components/AdminHeader.astro'
     import { t, initI18n } from '../../lib/i18n'
     import { getAbortSignal, isAbortError } from '../../lib/abort'
     import { mountPanel } from '../../lib/panel-navigation'
+    import { observeVersionStatus } from '../../lib/version-status'
 
-    mountPanel('admin', async () => {
+    mountPanel('admin', async (signal) => {
     await initI18n()
     const dialogs = window as unknown as { __fmConfirm: (message: string) => Promise<boolean>; __fmAlert: (message: string) => Promise<boolean> }
 
@@ -214,65 +215,59 @@ import AdminHeader from '../../components/AdminHeader.astro'
     })
 
     /* ── Version check ───────────────────────────────────────── */
-    ;(async function loadVersionInfo() {
-      try {
-        const resp = await fetch('/api/v1/admin/system/version-check', { credentials: 'include', signal: getAbortSignal() })
-        if (!resp.ok) return
-        const data = await resp.json()
-        const setBase = (id: string, text: string, state: 'ok' | 'warn' | 'muted') => {
-          const el = document.getElementById(id)
-          if (!el) return
-          el.textContent = text
-          el.classList.toggle('is-ok', state === 'ok')
-          el.classList.toggle('is-warn', state === 'warn')
-        }
-
-        const UPDATE = t('admin.statusUpdateAvailable')
-        const CURRENT = t('admin.statusUpToDate')
-
-        document.getElementById('installed-version')!.textContent = `v${data.installed_version}`
-        const latestEl = document.getElementById('latest-version')
-        if (data.update_available && data.latest_version) {
-          setBase('latest-version', UPDATE, 'warn')
-          latestEl?.setAttribute('title', t('admin.statusUpdateTo').replace('{version}', String(data.latest_version)))
-        } else if (data.latest_version) {
-          setBase('latest-version', CURRENT, 'ok')
-        } else {
-          setBase('latest-version', t('admin.versionUnknown'), 'muted')
-        }
-
-        const apiVersionEl = document.getElementById('api-version')
-        if (apiVersionEl) apiVersionEl.textContent = `v${data.installed_version}`
-        setBase('api-docs-base', t('admin.statusDocs'), 'muted')
-
-        const updatablePlugins = (data.latest_plugins || []).filter((p: { update_available?: boolean }) => p.update_available)
-        document.getElementById('plugin-update-count')!.textContent = String(updatablePlugins.length)
-        if (updatablePlugins.length > 0) setBase('plugin-updates-base', UPDATE, 'warn')
-        else setBase('plugin-updates-base', CURRENT, 'ok')
-
-        // Value = installed firmware (like the version tile), baseline = state.
-        type Fw = { project: string; latest_version: string; current_version?: string | null; update_available?: boolean }
-        const firmware: Fw[] = data.firmware_updates || []
-        const fwUpdates = firmware.filter(f => f.update_available)
-        const fwText = document.getElementById('firmware-update-text')!
-        const installed = [...new Set(firmware.map(f => f.current_version).filter(Boolean))]
-        fwText.textContent = installed.length ? installed.map(v => `v${v}`).join(', ') : '—'
-        if (data.firmware_update_check === false) {
-          setBase('firmware-update-base', t('admin.statusCheckOff'), 'muted')
-        } else if (!firmware.length) {
-          setBase('firmware-update-base', '', 'muted')
-        } else if (data.firmware_auto_import) {
-          setBase('firmware-update-base', t('admin.statusAutomatic'), 'muted')
-        } else if (fwUpdates.length > 0) {
-          setBase('firmware-update-base', UPDATE, 'warn')
-          fwText.parentElement?.setAttribute('title', fwUpdates.map(f => `${f.project}: v${f.latest_version}`).join(', '))
-        } else {
-          setBase('firmware-update-base', CURRENT, 'ok')
-        }
-      } catch {
-        // Keep the placeholders on failure; no fake values.
+    observeVersionStatus(data => {
+      const setBase = (id: string, text: string, state: 'ok' | 'warn' | 'muted') => {
+        const el = document.getElementById(id)
+        if (!el) return
+        el.textContent = text
+        el.classList.toggle('is-ok', state === 'ok')
+        el.classList.toggle('is-warn', state === 'warn')
       }
-    })()
+
+      const UPDATE = t('admin.statusUpdateAvailable')
+      const CURRENT = t('admin.statusUpToDate')
+
+      document.getElementById('installed-version')!.textContent = `v${data.installed_version}`
+      const latestEl = document.getElementById('latest-version')
+      latestEl?.removeAttribute('title')
+      if (data.update_available && data.latest_version) {
+        setBase('latest-version', UPDATE, 'warn')
+        latestEl?.setAttribute('title', t('admin.statusUpdateTo').replace('{version}', String(data.latest_version)))
+      } else if (data.latest_version) {
+        setBase('latest-version', CURRENT, 'ok')
+      } else {
+        setBase('latest-version', t('admin.versionUnknown'), 'muted')
+      }
+
+      const apiVersionEl = document.getElementById('api-version')
+      if (apiVersionEl) apiVersionEl.textContent = `v${data.installed_version}`
+      setBase('api-docs-base', t('admin.statusDocs'), 'muted')
+
+      const updatablePlugins = (data.latest_plugins || []).filter(plugin => plugin.update_available)
+      document.getElementById('plugin-update-count')!.textContent = String(updatablePlugins.length)
+      if (updatablePlugins.length > 0) setBase('plugin-updates-base', UPDATE, 'warn')
+      else setBase('plugin-updates-base', CURRENT, 'ok')
+
+      // Value = installed firmware (like the version tile), baseline = state.
+      const firmware = data.firmware_updates || []
+      const fwUpdates = firmware.filter(f => f.update_available)
+      const fwText = document.getElementById('firmware-update-text')!
+      fwText.parentElement?.removeAttribute('title')
+      const installed = [...new Set(firmware.map(f => f.current_version).filter(Boolean))]
+      fwText.textContent = installed.length ? installed.map(v => `v${v}`).join(', ') : '—'
+      if (data.firmware_update_check === false) {
+        setBase('firmware-update-base', t('admin.statusCheckOff'), 'muted')
+      } else if (!firmware.length) {
+        setBase('firmware-update-base', '', 'muted')
+      } else if (data.firmware_auto_import) {
+        setBase('firmware-update-base', t('admin.statusAutomatic'), 'muted')
+      } else if (fwUpdates.length > 0) {
+        setBase('firmware-update-base', UPDATE, 'warn')
+        fwText.parentElement?.setAttribute('title', fwUpdates.map(f => `${f.project}: v${f.latest_version}`).join(', '))
+      } else {
+        setBase('firmware-update-base', CURRENT, 'ok')
+      }
+    }, signal)
 
     /* ── OIDC card HTTPS check ────────────────────────────── */
     ;(function checkOidcHttps() {

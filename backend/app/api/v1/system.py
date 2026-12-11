@@ -362,6 +362,8 @@ def _is_compatible(release: CatalogRelease, installed: str) -> bool:
 async def _available_plugin_rows(
     db: DBSession, releases: dict[str, CatalogRelease], core_version: str
 ) -> list[AvailablePluginResponse]:
+    if not releases:
+        return []
     service = PluginInstallService(db)
     installed = {p.plugin_key: p for p in await service.list_installed()}
     rows = []
@@ -517,7 +519,7 @@ async def version_check(
     db: DBSession,
     principal: PrincipalDep,
 ):
-    """System-Version und Plugin-Updates pruefen (24h Cache)."""
+    """Check current installations against cached upstream release metadata."""
     now = time.time()
     installed = _read_installed_version()
 
@@ -527,6 +529,7 @@ async def version_check(
         and (now - _VERSION_CACHE["ts"]) < _VERSION_CACHE_TTL
     ):
         cached = dict(_VERSION_CACHE["data"])
+        releases = cached.pop("catalog")
         # Always use current installed version (may change after update)
         cached["installed_version"] = installed
         cached["update_available"] = (
@@ -541,6 +544,7 @@ async def version_check(
             await _firmware_updates(db, _VERSION_CACHE.get("firmware") or {}) if check else []
         )
         cached["firmware_auto_import"] = await _firmware_auto_import(db)
+        cached["latest_plugins"] = await _available_plugin_rows(db, releases, installed)
         return VersionCheckResponse(**cached)
 
     # Fetch latest system version from GitHub
@@ -563,9 +567,7 @@ async def version_check(
         releases = await fetch_catalog()
     except (httpx.HTTPError, ValueError):
         logger.warning("Failed to fetch plugin updates from the catalog")
-        plugin_updates = []
-    else:
-        plugin_updates = await _available_plugin_rows(db, releases, installed)
+        releases = {}
 
     check = await _firmware_update_check(db)
     firmware_latest = await _fetch_firmware_latest() if check else None
@@ -576,10 +578,9 @@ async def version_check(
         "installed_version": installed,
         "latest_version": latest_version,
         "update_available": update_available,
-        "latest_plugins": plugin_updates,
     }
 
-    _VERSION_CACHE["data"] = result_data
+    _VERSION_CACHE["data"] = {"latest_version": latest_version, "catalog": releases}
     _VERSION_CACHE["firmware"] = firmware_latest
     _VERSION_CACHE["ts"] = now
 
@@ -588,6 +589,7 @@ async def version_check(
         firmware_updates=await _firmware_updates(db, firmware_latest) if check else [],
         firmware_update_check=check,
         firmware_auto_import=await _firmware_auto_import(db),
+        latest_plugins=await _available_plugin_rows(db, releases, installed),
     )
 
 
