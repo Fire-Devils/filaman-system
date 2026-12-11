@@ -518,6 +518,14 @@ import Layout from '../layouts/Layout.astro'
     @container ams-unit (max-width: 480px) {
       .ams-bays { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     }
+    /* AMS 3H (nine bays) is a 3×3 grid, also on narrow widths. */
+    .ams-unit[data-bays='9'] .ams-bays,
+    .ams-printers[data-fit='1'] .ams-unit[data-kind='ams'][data-bays='9'] .ams-bays {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    @container ams-unit (max-width: 480px) {
+      .ams-unit[data-bays='9'] .ams-bays { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
     .ams-unit[data-kind='ams_ht'] .ams-bays {
       grid-template-columns: 1fr;
     }
@@ -1550,7 +1558,7 @@ import Layout from '../layouts/Layout.astro'
     function renderUnit(u: DisplayUnit, printer: DisplayPrinter) {
       const slots = u.slots || []
       return `
-        <section class="ams-unit fm-card" data-kind="${esc(u.kind)}">
+        <section class="ams-unit fm-card" data-kind="${esc(u.kind)}"${slots.length === 9 ? ' data-bays="9"' : ''}>
           <div class="ams-unit-head">${renderUnitHead(u, slots)}</div>
           <div class="ams-bays">${slots.map((s: DisplaySlot) => renderBay(s, printer)).join('')}</div>
         </section>`

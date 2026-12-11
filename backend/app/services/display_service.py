@@ -54,6 +54,7 @@ SLOTS_PER_AMS = 4
 # are numbered 247–255 and Bambu Studio counts them as External {256 - id}.
 AMS_3H_ID_BASE = 32
 AMS_3H_ID_END = 40
+AMS_3H_SLOTS = 9
 H3C_EXTERNAL_MIN = 247
 # Klipper-style printers (Moonraker plugin) report one slot per toolhead
 # (slot_kind "toolhead", slot_index "0-N"). They form one unit of their own;
@@ -1355,7 +1356,8 @@ def build_printer_display(
         kind = unit["kind"]
         slot_nos = unit.pop("_slot_nos")
         if kind == "ams":
-            slot_nos |= set(range(SLOTS_PER_AMS))
+            is_3h = AMS_3H_ID_BASE <= ams_id < AMS_3H_ID_END
+            slot_nos |= set(range(AMS_3H_SLOTS if is_3h else SLOTS_PER_AMS))
         elif not slot_nos:
             slot_nos = {0}
         unit["label"] = ams_label(ams_id, kind)

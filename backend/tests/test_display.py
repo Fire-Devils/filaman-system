@@ -1776,3 +1776,10 @@ def test_h2d_externals_keep_old_labels():
     ext = next(u for u in out["ams"] if u["kind"] == "external")
     assert [s["label"] for s in ext["slots"]] == ["Ext1", "Ext2"]
     assert [s["slot"] for s in ext["slots"]] == [0, 1]
+
+
+def test_ams_3h_stored_slots_without_live_data_have_nine_bays():
+    fm = {(32, 0): {"present": False}, (32, 6): {"present": False}}
+    out = build_printer_display(_P(name="H3C"), fm, None)
+    ams = next(u for u in out["ams"] if u["ams_id"] == 32)
+    assert [s["label"] for s in ams["slots"]] == [f"A{n}" for n in range(1, 10)]
