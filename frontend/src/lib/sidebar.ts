@@ -106,6 +106,7 @@ export function setupSidebar(highlightActiveNav: () => void) {
 
   function patchAccount(data: Partial<Omit<AccountSidebarPreferences, 'group_expanded'>> & {
     group_expanded?: Record<string, boolean | null>
+    expected_group_expanded?: Record<string, boolean | null>
     expected_layout?: SidebarLayout | null
     expected_sidebar?: SidebarPreferences | null
     import_legacy?: boolean
@@ -452,8 +453,10 @@ export function setupSidebar(highlightActiveNav: () => void) {
     profileObserver.observe(identity, { subtree: true, childList: true, characterData: true, attributes: true })
     const opened = new Set<string>()
     let openingAccount: AccountSidebarPreferences | null = null
-    let savedEdits = false
+    let lastEditedAccount: AccountSidebarPreferences | null = null
+    let undoingSave = false
     let renaming: string | undefined
+    let replacingRows = false
     let drag: { row: HTMLElement; id: number; y: number } | undefined
     type Placement = { row: HTMLElement; position: 'before' | 'after' | 'inside' | 'inside-end' }
     let dropTarget: Placement | undefined
@@ -509,7 +512,7 @@ export function setupSidebar(highlightActiveNav: () => void) {
       const focused = document.activeElement as HTMLElement | null
       const focusedId = focused?.closest<HTMLElement>('li[data-id]')?.dataset.id
       const focusAction = focused?.dataset.action ?? focused?.dataset.step ?? focused?.dataset.theme
-      const editingName = focusAction === 'label' && focused instanceof HTMLInputElement ? focused : null
+      const editingName = focusAction === 'label' && focusedId === renaming && focused instanceof HTMLInputElement ? focused : null
       const names = (id: string) => {
         const item = links.get(id)
         if (id === profileId) return t('settings.profile')
@@ -642,8 +645,12 @@ export function setupSidebar(highlightActiveNav: () => void) {
         }
         return item
       }
-      list.replaceChildren(...current.rows.filter(row => row.kind === 'divider'
-        || row.kind === 'group' && visibleGroups.includes(row) || row.kind === 'link' && links.has(row.id)).map(row => makeRow(row)))
+      const rows = current.rows.filter(row => row.kind === 'divider'
+        || row.kind === 'group' && visibleGroups.includes(row) || row.kind === 'link' && links.has(row.id)).map(row => makeRow(row))
+      // Removing the focused input can fire focusout before its replacement is mounted.
+      replacingRows = true
+      list.replaceChildren(...rows)
+      replacingRows = false
       for (const row of list.querySelectorAll<HTMLElement>('li[data-id]')) {
         row.querySelector<HTMLButtonElement>('[data-step="-1"]')!.disabled = !stepTarget(row, false)
         row.querySelector<HTMLButtonElement>('[data-step="1"]')!.disabled = !stepTarget(row, true)
@@ -673,10 +680,13 @@ export function setupSidebar(highlightActiveNav: () => void) {
       const changed = !sameLayout(next, previous)
         || expansionChanged || resetExpansion && (savedLayout !== null || savedSidebar !== null)
       draftLayout = changed ? next : null
-      if (!changed) restoreSavedLayout()
+      if (!changed) {
+        undoingSave = false
+        restoreSavedLayout()
+      }
       settingsForm.toggleAttribute('data-dirty', changed)
       save.disabled = !changed
-      revert.disabled = !changed && !savedEdits
+      revert.disabled = !changed && !lastEditedAccount
       status.textContent = changed ? t('settings.sidebarUnsaved') : ''
       renderNav()
       if (redraw) render()
@@ -800,7 +810,7 @@ export function setupSidebar(highlightActiveNav: () => void) {
 
     list.addEventListener('focusout', event => {
       const input = event.target
-      if (input instanceof HTMLInputElement && input.dataset.action === 'label' && !input.hidden) finishRename(input, false)
+      if (!replacingRows && input instanceof HTMLInputElement && input.dataset.action === 'label' && !input.hidden) finishRename(input, false)
     })
 
     list.addEventListener('keydown', event => {
@@ -925,12 +935,15 @@ export function setupSidebar(highlightActiveNav: () => void) {
     })
     revert.addEventListener('click', () => {
       restoreSavedLayout()
-      if (savedEdits) {
+      undoingSave = Boolean(lastEditedAccount)
+      if (lastEditedAccount) {
         const original = openingLayout()
         for (const row of original.rows) {
           if (row.kind !== 'group' || !row.caret || !row.remember) continue
           const value = rememberedExpansion(row, openingAccount)
-          if (value !== expanded(row, false)) draftExpansion.set(row.id, value)
+          if (value !== rememberedExpansion(row, lastEditedAccount) && value !== expanded(row, false)) {
+            draftExpansion.set(row.id, value)
+          }
         }
         updateDraft(original)
         revert.disabled = true
@@ -961,7 +974,8 @@ export function setupSidebar(highlightActiveNav: () => void) {
       save.disabled = revert.disabled = reset.disabled = true
       status.textContent = t('common.saving')
       lists.inert = true
-      const persist = (baseline: SidebarLayout | null, legacy: SidebarPreferences | null) => {
+      const undoBaseline = undoingSave ? lastEditedAccount : null
+      const persist = (baseline: SidebarLayout | null, legacy: SidebarPreferences | null, disclosureBaseline?: AccountSidebarPreferences) => {
         const group_expanded: Record<string, boolean | null> = {}
         if (resetExpansion) {
           for (const row of desired.rows) if (row.kind === 'group') group_expanded[row.id] = null
@@ -975,13 +989,19 @@ export function setupSidebar(highlightActiveNav: () => void) {
             }
           }
         }
+        const expected_group_expanded = disclosureBaseline && Object.fromEntries(
+          Object.keys(group_expanded).map(id => [id, disclosureBaseline.group_expanded?.[id] ?? null]),
+        )
         return patchAccount({ layout: desired, expected_layout: baseline, group_expanded,
+          ...(expected_group_expanded && { expected_group_expanded }),
           ...(baseline === null && { expected_sidebar: legacy }) })
       }
       try {
         let result: AccountSidebarPreferences
         try {
-          result = await persist(savedLayout, savedSidebar)
+          result = undoBaseline
+            ? await persist(undoBaseline.layout ?? null, undoBaseline.sidebar, undoBaseline)
+            : await persist(savedLayout, savedSidebar)
         } catch (error) {
           if (!(error instanceof ApiError && error.status === 409)) throw error
           const latest = await readAccount()
@@ -993,7 +1013,7 @@ export function setupSidebar(highlightActiveNav: () => void) {
             status.textContent = t('settings.sidebarUnsaved')
             return false
           }
-          result = await persist(latest.layout ?? null, latest.sidebar)
+          result = await persist(latest.layout ?? null, latest.sidebar, undoBaseline ? latest : undefined)
         }
         if (resetExpansion) localExpansion.clear()
         for (const [id, value] of draftExpansion) localExpansion.set(id, value)
@@ -1003,8 +1023,10 @@ export function setupSidebar(highlightActiveNav: () => void) {
         settingsForm.removeAttribute('data-dirty')
         applyAccount(result)
         const original = openingLayout()
-        savedEdits = !sameLayout(original, layout()) || original.rows.some(row => row.kind === 'group' && row.caret && row.remember
+        const savedEdits = !sameLayout(original, layout()) || original.rows.some(row => row.kind === 'group' && row.caret && row.remember
           && rememberedExpansion(row, openingAccount) !== rememberedExpansion(row, result))
+        lastEditedAccount = savedEdits ? result : null
+        undoingSave = false
         render()
         status.textContent = t('common.saved')
         return true
@@ -1016,7 +1038,7 @@ export function setupSidebar(highlightActiveNav: () => void) {
         lists.inert = false
         reset.disabled = false
         save.disabled = !dirty()
-        revert.disabled = !dirty() && !savedEdits
+        revert.disabled = !dirty() && !lastEditedAccount
       }
     }
     render()
@@ -1033,7 +1055,8 @@ export function setupSidebar(highlightActiveNav: () => void) {
       disable() {
         openingAccount = null
         renaming = undefined
-        savedEdits = false
+        lastEditedAccount = null
+        undoingSave = false
         lists.inert = true
         save.disabled = revert.disabled = reset.disabled = true
       },

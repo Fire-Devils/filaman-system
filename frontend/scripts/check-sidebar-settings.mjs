@@ -39,6 +39,9 @@ try {
       try {
         if ('expected_layout' in data) assert.deepEqual(data.expected_layout, account.layout)
         if ('expected_sidebar' in data) assert.deepEqual(data.expected_sidebar, account.sidebar)
+        for (const [id, value] of Object.entries(data.expected_group_expanded ?? {})) {
+          assert.equal(account.group_expanded[id] ?? null, value)
+        }
       } catch {
         return route.fulfill({ status: 409 })
       }
@@ -68,8 +71,8 @@ try {
   const editor = page.locator('#sidebar-navigation-order')
   const status = page.locator('#sidebar-settings-status')
   const saveButton = page.getByRole('button', { name: 'Save', exact: true })
-  const undo = page.getByRole('button', { name: 'Undo all edits', exact: true })
-  const defaults = page.getByRole('button', { name: 'Restore defaults', exact: true })
+  const undo = page.locator('#sidebar-revert')
+  const defaults = page.locator('#sidebar-reset')
   const nav = page.locator('#sidebar-nav')
   const row = id => editor.locator('li[data-id="' + id + '"]')
   const group = editor.locator('[data-kind="group"]').filter({ has: page.getByRole('button', { name: 'Print workflow', exact: true }) })
@@ -79,7 +82,7 @@ try {
   const caret = nav.getByRole('button', { name: 'Print workflow', exact: true })
   const dialog = page.getByRole('dialog', { name: 'Sidebar settings changed' })
   const editorRow = id => row(id).locator(':scope > .sidebar-settings-row')
-  async function dragLink(id, targetId, offset = .6) {
+  async function dragLink(id, targetId, offset = .6, checkMarker) {
     const grip = editorRow(id).locator('.sidebar-reorder')
     const target = editorRow(targetId)
     await grip.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }))
@@ -89,6 +92,7 @@ try {
     await target.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }))
     const to = await target.boundingBox()
     await page.mouse.move(to.x + to.width / 2, to.y + to.height * offset, { steps: 5 })
+    await checkMarker?.()
     await page.mouse.up()
   }
   async function load() {
@@ -330,7 +334,9 @@ try {
   await focusPage()
   await row('plugin/swatch').waitFor({ state: 'detached' })
   assert.equal(await name.inputValue(), longName)
-  await name.press('Enter')
+  assert.equal(await name.evaluate(field => field === document.activeElement), true)
+  await name.press('Tab')
+  assert.equal(await editorRow(groupId).getByRole('button', { name: longName, exact: true }).isVisible(), true)
   const longHeading = await nav.getByRole('button', { name: longName, exact: true }).boundingBox()
   const sidebar = await page.locator('#sidebar-content').boundingBox()
   assert.ok(longHeading.x + longHeading.width <= sidebar.x + sidebar.width)
@@ -515,22 +521,37 @@ try {
   await save()
   await page.setViewportSize({ width: 320, height: 1000 })
   for (const [lang, header, dividerLabel, title, up, resetLabel, undoLabel] of [
-    ['en', 'Add header', 'Add divider', 'Header', 'Move up', 'Restore defaults', 'Undo all edits'],
+    ['en', 'Add header', 'Add divider', 'Header', 'Move up', 'Reset', 'Undo'],
     ['de', 'Überschrift hinzufügen', 'Trennlinie hinzufügen', 'Überschrift', 'Nach oben',
-      'Standard wiederherstellen', 'Alles rückgängig'],
+      'Zurücksetzen', 'Rückgängig'],
     ['fr', 'Ajouter un en-tête', 'Ajouter un séparateur', 'En-tête', 'Monter',
-      'Réinitialiser', 'Tout annuler'],
+      'Réinitialiser', 'Annuler'],
     ['ru', 'Добавить заголовок', 'Добавить разделитель', 'Заголовок', 'Переместить вверх',
-      'Сбросить настройки', 'Отменить все правки'],
+      'Сбросить', 'Отменить'],
     ['uk', 'Додати заголовок', 'Додати роздільник', 'Заголовок', 'Перемістити вгору',
-      'Скинути налаштування', 'Скасувати всі зміни'],
+      'Скинути', 'Скасувати'],
   ]) {
     language = lang
     await load()
     assert.equal(await page.getByRole('button', { name: resetLabel, exact: true }).isEnabled(), true)
     assert.equal(await page.getByRole('button', { name: undoLabel, exact: true }).isDisabled(), true)
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+    const toolbarButtons = page.locator('.sidebar-settings-toolbar .fm-list-controls > button')
+    assert.equal(await toolbarButtons.locator('svg').filter({ visible: true }).count(), 3, 'Toolbar icons stay visible in ' + lang)
+    const actionTops = await toolbarButtons.evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().top))
+    assert.equal(new Set(actionTops).size, 1, 'The short toolbar labels fit in one row in ' + lang)
     await screenshot('sidebar-reset-320-' + lang)
+    await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
+    assert.equal(await toolbarButtons.evaluateAll(buttons => buttons.every(button => {
+      const bounds = button.getBoundingClientRect()
+      const label = Array.from(button.querySelectorAll('span')).find(span => span.getClientRects().length)
+      const range = document.createRange()
+      range.selectNodeContents(label)
+      const textFits = Array.from(range.getClientRects()).every(text => text.left >= bounds.left && text.right <= bounds.right)
+      return bounds.left >= 0 && bounds.right <= innerWidth && bounds.height >= 44
+        && range.getClientRects().length === 1 && textFits
+    })), true, 'Enlarged toolbar text stays visible and whole in ' + lang)
+    await page.evaluate(() => { document.documentElement.style.fontSize = '' })
     const pluginMove = row('plugin/moonraker').getByRole('button', { name: up, exact: true })
     await row('plugin/moonraker').locator('button[data-action="shown"]').click()
     assert.equal(await pluginMove.getAttribute('title'), up)
@@ -583,6 +604,45 @@ try {
   const badge = nav.locator('#admin-update-badge')
   assert.equal(await badge.getAttribute('data-count'), '1', 'An update received while Admin is hidden appears when it is shown')
   assert.equal(await badge.isVisible(), true)
+
+  account = { ...account, layout: { ...account.layout, compact: null } }
+  await load()
+  await page.getByRole('radio', { name: 'Compact' }).check()
+  await save()
+  const otherEditor = await context.newPage()
+  try {
+    await otherEditor.goto(origin + '/settings/sidebar')
+    await otherEditor.locator('#sidebar-reset:enabled').waitFor()
+    await otherEditor.getByRole('radio', { name: 'Comfortable' }).check()
+    await otherEditor.locator('button[type="submit"]').click()
+    await otherEditor.locator('#sidebar-settings-status').filter({ hasText: /Saved$/ }).waitFor()
+    await focusPage()
+    await page.getByRole('radio', { name: 'Comfortable' }).and(page.locator(':checked')).waitFor()
+    await undo.click()
+    assert.equal(await autoSpacing.isChecked(), true)
+    await saveButton.click()
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    assert.equal(account.layout.compact, false, 'Cancel leaves the newer save from the other tab intact')
+    await saveButton.click()
+    await dialog.getByRole('button', { name: 'Overwrite' }).click()
+    await status.filter({ hasText: /Saved$/ }).waitFor()
+    assert.equal(account.layout.compact, null)
+  } finally {
+    await otherEditor.close()
+  }
+
+  const pluginMembers = await members(row('plugin-nav'))
+  assert.ok(pluginMembers.length > 0)
+  await dragLink('admin-nav', 'plugin-nav', .8, async () => {
+    assert.equal(await row('plugin-nav').evaluate(section =>
+      section.dataset.dropTarget === 'after' && getComputedStyle(section, '::after').bottom === '0px'
+      && getComputedStyle(section, '::after').height === '2px'
+      && getComputedStyle(section.firstElementChild, '::after').content === 'none'), true,
+    'The whole-section drop marker is anchored to the bottom of the group')
+  })
+  const sectionOrder = await ids(editor.locator(':scope > li'))
+  assert.equal(sectionOrder.indexOf('admin-nav'), sectionOrder.indexOf('plugin-nav') + 1)
+  assert.deepEqual(await members(row('plugin-nav')), pluginMembers)
   assert.deepEqual(errors, [])
   console.log('Sidebar settings passed in one list, including group movement, permission changes, conflicts, and narrow layouts.')
 } finally {

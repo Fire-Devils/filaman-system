@@ -175,6 +175,7 @@ class SidebarLayoutUpdate(SidebarPreferencesUpdate):
     layout: SidebarLayout | None = None
     expected_layout: SidebarLayout | None = None
     group_expanded: Annotated[dict[LayoutId, bool | None], Field(max_length=SIDEBAR_LAYOUT_LIMIT)] = Field(default_factory=dict)
+    expected_group_expanded: Annotated[dict[LayoutId, bool | None], Field(max_length=SIDEBAR_LAYOUT_LIMIT)] = Field(default_factory=dict)
 
 
 class ChangePasswordRequest(BaseModel):
@@ -355,6 +356,16 @@ def _sidebar_preferences_payload(prefs: object) -> SidebarPreferencesResponse:
     return current
 
 
+def _saved_group_expansion(layout: SidebarLayout | None, expanded: object) -> dict[str, bool]:
+    if not layout or not isinstance(expanded, dict):
+        return {}
+    return {
+        row.id: expanded[row.id] for row in layout.rows
+        if isinstance(row, SidebarLayoutGroup) and row.caret and row.remember
+        and isinstance(expanded.get(row.id), bool)
+    }
+
+
 def _sidebar_layout_payload(prefs: dict, current: SidebarPreferencesResponse) -> SidebarLayoutResponse:
     saved = prefs.get("sidebar_settings")
     result = SidebarLayoutResponse(**current.model_dump())
@@ -364,13 +375,7 @@ def _sidebar_layout_payload(prefs: dict, current: SidebarPreferencesResponse) ->
         result.layout = SidebarLayout.model_validate(saved["layout"]) if saved.get("layout") is not None else None
     except ValidationError:
         return result
-    expanded = saved.get("group_expanded")
-    if result.layout and isinstance(expanded, dict):
-        result.group_expanded = {
-            row.id: expanded[row.id] for row in result.layout.rows
-            if isinstance(row, SidebarLayoutGroup) and row.caret and row.remember
-            and isinstance(expanded.get(row.id), bool)
-        }
+    result.group_expanded = _saved_group_expansion(result.layout, saved.get("group_expanded"))
     return result
 
 
@@ -379,6 +384,56 @@ def _sidebar_conflict() -> HTTPException:
         status_code=status.HTTP_409_CONFLICT,
         detail={"code": "sidebar_changed", "message": "Sidebar settings have changed"},
     )
+
+
+def _apply_legacy_sidebar(layout: SidebarLayout, sidebar: SidebarPreferences) -> None:
+    """Apply legacy controls to matching rows without moving items between sections."""
+    navigation: dict[str, SidebarItemPreference] = {}
+    plugins: dict[str, SidebarItemPreference] = {}
+    for item in sidebar.navigation:
+        navigation.setdefault(item.id, item)
+    for item in sidebar.plugins:
+        plugins.setdefault(f"plugin/{item.id}", item)
+    navigation_order = {key: index for index, key in enumerate(navigation)}
+    plugin_order = {key: index for index, key in enumerate(plugins)}
+    fields = sidebar.model_fields_set
+    if "compact" in fields:
+        layout.compact = sidebar.compact
+
+    def update_link(link: SidebarLayoutLink | SidebarLayoutMember) -> None:
+        preference = plugins.get(link.id) or navigation.get(link.id)
+        if preference is not None:
+            link.shown = preference.shown
+            if isinstance(link, SidebarLayoutMember) and link.id in plugins:
+                link.pinned = preference.pinned is not False
+        elif link.id == "sidebar-color-mode" and "showColorMode" in fields:
+            link.shown = sidebar.showColorMode
+
+    def update_order(rows: list, positions: dict[str, int]) -> None:
+        slots = [index for index, row in enumerate(rows)
+                 if not isinstance(row, (SidebarLayoutGroup, SidebarLayoutDivider)) and row.id in positions]
+        ordered = sorted((rows[index] for index in slots), key=lambda row: positions[row.id])
+        for index, row in zip(slots, ordered, strict=True):
+            rows[index] = row
+
+    for row in layout.rows:
+        if isinstance(row, SidebarLayoutLink):
+            update_link(row)
+        elif isinstance(row, SidebarLayoutGroup):
+            header_id = {"plugin-nav": "sidebar-plugins-header", "admin-nav": "sidebar-admin-header"}.get(row.id)
+            if header_id in navigation:
+                row.show_header = navigation[header_id].shown
+            if row.id == "plugin-nav":
+                if "hover" in fields:
+                    row.hover = sidebar.hover
+                if "remember" in fields:
+                    row.remember = sidebar.remember
+            for member in row.links:
+                if isinstance(member, SidebarLayoutMember):
+                    update_link(member)
+            update_order(row.links, navigation_order)
+            update_order(row.links, plugin_order)
+    update_order(layout.rows, navigation_order)
 
 
 @router.get("/preferences/sidebar", response_model=SidebarPreferencesResponse)
@@ -419,30 +474,40 @@ async def _update_sidebar(
     current = _sidebar_preferences_payload(prefs)
     if "expected_sidebar" in data.model_fields_set and data.expected_sidebar != current.sidebar:
         raise _sidebar_conflict()
-    layout_state = _sidebar_layout_payload(prefs, current) if isinstance(data, SidebarLayoutUpdate) else None
-    if layout_state is not None and "expected_layout" in data.model_fields_set and data.expected_layout != layout_state.layout:
-        raise _sidebar_conflict()
     importing_sidebar = data.import_legacy and current.sidebar is None
-    if data.sidebar is not None and (not data.import_legacy or importing_sidebar):
+    legacy_write = not data.import_legacy or importing_sidebar
+    layout_state = _sidebar_layout_payload(prefs, current)
+    if isinstance(data, SidebarLayoutUpdate):
+        if "expected_layout" in data.model_fields_set and data.expected_layout != layout_state.layout:
+            raise _sidebar_conflict()
+        if any(layout_state.group_expanded.get(key) != value for key, value in data.expected_group_expanded.items()):
+            raise _sidebar_conflict()
+    if data.sidebar is not None and legacy_write:
         current.sidebar = data.sidebar
     if data.theme is not None and (not data.import_legacy or current.theme is None):
         current.theme = data.theme
     if current.sidebar and current.sidebar.remember:
-        if data.expanded is not None and (not data.import_legacy or importing_sidebar):
+        if data.expanded is not None and legacy_write:
             current.expanded = data.expanded
     else:
         current.expanded = None
     saved = prefs.get("sidebar_settings")
     sidebar_settings = {**(saved if isinstance(saved, dict) else {}), **current.model_dump()}
-    if isinstance(data, SidebarLayoutUpdate) and layout_state is not None:
+    if isinstance(data, SidebarLayoutUpdate):
         layout = data.layout if "layout" in data.model_fields_set else layout_state.layout
         expanded = {**layout_state.group_expanded, **data.group_expanded}
         if layout and layout_state.layout is None and current.expanded is not None:
             expanded.setdefault("plugin-nav", current.expanded)
         sidebar_settings["layout"] = layout.model_dump() if layout else None
-        sidebar_settings["group_expanded"] = expanded
-        current = _sidebar_layout_payload({"sidebar_settings": sidebar_settings}, current)
-        sidebar_settings["group_expanded"] = current.group_expanded
+        sidebar_settings["group_expanded"] = _saved_group_expansion(layout, expanded)
+        current = SidebarLayoutResponse(**current.model_dump(), layout=layout, group_expanded=sidebar_settings["group_expanded"])
+    elif not data.import_legacy and layout_state.layout is not None and (data.sidebar is not None or data.expanded is not None):
+        if data.sidebar is not None:
+            _apply_legacy_sidebar(layout_state.layout, data.sidebar)
+        if data.expanded is not None and current.expanded is not None:
+            layout_state.group_expanded["plugin-nav"] = current.expanded
+        sidebar_settings["layout"] = layout_state.layout.model_dump()
+        sidebar_settings["group_expanded"] = _saved_group_expansion(layout_state.layout, layout_state.group_expanded)
     prefs["sidebar_settings"] = sidebar_settings
     user.ui_preferences = prefs
     await db.commit()

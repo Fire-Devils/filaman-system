@@ -21,13 +21,15 @@ import Layout from '../../layouts/Layout.astro'
               <svg width="16" height="16" aria-hidden="true"><use href="/icons.svg?v=4#icon-save" /></svg>
               <span data-i18n="common.save">Save</span>
             </button>
-            <button type="button" class="fm-btn fm-btn-outline" id="sidebar-revert" disabled>
+            <button type="button" class="fm-btn fm-btn-outline" id="sidebar-revert" title="Undo all edits" data-i18n-title="settings.sidebarRevert" disabled>
               <svg width="16" height="16" aria-hidden="true"><use href="/icons.svg?v=4#icon-undo" /></svg>
-              <span data-i18n="settings.sidebarRevert">Undo all edits</span>
+              <span class="sidebar-action-full" data-i18n="settings.sidebarRevert">Undo all edits</span>
+              <span class="sidebar-action-short" data-i18n="settings.sidebarRevertShort">Undo</span>
             </button>
-            <button type="button" class="fm-btn fm-btn-outline" id="sidebar-reset" disabled>
+            <button type="button" class="fm-btn fm-btn-outline" id="sidebar-reset" title="Restore defaults" data-i18n-title="settings.sidebarReset" disabled>
               <svg width="16" height="16" aria-hidden="true"><use href="/icons.svg?v=4#icon-reset" /></svg>
-              <span data-i18n="settings.sidebarReset">Restore defaults</span>
+              <span class="sidebar-action-full" data-i18n="settings.sidebarReset">Restore defaults</span>
+              <span class="sidebar-action-short" data-i18n="settings.sidebarResetShort">Reset</span>
             </button>
           </div>
         </div>
@@ -117,9 +119,9 @@ import Layout from '../../layouts/Layout.astro'
 
   <style is:global>
     #sidebar-settings { max-width: min(42rem, var(--reading-max-width)); --sidebar-label-size: .88rem; }
-    .sidebar-settings-form { --sidebar-toolbar-top: 0px; position: relative; display: grid; gap: 16px; }
+    .sidebar-settings-form { --sidebar-toolbar-top: 0px; position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
     .sidebar-options { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: end; justify-content: space-between; padding: 10px 16px; }
-    .sidebar-density { margin: 0; padding: 0; border: 0; }
+    .sidebar-density { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
     .sidebar-density legend { margin-bottom: 6px; font-weight: 600; }
     .sidebar-density > div { display: flex; flex-wrap: wrap; gap: 4px; }
     .sidebar-density label { position: relative; cursor: pointer; }
@@ -137,13 +139,13 @@ import Layout from '../../layouts/Layout.astro'
     #sidebar-navigation-order { --editor-row-height: 48px; --editor-action-size: 40px; padding-block: 6px; }
     .sidebar-settings-form[data-compact] #sidebar-navigation-order { --editor-row-height: 36px; --editor-action-size: 34px; }
     .sidebar-settings-item[data-dragging] { opacity: .6; }
-    .sidebar-settings-item[data-drop-target] > .sidebar-settings-row { position: relative; }
     .sidebar-settings-item[data-drop-target="inside"] > .sidebar-settings-row { outline: 2px solid var(--accent); outline-offset: -2px; }
-    .sidebar-settings-item:is([data-drop-target="before"], [data-drop-target="after"]) > .sidebar-settings-row::after {
-      content: ''; position: absolute; inset-inline: 0; height: 2px; background: var(--accent); pointer-events: none;
+    .sidebar-settings-item:is([data-drop-target="before"], [data-drop-target="after"]) { position: relative; }
+    .sidebar-settings-item:is([data-drop-target="before"], [data-drop-target="after"])::after {
+      content: ''; position: absolute; inset-inline: 0; z-index: 1; height: 2px; background: var(--accent); pointer-events: none;
     }
-    .sidebar-settings-item[data-drop-target="before"] > .sidebar-settings-row::after { top: 0; }
-    .sidebar-settings-item[data-drop-target="after"] > .sidebar-settings-row::after { bottom: 0; }
+    .sidebar-settings-item[data-drop-target="before"]::after { top: 0; }
+    .sidebar-settings-item[data-drop-target="after"]::after { bottom: 0; }
     .sidebar-settings-row {
       display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
       column-gap: 6px; min-height: var(--editor-row-height); padding-inline: 8px;
@@ -219,6 +221,8 @@ import Layout from '../../layouts/Layout.astro'
       pointer-events: none;
     }
     .fm-admin-toolbar.sidebar-settings-toolbar { align-items: center; margin: 0; position: sticky; top: var(--sidebar-toolbar-top); z-index: 4; }
+    .sidebar-settings-identity { min-width: 0; }
+    .sidebar-settings-identity h1 { min-width: 0; overflow-wrap: anywhere; }
     .sidebar-settings-toolbar[data-stuck]::before {
       content: '';
       position: absolute;
@@ -231,6 +235,7 @@ import Layout from '../../layouts/Layout.astro'
     .sidebar-settings-actions { display: flex; flex: 1; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 12px; min-width: 0; }
     .sidebar-settings-actions .fm-list-controls { gap: 6px; justify-content: flex-end; max-width: 100%; }
     .sidebar-settings-actions .fm-list-controls .fm-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding-inline: 8px; }
+    .sidebar-action-short { display: none; }
     .sidebar-settings-actions svg { flex: none; }
     .sidebar-settings-actions .fm-list-controls .fm-btn:disabled {
       background: var(--bg-soft); border-color: var(--border); color: var(--text-muted); box-shadow: none; cursor: not-allowed; transform: none;
@@ -246,13 +251,13 @@ import Layout from '../../layouts/Layout.astro'
       .sidebar-settings-form { --sidebar-toolbar-top: var(--mobile-menu-top); }
       .sidebar-settings-start { top: calc(-1 * var(--sidebar-toolbar-top)); }
       .fm-admin-toolbar.sidebar-settings-toolbar { gap: 6px; }
-      .sidebar-settings-actions .fm-list-controls {
-        display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.1fr); width: 100%;
-      }
+      .sidebar-settings-actions .fm-list-controls { width: 100%; }
       .sidebar-settings-actions .fm-list-controls .fm-btn {
-        justify-content: center; padding: 5px 6px; gap: 4px; font-size: .78rem;
-        line-height: 1.2; white-space: normal; overflow-wrap: anywhere;
+        flex: 1 1 auto; justify-content: center; padding: 5px 6px; gap: 4px;
+        font-size: .8rem; line-height: 1.2; white-space: normal;
       }
+      .sidebar-action-full { display: none; }
+      .sidebar-action-short { display: inline; }
       .sidebar-settings-feedback { order: 1; flex-basis: 100%; max-width: none; text-align: start; }
       .sidebar-settings-feedback p { display: none; }
       .sidebar-settings-feedback:has(#sidebar-settings-status:empty) { position: absolute; }
@@ -263,6 +268,13 @@ import Layout from '../../layouts/Layout.astro'
       .sidebar-editor-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
       .sidebar-editor-actions .fm-btn { justify-content: center; padding-inline: 6px; line-height: 1.2; }
       .sidebar-settings-form :is(.sidebar-settings-lists button, .sidebar-settings-lists input, .sidebar-settings-lists select, h2) { scroll-margin-top: 11rem; }
+    }
+    @media (max-width: 360px) {
+      .sidebar-settings-actions .fm-list-controls { column-gap: 3px; }
+      .sidebar-settings-actions .fm-list-controls .fm-btn {
+        padding-inline: 3px; gap: 3px; font-size: .78rem; letter-spacing: normal;
+      }
+      .sidebar-settings-actions .fm-list-controls .fm-btn svg { width: 14px; height: 14px; }
     }
   </style>
 </Layout>
