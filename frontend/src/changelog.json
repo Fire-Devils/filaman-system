@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "fix", "text": "Admin-Bereich: Der Hinweis auf Plugin-Updates in der Übersicht und am roten Kreis in der Seitenleiste verschwindet jetzt nach dem Aktualisieren oder Entfernen eines Plugins, auch in anderen offenen Tabs. (Beigetragen von akira69)" }
+        ],
+        "en": [
+          { "type": "fix", "text": "Admin panel: The plugin update notice in the overview and on the red circle in the sidebar now clears after a plugin is updated or removed, also in other open tabs. (Contributed by akira69)" }
+        ]
+      }
+    },
+    {
       "version": "3.8.0",
       "date": "",
       "changes": {
