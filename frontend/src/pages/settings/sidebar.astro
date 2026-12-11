@@ -210,9 +210,9 @@ import Layout from '../../layouts/Layout.astro'
     }
     .sidebar-settings-actions { display: flex; flex: 1; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 12px; min-width: 0; }
     .sidebar-settings-actions .fm-list-controls { gap: 6px; justify-content: flex-end; max-width: 100%; }
-    .sidebar-settings-actions .fm-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding-inline: 8px; }
+    .sidebar-settings-actions .fm-list-controls .fm-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding-inline: 8px; }
     .sidebar-settings-actions svg { flex: none; }
-    .sidebar-settings-actions .fm-btn:disabled {
+    .sidebar-settings-actions .fm-list-controls .fm-btn:disabled {
       background: var(--bg-soft); border-color: var(--border); color: var(--text-muted); box-shadow: none; cursor: not-allowed; transform: none;
     }
     .sidebar-settings-feedback { max-width: 15rem; text-align: center; overflow-wrap: anywhere; }
@@ -229,7 +229,7 @@ import Layout from '../../layouts/Layout.astro'
       .sidebar-settings-actions .fm-list-controls {
         display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.1fr); width: 100%;
       }
-      .sidebar-settings-actions .fm-btn {
+      .sidebar-settings-actions .fm-list-controls .fm-btn {
         justify-content: center; padding: 5px 6px; gap: 4px; font-size: .78rem;
         line-height: 1.2; white-space: normal; overflow-wrap: anywhere;
       }
