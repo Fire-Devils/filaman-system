@@ -39,6 +39,13 @@ export function getStaticPaths() {
     import { bindFormState } from '../../lib/form-state'
     import { buildDebugExport, debugExportFilename } from '../../lib/debug-log-export'
     import { buildDriverConfigPayload, isStructuredProp, renderDriverConfigFields, type DriverSchema, type FieldValue } from '../../lib/driver-config-form'
+    // Bambu numbering: AMS 3H units are 32-39 (A, B, ...), AMS HT units start at 128.
+    function amsUnitName(type: string, amsId: number): string {
+      if (type === 'AMS Lite') return 'AMS Lite'
+      if (amsId >= 32 && amsId < 40) return 'AMS 3H ' + String.fromCharCode(65 + amsId - 32)
+      if (amsId >= 128 && amsId < 136) return 'AMS HT ' + (amsId - 127)
+      return `${type} ${amsId + 1}`
+    }
     await initI18n()
 
     const id = window.location.pathname.split('/').filter(Boolean).pop()!
@@ -303,7 +310,7 @@ export function getStaticPaths() {
               <div id="health-summary" class="fm-section-body printer-health-summary">
                 ${driverHealth.printer_model || driverHealth.external_spool ? `<span style="display:inline-flex;align-items:center;gap:6px;padding:4px 12px;background:var(--bg-soft);border-radius:999px;font-size:0.8rem;color:var(--text-muted);">${driverHealth.printer_model ? escapeHtml(driverHealth.printer_model) : ''}${driverHealth.printer_model && driverHealth.external_spool ? ' · ' : ''}${driverHealth.external_spool ? '1 ext. Slot' : ''}</span>` : ''}
                 ${(driverHealth.ams_units || []).map((u) => {
-                  const amsLabel = (driverHealth?.ams_type === 'AMS Lite') ? 'AMS Lite' : ('AMS ' + (u.ams_id + 1))
+                  const amsLabel = (driverHealth?.ams_type === 'AMS Lite') ? 'AMS Lite' : amsUnitName('AMS', u.ams_id)
                   const parts = [amsLabel, u.tray_count + ' Slots']
                   if (u.serial) parts.push('SN: ' + u.serial)
                   return '<span style="display:inline-flex;align-items:center;gap:6px;padding:4px 12px;background:var(--bg-soft);border-radius:999px;font-size:0.8rem;color:var(--text-muted);">' + escapeHtml(parts.join(' · ')) + '</span>'
@@ -321,7 +328,7 @@ export function getStaticPaths() {
         const amsItems = driverHealth.ams_units.map((ams) => {
           const humidity = ams.humidity != null ? `${ams.humidity}%` : '\u2014'
           const temp = ams.temp != null ? `${ams.temp}\u00b0C` : '\u2014'
-          const amsLabel = amsType === 'AMS Lite' ? 'AMS Lite' : `${amsType} ${ams.ams_id + 1}`
+          const amsLabel = amsType === 'AMS Lite' ? 'AMS Lite' : amsUnitName(amsType, ams.ams_id)
           return `
             <div class="printer-item">
               <div style="font-weight: 600; font-size: 0.95rem;">${escapeHtml(amsLabel)}</div>

@@ -926,6 +926,7 @@
     "importFromTagNoMatch": "Не знайдено відповідного філаменту для",
     "importFromTagMatched": "Філамент виявлено",
     "importFromTagSelectManually": "Виберіть філамент вручну",
+    "importFromTagUidApplied": "RFID UID перенесено",
     "printJobs": "Завдання друку"
   },
   "colors": {

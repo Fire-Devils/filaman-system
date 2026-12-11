@@ -1701,3 +1701,85 @@ def test_active_toolhead_on_empty_toolhead_is_not_active():
     )
     assert out["active"] is None
     assert not any(s["active"] for u in out["ams"] for s in u["slots"])
+
+
+def _h3c_raw(active_extruder=2, slots=None):
+    trays = [
+        {"id": str(n), "tray_type": "" if n in (5, 7) else "PLA", "tray_color": "FF0000FF"}
+        for n in range(9)
+    ]
+    extruder_slots = {
+        "2": {"ams_id": 32, "slot_id": 2, "has_filament": True},
+        "1": {"ams_id": 254, "slot_id": 0, "has_filament": True},
+        "7": {"ams_id": 248, "slot_id": 0, "has_filament": False},
+        "5": {"ams_id": 250, "slot_id": 0, "has_filament": True},
+    }
+    extruder_slots.update(slots or {})
+    return {
+        "connected": True,
+        "gcode_state": "IDLE",
+        "ams": {"ams": [{"id": "32", "info": "240002006", "tray": trays}]},
+        "vt_tray": [
+            {"id": str(v), **({"tray_type": "TPU"} if v == 247 else {})} for v in range(247, 256)
+        ],
+        "extruder_slots": extruder_slots,
+        "active_extruder": active_extruder,
+    }
+
+
+def test_h3c_ams_3h_unit_and_active_slot():
+    live = normalize_driver_state(_h3c_raw())
+    unit = next(u for u in live["ams"] if u["ams_id"] == 32)
+    assert unit["kind"] == "ams"
+    assert unit["model"] == "ams_3h"
+    assert len(unit["slots"]) == 9
+    assert live["active_slot"] == (32, 2)
+    assert live["active_tray"] is None
+    assert live["extruders"] == {}
+
+
+def test_h3c_active_external_input():
+    assert normalize_driver_state(_h3c_raw(active_extruder=1))["active_slot"] == (255, 0)
+    raw = _h3c_raw(active_extruder=5)
+    assert normalize_driver_state(raw)["active_slot"] == (255, 250)
+
+
+def test_h3c_labels_and_external_order():
+    out = build_printer_display(_P(name="H3C"), {}, _h3c_raw())
+    ams = next(u for u in out["ams"] if u["ams_id"] == 32)
+    assert ams["label"] == "AMS A"
+    assert [s["label"] for s in ams["slots"]] == [f"A{n}" for n in range(1, 10)]
+    ext = next(u for u in out["ams"] if u["kind"] == "external")
+    assert [s["label"] for s in ext["slots"]] == [f"Ext{n}" for n in range(1, 10)]
+    by_label = {s["label"]: s["slot"] for s in ext["slots"]}
+    assert by_label["Ext1"] == 1  # input 255
+    assert by_label["Ext2"] == 0  # input 254
+    assert by_label["Ext8"] == 248
+    assert by_label["Ext9"] == 247
+    assert out["active"] == {"ams_id": 32, "slot": 2}
+
+
+def test_h3c_second_ams_3h_letter_and_stored_external_scheme():
+    from app.services.display_service import ams_label, ams_letter
+
+    assert ams_letter(33) == "B"
+    assert ams_label(33, "ams") == "AMS B"
+    fm = {(255, 247): {"present": False}, (255, 1): {"present": False}, (255, 0): {"present": False}}
+    out = build_printer_display(_P(name="H3C"), fm, None)
+    ext = next(u for u in out["ams"] if u["kind"] == "external")
+    assert [s["label"] for s in ext["slots"]] == ["Ext1", "Ext2", "Ext9"]
+
+
+def test_h2d_externals_keep_old_labels():
+    raw = {"connected": True, "ams": {"ams": []}, "vt_tray": [{"id": 254}, {"id": 255}]}
+    out = build_printer_display(_P(name="H2D"), {}, raw)
+    ext = next(u for u in out["ams"] if u["kind"] == "external")
+    assert [s["label"] for s in ext["slots"]] == ["Ext1", "Ext2"]
+    assert [s["slot"] for s in ext["slots"]] == [0, 1]
+
+
+def test_ams_3h_stored_slots_without_live_data_have_nine_bays():
+    fm = {(32, 0): {"present": False}, (32, 6): {"present": False}}
+    out = build_printer_display(_P(name="H3C"), fm, None)
+    ams = next(u for u in out["ams"] if u["ams_id"] == 32)
+    assert [s["label"] for s in ams["slots"]] == [f"A{n}" for n in range(1, 10)]
