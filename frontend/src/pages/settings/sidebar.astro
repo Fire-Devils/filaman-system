@@ -144,14 +144,16 @@ import Layout from '../../layouts/Layout.astro'
     .sidebar-item-leading { display: grid; grid-template-columns: 28px var(--editor-action-size); }
     .sidebar-reorder { width: 28px; height: var(--editor-row-height); touch-action: none; cursor: grab; }
     .sidebar-reorder:active { cursor: grabbing; }
-    .sidebar-item-label { display: flex; min-width: 0; align-items: center; gap: 7px; overflow-wrap: anywhere; font-size: var(--sidebar-label-size); }
+    .sidebar-item-label {
+      display: flex; min-width: 0; align-items: center; gap: 7px; overflow-wrap: anywhere;
+      color: var(--sidebar-editor-label-color, var(--text)); font-size: var(--sidebar-label-size);
+    }
     .sidebar-item-label > .fm-nav-icon { flex-shrink: 0; width: 20px; }
     [data-sidebar-hidden] > .sidebar-settings-row,
     [data-kind="group"][data-sidebar-hidden] > .sidebar-editor-members { --sidebar-editor-label-color: var(--text-muted); }
-    .sidebar-item-label, .sidebar-editor-disclosure { color: var(--sidebar-editor-label-color, var(--text)); }
-    .sidebar-editor-disclosure {
-      display: inline-flex; align-items: center; gap: 8px; min-width: 0; min-height: var(--editor-row-height);
-      padding: 0 3px 0 0; border: 0; background: transparent; text-align: start; cursor: pointer;
+    .sidebar-item-label .sidebar-editor-disclosure {
+      color: inherit; display: inline-flex; align-items: center; gap: 8px; min-width: 0; min-height: var(--editor-row-height);
+      padding: 0; padding-inline-end: 3px; border: 0; background: transparent; text-align: start; cursor: pointer;
     }
     .sidebar-editor-disclosure > span { min-width: 0; overflow-wrap: anywhere; }
     .sidebar-editor-disclosure::after {
@@ -160,7 +162,7 @@ import Layout from '../../layouts/Layout.astro'
     }
     .sidebar-editor-disclosure[aria-expanded="true"]::after { transform: rotate(225deg); }
     .sidebar-editor-disclosure:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-    .sidebar-editor-divider { width: 100%; border-top-color: var(--text-muted); }
+    .sidebar-item-label .sidebar-editor-divider { width: 100%; border-top-color: var(--text-muted); }
     .sidebar-item-controls, .sidebar-editor-content {
       display: flex; align-items: center; flex-wrap: wrap; gap: 0 12px; font-size: var(--sidebar-label-size);
     }
