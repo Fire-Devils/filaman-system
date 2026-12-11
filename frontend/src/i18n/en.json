@@ -913,6 +913,7 @@
     "importFromTagNoMatch": "No matching filament found for",
     "importFromTagMatched": "Filament detected",
     "importFromTagSelectManually": "Please select filament manually",
+    "importFromTagUidApplied": "RFID UID applied",
     "printJobs": "Prints"
   },
   "colors": {

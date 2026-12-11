@@ -752,6 +752,20 @@ import SpoolForm from '../../components/SpoolForm.astro'
       const brand = (tagData.brand || '').toLowerCase().trim()
       const type  = (tagData.type  || '').toLowerCase().trim()
       const colorHex = String(tagData?.color_hex || tagData?.color || '').trim()
+      const tagUid = String(tagData?.tag_uid || '').trim()
+      let uidApplied = false
+      if (tagUid) {
+        const uid1 = document.getElementById('rfid_uid') as HTMLInputElement | null
+        const uid2 = document.getElementById('rfid_uid_2') as HTMLInputElement | null
+        const setUid = (el: HTMLInputElement) => {
+          el.value = tagUid
+          el.dispatchEvent(new Event('input', { bubbles: true }))
+          uidApplied = true
+        }
+        if (uid1 && !uid1.value.trim()) setUid(uid1)
+        else if (uid1 && uid1.value.trim().toLowerCase() === tagUid.toLowerCase()) uidApplied = true
+        else if (uid2 && !uid2.value.trim()) setUid(uid2)
+      }
       let matchedFilament: any = null
 
       if (type) {
@@ -788,7 +802,23 @@ import SpoolForm from '../../components/SpoolForm.astro'
         }
       }
       importTagContent.innerHTML = ''
-      if (matchedFilament) {
+      if (uidApplied) {
+        const uidDiv = document.createElement('div')
+        uidDiv.className = 'fm-alert-info'
+        uidDiv.style.marginBottom = '16px'
+        uidDiv.textContent = `${t('spools.importFromTagUidApplied')}: `
+        const uidStrong = document.createElement('strong')
+        uidStrong.textContent = tagUid
+        uidDiv.appendChild(uidStrong)
+        importTagContent.appendChild(uidDiv)
+      }
+      if (!type && tagUid) {
+        const hintDiv = document.createElement('div')
+        hintDiv.className = 'fm-alert-warning'
+        hintDiv.style.marginBottom = '16px'
+        hintDiv.textContent = `${t('spools.importFromTagSelectManually')}.`
+        importTagContent.appendChild(hintDiv)
+      } else if (matchedFilament) {
         selectFilament(matchedFilament.id)
         const successDiv = document.createElement('div')
         successDiv.className = 'fm-alert-success'
