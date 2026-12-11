@@ -56,6 +56,76 @@ async def test_browse_reads_catalog_again_without_restarting(monkeypatch):
     assert not second[0].update_available
 
 
+@pytest.mark.parametrize(
+    ("initial_version", "installed_version"),
+    [("0.9.0", "1.0.0"), ("0.9.0", None), (None, "0.9.0")],
+    ids=["updated", "removed", "older_zip_installed"],
+)
+async def test_version_check_refreshes_installed_plugins(
+    auth_client, db_session, db_engine, monkeypatch, tmp_path, initial_version, installed_version,
+):
+    from sqlalchemy import select
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from app.models import InstalledPlugin
+    from app.services import plugin_catalog, plugin_service
+
+    client, _ = auth_client
+    version_url = "/api/v1/admin/system/version-check"
+    catalog_url = "/api/v1/admin/system/plugins/available"
+    plugin_key = "test_plugin"
+    manifest = tmp_path / plugin_key / "plugin.json"
+    manifest.parent.mkdir()
+    writer_session = async_sessionmaker(db_engine)
+
+    async def write_installation(version):
+        async with writer_session() as writer:
+            plugin = await writer.scalar(select(InstalledPlugin).where(InstalledPlugin.plugin_key == plugin_key))
+            if version is None:
+                if plugin is not None:
+                    await writer.delete(plugin)
+                    manifest.unlink()
+            else:
+                if plugin is None:
+                    writer.add(InstalledPlugin(plugin_key=plugin_key, name="Test plugin", version=version))
+                else:
+                    plugin.version = version
+                manifest.write_text(json.dumps({"plugin_key": plugin_key, "version": version}), encoding="utf-8")
+            await writer.commit()
+
+    catalog_requests = []
+
+    def respond(request):
+        if str(request.url) == plugin_catalog.CATALOG_URL:
+            catalog_requests.append(request.url)
+            return httpx.Response(200, json=[entry()])
+        return httpx.Response(200, json={"tag_name": "v3.8.0"})
+
+    mock_registry(monkeypatch, respond)
+    monkeypatch.setattr(system, "_VERSION_CACHE", {"data": None, "ts": 0.0})
+    monkeypatch.setattr(plugin_service, "PLUGINS_DIR", tmp_path)
+    await write_installation(initial_version)
+
+    first = await client.get(version_url)
+    assert first.status_code == 200
+    assert first.json()["latest_plugins"][0]["update_available"] is (initial_version == "0.9.0")
+    await db_session.rollback()
+
+    # The independent writer changes local state without touching this worker's cache.
+    await write_installation(installed_version)
+    second = await client.get(version_url)
+    assert second.status_code == 200
+    assert len(catalog_requests) == 1
+    row = second.json()["latest_plugins"][0]
+    assert row["update_available"] is (installed_version == "0.9.0")
+    assert row["installed_version"] == installed_version
+    assert row["is_installed"] is (installed_version is not None)
+
+    manual = await client.get(catalog_url)
+    assert manual.status_code == 200
+    assert manual.json() == [row]
+
+
 def selection(release):
     return system.CatalogSelection(
         plugin_key=release["plugin_key"], version=release["version"],
