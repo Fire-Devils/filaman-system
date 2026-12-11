@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "feature", "text": "AMS-Ansicht: Vorbereitung für den Bambu Lab H3C. Das AMS 3H erscheint als „AMS A“ mit neun Fächern (A1–A9), die neun externen Eingänge heißen wie in Bambu Studio Ext1–Ext9, und die aktive Düse zeigt ihre Quelle. Voraussetzung ist ein Update des Bambu-Lab-Plugins." }
+        ],
+        "en": [
+          { "type": "feature", "text": "AMS view: Groundwork for the Bambu Lab H3C. The AMS 3H shows as “AMS A” with nine bays (A1–A9), the nine external inputs are named Ext1–Ext9 as in Bambu Studio, and the active nozzle shows its source. Requires an update of the Bambu Lab plugin." }
+        ]
+      }
+    },
+    {
       "version": "3.8.1",
       "date": "",
       "changes": {

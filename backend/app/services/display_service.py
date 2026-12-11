@@ -50,6 +50,11 @@ DEFAULT_EMPTY_COLOR = "#202020"
 AMS_HT_ID_BASE = 128  # Bambu numbers AMS-HT units from 128
 EXTERNAL_IDS = {254, 255}  # Bambu: external spool holder / virtual tray
 SLOTS_PER_AMS = 4
+# H3C: AMS 3H units are numbered 32–39 and have 9 bays; the 9 external inputs
+# are numbered 247–255 and Bambu Studio counts them as External {256 - id}.
+AMS_3H_ID_BASE = 32
+AMS_3H_ID_END = 40
+H3C_EXTERNAL_MIN = 247
 # Klipper-style printers (Moonraker plugin) report one slot per toolhead
 # (slot_kind "toolhead", slot_index "0-N"). They form one unit of their own;
 # the negative id keeps it apart from AMS A (id 0) and sorts it first.
@@ -61,8 +66,8 @@ EXTRUDER_SIDES = {0: "right", 1: "left"}
 _DRY_STATUS_ACTIVE = {1, 2, 3, 4}  # checking, drying, cooling, stopping
 # Which hardware a unit is. The same ``info`` field carries it in bits 0–3
 # (BambuStudio DevAmsType: 1 AMS, 2 AMS Lite, 3 N3F, 4 N3S, 5 AMS Lite on N9).
-AMS_MODELS = ("ams", "ams_lite", "ams_2_pro", "ams_ht")
-_AMS_MODEL_BY_INFO_TYPE = {1: "ams", 2: "ams_lite", 3: "ams_2_pro", 4: "ams_ht", 5: "ams_lite"}
+AMS_MODELS = ("ams", "ams_lite", "ams_2_pro", "ams_ht", "ams_3h")
+_AMS_MODEL_BY_INFO_TYPE = {1: "ams", 2: "ams_lite", 3: "ams_2_pro", 4: "ams_ht", 5: "ams_lite", 6: "ams_3h"}
 # The module names from ``get_version`` ("n3f/0"), as Bambuddy passes them on in ``module_type``.
 _AMS_MODEL_BY_MODULE = {"ams": "ams", "n3f": "ams_2_pro", "n3s": "ams_ht"}
 
@@ -225,6 +230,8 @@ def _encode_active_tray(location: tuple[int, int] | None) -> int | None:
     ams_id, slot_no = location
     if ams_id in EXTERNAL_IDS:
         return None
+    if AMS_3H_ID_BASE <= ams_id < AMS_HT_ID_BASE:
+        return None  # 9 bays: ams*4+slot would run into the HT range
     if ams_id >= AMS_HT_ID_BASE:
         return ams_id
     return ams_id * SLOTS_PER_AMS + slot_no
@@ -255,6 +262,8 @@ def _canonical_extruder_slot(location: tuple[int, int]) -> tuple[int, int] | Non
     if ams_id in EXTERNAL_IDS:
         # Extruder telemetry names the physical holder (254/255), with local slot 0.
         return canonicalize_slot_key(255, ams_id) if slot_no == 0 else None
+    if H3C_EXTERNAL_MIN <= ams_id < 254 and slot_no == 0:
+        return canonicalize_slot_key(255, ams_id)
     if AMS_HT_ID_BASE <= ams_id < 254:
         return ams_id, 0
     return canonicalize_slot_key(ams_id, slot_no)
@@ -270,6 +279,8 @@ def _extruder_trays(raw: dict[str, Any]) -> dict[tuple[int, int], str]:
     slots = raw.get("extruder_slots")
     if not isinstance(slots, dict):
         return {}
+    if len(slots) > 2:
+        return {}  # H3C: nine hotends, no left/right side
     trays: dict[tuple[int, int], str] = {}
     for ext_key, entry in slots.items():
         side = EXTRUDER_SIDES.get(_as_int(ext_key))
@@ -296,6 +307,8 @@ def normalize_hex_color(value: Any, default: str = DEFAULT_EMPTY_COLOR) -> str:
 
 
 def ams_letter(ams_id: int) -> str:
+    if AMS_3H_ID_BASE <= ams_id < AMS_3H_ID_END:
+        return chr(ord("A") + ams_id - AMS_3H_ID_BASE)
     return chr(ord("A") + ams_id) if 0 <= ams_id < 26 else str(ams_id)
 
 
@@ -367,6 +380,15 @@ def ams_label(ams_id: int, kind: str) -> str:
         n = ams_id - AMS_HT_ID_BASE + 1 if ams_id >= AMS_HT_ID_BASE else ams_id + 1
         return f"HT{n}"
     return f"AMS {ams_letter(ams_id)}"
+
+
+def _h3c_external_number(slot: int) -> int:
+    """Bambu Studio's External number for a canonical H3C slot (1 -> 1, 0 -> 2, 247..253 -> 256 - slot)."""
+    if slot == 1:
+        return 1
+    if slot == 0:
+        return 2
+    return 256 - slot
 
 
 def slot_label(ams_id: int, slot: int, kind: str) -> str:
@@ -1347,6 +1369,11 @@ def build_printer_display(
             ]
         if kind == "external" and len(unit["slots"]) == 1:
             unit["slots"][0]["label"] = "Ext"  # single holder: no numbering
+        elif kind == "external" and any(s["slot"] >= H3C_EXTERNAL_MIN for s in unit["slots"]):
+            # H3C: nine inputs, numbered like Bambu Studio (input 255 = Ext1 ... 247 = Ext9).
+            for s in unit["slots"]:
+                s["label"] = f"Ext{_h3c_external_number(s['slot'])}"
+            unit["slots"].sort(key=lambda s: _h3c_external_number(s["slot"]))
         units.append(unit)
 
     all_slots = [s for u in units for s in u["slots"]]
