@@ -332,6 +332,7 @@
     "sidebarDivider": "Divider",
     "sidebarNewGroup": "New group",
     "sidebarHeaderName": "Header name",
+    "sidebarRenameHeader": "Rename {name}",
     "sidebarCollapsible": "Collapsible",
     "sidebarGroupHover": "Preview on hover",
     "sidebarGroupRemember": "Remember expanded",

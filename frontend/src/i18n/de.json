@@ -332,6 +332,7 @@
     "sidebarDivider": "Trennlinie",
     "sidebarNewGroup": "Neue Gruppe",
     "sidebarHeaderName": "Name der Überschrift",
+    "sidebarRenameHeader": "{name} umbenennen",
     "sidebarCollapsible": "Einklappbar",
     "sidebarGroupHover": "Vorschau beim Überfahren",
     "sidebarGroupRemember": "Ausklappzustand merken",

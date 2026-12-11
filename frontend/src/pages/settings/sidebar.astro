@@ -68,6 +68,11 @@ import Layout from '../../layouts/Layout.astro'
     <template id="sidebar-editor-settings-icon">
       <svg class="sidebar-editor-gear" width="15" height="15" fill="currentColor" aria-hidden="true"><use href="/icons.svg?v=4#icon-settings" /></svg>
     </template>
+    <template id="sidebar-editor-rename-control">
+      <button type="button" class="fm-row-action sidebar-editor-pencil" data-action="rename">
+        <svg width="15" height="15" aria-hidden="true"><use href="/icons.svg?v=4#icon-edit" /></svg>
+      </button>
+    </template>
     <template id="sidebar-settings-row">
       <li class="sidebar-settings-item">
         <div class="sidebar-settings-row">
@@ -161,7 +166,9 @@ import Layout from '../../layouts/Layout.astro'
     .sidebar-editor-disclosure > span { min-width: 0; overflow-wrap: anywhere; }
     .sidebar-editor-gear { flex: none; color: var(--text-muted); }
     .sidebar-editor-disclosure:is(:hover, [aria-expanded="true"]) .sidebar-editor-gear { color: var(--accent); }
-    .sidebar-editor-content .sidebar-editor-field-label { padding: 0; flex: none; white-space: nowrap; }
+    .sidebar-editor-pencil { flex: none; width: 30px; height: var(--editor-row-height); }
+    .sidebar-item-label .sidebar-editor-name { width: min(100%, 16rem); min-width: 0; padding-block: 6px; }
+    .sidebar-editor-disclosure[hidden], .sidebar-editor-name[hidden] { display: none; }
     .sidebar-item-label .sidebar-editor-theme { width: fit-content; max-width: 100%; gap: 2px; padding: 2px; }
     .sidebar-editor-theme .fm-theme-option { min-width: 0; min-height: 28px; padding: 3px 6px; font-size: .68rem; line-height: 1.15; overflow-wrap: anywhere; }
     .sidebar-editor-theme .fm-theme-option.active { color: var(--btn-primary-text); }
@@ -182,7 +189,7 @@ import Layout from '../../layouts/Layout.astro'
     .sidebar-item-controls [data-step="1"] { grid-column: 2; }
     .sidebar-item-controls :is([data-action="pinned"], [data-action="remove"]) { grid-column: 3; }
     :is(.sidebar-item-leading, .sidebar-item-controls) .fm-row-action:not(.sidebar-reorder) { width: var(--editor-action-size); height: var(--editor-row-height); }
-    .sidebar-settings-row [aria-pressed="true"] { color: var(--text); }
+    .sidebar-settings-row .fm-row-action[aria-pressed="true"] { color: var(--text); }
     [aria-pressed="true"] .sidebar-visibility-slash { display: none; }
     [aria-pressed="true"] .sidebar-pin-head { fill: currentColor; }
     .sidebar-editor-members { margin-inline-start: 20px; border-inline-start: 1px solid var(--border); margin-block-end: 5px; }
@@ -190,7 +197,7 @@ import Layout from '../../layouts/Layout.astro'
     .sidebar-editor-content { padding: 4px 12px 4px 42px; background: var(--bg-soft); }
     .sidebar-editor-content[hidden], #sidebar-plugins-empty[hidden] { display: none; }
     .sidebar-editor-content label { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; }
-    .sidebar-editor-content input[type="text"] { width: min(16rem, 100%); }
+    .sidebar-editor-content > select { width: auto; max-width: 100%; min-height: 44px; }
     #sidebar-plugins-empty { margin: 6px 12px 8px 42px; }
     @container detail-page (max-width: 39rem) {
       #sidebar-navigation-order { --editor-action-size: 30px; }

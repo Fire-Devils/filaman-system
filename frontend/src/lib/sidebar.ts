@@ -444,6 +444,7 @@ export function setupSidebar(highlightActiveNav: () => void) {
     const status = settingsForm.querySelector<HTMLElement>('#sidebar-settings-status')!
     const template = document.querySelector<HTMLTemplateElement>('#sidebar-settings-row')!
     const gear = document.querySelector<HTMLTemplateElement>('#sidebar-editor-settings-icon')!
+    const renameControl = document.querySelector<HTMLTemplateElement>('#sidebar-editor-rename-control')!
     const identity = profile.querySelector<HTMLElement>('.hide-collapsed')!
     const profileObserver = new MutationObserver(() => {
       list.querySelector('.sidebar-editor-identity')?.replaceWith(copyProfileIdentity())
@@ -452,6 +453,7 @@ export function setupSidebar(highlightActiveNav: () => void) {
     const opened = new Set<string>()
     let openingAccount: AccountSidebarPreferences | null = null
     let savedEdits = false
+    let renaming: string | undefined
     let drag: { row: HTMLElement; id: number; y: number } | undefined
     type Placement = { row: HTMLElement; position: 'before' | 'after' | 'inside' | 'inside-end' }
     let dropTarget: Placement | undefined
@@ -466,6 +468,11 @@ export function setupSidebar(highlightActiveNav: () => void) {
       const visibility = row.querySelector<HTMLButtonElement>('[data-action="shown"]')!
       visibility.title = label('settings.sidebarShowItem')
       visibility.setAttribute('aria-label', visibility.title)
+      const pencil = row.querySelector<HTMLButtonElement>('[data-action="rename"]')
+      if (pencil) {
+        pencil.title = label('settings.sidebarRenameHeader')
+        pencil.setAttribute('aria-label', pencil.title)
+      }
     }
 
     function copyProfileIdentity() {
@@ -547,6 +554,19 @@ export function setupSidebar(highlightActiveNav: () => void) {
           expand.setAttribute('aria-expanded', String(opened.has(row.id)))
           expand.id = 'sidebar-editor-heading-' + row.id
           expand.setAttribute('aria-controls', 'sidebar-editor-' + row.id)
+          if (row.id.startsWith('group/')) {
+            const input = document.createElement('input')
+            input.className = 'fm-input sidebar-editor-name'
+            input.type = 'text'
+            input.dataset.action = 'label'
+            input.maxLength = 80
+            input.value = row.label ?? ''
+            input.setAttribute('aria-label', t('settings.sidebarHeaderName'))
+            const pencil = renameControl.content.firstElementChild!.cloneNode(true) as HTMLButtonElement
+            expand.hidden = pencil.hidden = renaming === row.id
+            input.hidden = !expand.hidden
+            label.append(pencil, input)
+          }
         } else if (row.kind === 'divider') {
           const line = document.createElement('hr')
           line.className = 'fm-divider sidebar-editor-divider'
@@ -590,18 +610,6 @@ export function setupSidebar(highlightActiveNav: () => void) {
           content.id = 'sidebar-editor-' + row.id
           content.className = 'sidebar-editor-content'
           content.hidden = !opened.has(row.id)
-          if (row.id.startsWith('group/')) {
-            const title = document.createElement('input')
-            title.className = 'fm-input'
-            title.type = 'text'
-            title.dataset.action = 'label'
-            title.maxLength = 80
-            title.required = true
-            title.value = row.label ?? ''
-            title.setAttribute('aria-label', t('settings.sidebarHeaderName'))
-            content.append(title)
-          }
-          const headerLabel = document.createElement('label')
           const header = document.createElement('select')
           header.className = 'fm-input'
           header.dataset.action = 'header'
@@ -609,13 +617,8 @@ export function setupSidebar(highlightActiveNav: () => void) {
           header.add(new Option(t('settings.sidebarHeaderTitle'), 'title'))
           header.add(new Option(t('settings.sidebarCollapsible'), 'collapsible'))
           header.value = !row.show_header ? 'hidden' : row.caret ? 'collapsible' : 'title'
-          const headerName = t('settings.sidebarHeaderMode')
-          const fieldLabel = document.createElement('span')
-          fieldLabel.className = 'sidebar-plugin-label sidebar-editor-field-label'
-          fieldLabel.textContent = headerName + (document.documentElement.lang === 'fr' ? ' :' : ':')
-          header.setAttribute('aria-label', headerName)
-          headerLabel.append(fieldLabel, header)
-          content.append(headerLabel)
+          header.setAttribute('aria-label', t('settings.sidebarHeaderMode'))
+          content.append(header)
           if (row.show_header && row.caret) {
             checkbox(content, 'hover', t('settings.sidebarGroupHover'), row.hover)
             checkbox(content, 'remember', t('settings.sidebarGroupRemember'), row.remember)
@@ -764,14 +767,28 @@ export function setupSidebar(highlightActiveNav: () => void) {
       if (event.key === 'Escape' && drag) clearDrag()
     })
 
-    function rename(input: HTMLInputElement, commit: boolean) {
+    function toggleRename(item: HTMLElement, editing: boolean) {
+      const input = item.querySelector<HTMLInputElement>('[data-action="label"]')!
+      const expand = item.querySelector<HTMLButtonElement>('[data-action="editor-expand"]')!
+      const pencil = item.querySelector<HTMLButtonElement>('[data-action="rename"]')!
+      renaming = editing ? item.dataset.id : undefined
+      expand.hidden = pencil.hidden = editing
+      input.hidden = !editing
+      if (editing) {
+        input.focus()
+        input.select()
+      }
+    }
+
+    function finishRename(input: HTMLInputElement, cancel: boolean) {
       const item = input.closest<HTMLElement>('li[data-id]')!
       const current = layout()
       const row = current.rows.find(entry => entry.kind === 'group' && entry.id === item.dataset.id)
+      toggleRename(item, false)
       if (row?.kind !== 'group') return
-      const value = input.value.trim()
-      if (commit) input.value = value || row.label || ''
-      if (!value || value === row.label) return
+      const value = (!cancel && input.value.trim()) || row.label || ''
+      input.value = value
+      if (value === row.label) return
       row.label = value
       item.querySelector<HTMLElement>('[data-action="editor-expand"] > span')!.textContent = value
       labelRowActions(item.firstElementChild!, value)
@@ -781,9 +798,20 @@ export function setupSidebar(highlightActiveNav: () => void) {
       updateDraft(current, false)
     }
 
-    list.addEventListener('input', event => {
+    list.addEventListener('focusout', event => {
       const input = event.target
-      if (input instanceof HTMLInputElement && input.dataset.action === 'label') rename(input, false)
+      if (input instanceof HTMLInputElement && input.dataset.action === 'label' && !input.hidden) finishRename(input, false)
+    })
+
+    list.addEventListener('keydown', event => {
+      const input = event.target
+      if (!(input instanceof HTMLInputElement) || input.dataset.action !== 'label' || event.isComposing) return
+      if (event.key !== 'Enter' && event.key !== 'Escape') return
+      event.preventDefault()
+      const id = input.closest<HTMLElement>('li[data-id]')!.dataset.id!
+      finishRename(input, event.key === 'Escape')
+      render()
+      list.querySelector<HTMLElement>('li[data-id="' + CSS.escape(id) + '"] [data-action="rename"]')?.focus()
     })
 
     function editedRow(current: SidebarLayout, item: HTMLElement) {
@@ -794,7 +822,7 @@ export function setupSidebar(highlightActiveNav: () => void) {
 
     settingsForm.addEventListener('change', event => {
       const input = event.target as HTMLInputElement
-      if (input.dataset.action === 'label') { rename(input, true); return }
+      if (input.dataset.action === 'label') return
       const current = layout()
       if (input.name === 'density') {
         current.compact = input.value === 'auto' ? null : input.value === 'compact'
@@ -848,6 +876,8 @@ export function setupSidebar(highlightActiveNav: () => void) {
             window.scrollBy({ top: bounds.top - (toolbarBottom + innerHeight - bounds.height) / 2, behavior: 'instant' })
           }
         }
+      } else if (action === 'rename' && item) {
+        toggleRename(item, true)
       } else if (button.dataset.action === 'editor-expand' && item) {
         const id = item.dataset.id!
         if (opened.has(id)) opened.delete(id)
@@ -883,11 +913,8 @@ export function setupSidebar(highlightActiveNav: () => void) {
         if (header) opened.add(id)
         updateDraft(current)
         const row = list.querySelector<HTMLElement>('li[data-id="' + CSS.escape(id) + '"]')
-        if (header) {
-          const name = row?.querySelector<HTMLInputElement>('[data-action="label"]')
-          name?.focus()
-          name?.select()
-        } else row?.querySelector<HTMLElement>('[data-action="remove"]')?.focus()
+        if (header && row) toggleRename(row, true)
+        else row?.querySelector<HTMLElement>('[data-action="remove"]')?.focus()
       }
     })
 
@@ -1005,6 +1032,7 @@ export function setupSidebar(highlightActiveNav: () => void) {
       },
       disable() {
         openingAccount = null
+        renaming = undefined
         savedEdits = false
         lists.inert = true
         save.disabled = revert.disabled = reset.disabled = true

@@ -332,6 +332,7 @@
     "sidebarDivider": "Séparateur",
     "sidebarNewGroup": "Nouveau groupe",
     "sidebarHeaderName": "Nom de l’en-tête",
+    "sidebarRenameHeader": "Renommer {name}",
     "sidebarCollapsible": "Repliable",
     "sidebarGroupHover": "Aperçu au survol",
     "sidebarGroupRemember": "Mémoriser l’état ouvert",
