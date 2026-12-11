@@ -38,6 +38,7 @@ export interface AccountSidebarPreferences {
 export interface SidebarLayoutLink { kind: 'link'; id: string; shown: boolean }
 export interface SidebarLayoutDivider { kind: 'divider'; id: string }
 export interface SidebarLayoutMember { id: string; shown: boolean; pinned: boolean }
+export type SidebarLayoutGroupItem = SidebarLayoutMember | SidebarLayoutDivider
 export interface SidebarLayoutGroup {
   kind: 'group'
   id: string
@@ -47,7 +48,7 @@ export interface SidebarLayoutGroup {
   caret: boolean
   hover: boolean
   remember: boolean
-  links: SidebarLayoutMember[]
+  links: SidebarLayoutGroupItem[]
 }
 export type SidebarRow = SidebarLayoutLink | SidebarLayoutDivider | SidebarLayoutGroup
 export interface SidebarLayout { rows: SidebarRow[]; compact: boolean | null }
@@ -121,7 +122,7 @@ export function resolveSidebarLayout(
   return { ...saved, rows: ordered }
 }
 
-export function moveSidebarLink(
+export function moveSidebarItem(
   layout: SidebarLayout, id: string, groupId: string | null,
   position?: 'start' | { id: string; after: boolean },
 ): SidebarLayout {
@@ -132,9 +133,9 @@ export function moveSidebarLink(
   if (groupId && !destination) return layout
   const source = groups.find(row => row.links.some(link => link.id === id))
   if (source === destination && !position) return layout
-  const link = source?.links.find(row => row.id === id)
-    ?? rows.find((row): row is SidebarLayoutLink => row.kind === 'link' && row.id === id)
-  if (!link) return layout
+  const item = source?.links.find(row => row.id === id)
+    ?? rows.find((row): row is SidebarLayoutLink | SidebarLayoutDivider => row.kind !== 'group' && row.id === id)
+  if (!item) return layout
   if (source) source.links = source.links.filter(row => row.id !== id)
   else rows.splice(rows.findIndex(row => row.id === id), 1)
 
@@ -146,16 +147,16 @@ export function moveSidebarLink(
     index = anchor + Number(position.after)
   }
   if (destination) {
-    const pinned = source === destination && 'pinned' in link && link.pinned
-    destination.links.splice(index, 0, { id, shown: link.shown, pinned })
-  } else rows.splice(index, 0, sidebarLink(id, link.shown))
+    const pinned = source === destination && 'pinned' in item && item.pinned
+    destination.links.splice(index, 0, 'shown' in item ? { id, shown: item.shown, pinned } : item)
+  } else rows.splice(index, 0, 'shown' in item ? sidebarLink(id, item.shown) : item)
   return { ...layout, rows }
 }
 
 export function removeSidebarGroup(layout: SidebarLayout, id: string): SidebarLayout {
   if (!id.startsWith('group/')) return layout
   return { ...layout, rows: layout.rows.flatMap(row =>
-    row.kind === 'group' && row.id === id ? row.links.map(link => sidebarLink(link.id, link.shown)) : [row]) }
+    row.kind === 'group' && row.id === id ? row.links.map(item => 'shown' in item ? sidebarLink(item.id, item.shown) : item) : [row]) }
 }
 
 export function sidebarLayoutSize({ rows }: SidebarLayout) {
@@ -177,7 +178,7 @@ export function layoutForSave(
     if (row.kind === 'group') {
       for (let memberIndex = row.links.length - 1; memberIndex >= 0; memberIndex--) {
         const member = row.links[memberIndex]
-        if (explicit.has(member.id) || !member.shown || !member.pinned) continue
+        if (explicit.has(member.id) || !('shown' in member) || !member.shown || !member.pinned) continue
         row.links.splice(memberIndex, 1)
         if (JSON.stringify(resolveSidebarLayout(compact, legacy, catalog)) !== expected) {
           row.links.splice(memberIndex, 0, member)

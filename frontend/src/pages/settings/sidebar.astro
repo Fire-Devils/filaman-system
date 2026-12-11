@@ -58,13 +58,16 @@ import Layout from '../../layouts/Layout.astro'
               </button>
             </div>
           </div>
-          <p class="fm-field-hint sidebar-editor-hint" data-i18n="settings.sidebarArrangeHint">Drag a link onto a header to group it. The arrows also move links in and out of groups.</p>
+          <p class="fm-field-hint sidebar-editor-hint" data-i18n="settings.sidebarArrangeHint">Drag a link or divider onto a header. The arrows also move items in and out of groups.</p>
           <ul id="sidebar-navigation-order" class="sidebar-settings-list"></ul>
         </section>
       </div>
 
     </form>
 
+    <template id="sidebar-editor-settings-icon">
+      <svg class="sidebar-editor-gear" width="15" height="15" fill="currentColor" aria-hidden="true"><use href="/icons.svg?v=4#icon-settings" /></svg>
+    </template>
     <template id="sidebar-settings-row">
       <li class="sidebar-settings-item">
         <div class="sidebar-settings-row">
@@ -156,11 +159,19 @@ import Layout from '../../layouts/Layout.astro'
       padding: 0; padding-inline-end: 3px; border: 0; background: transparent; text-align: start; cursor: pointer;
     }
     .sidebar-editor-disclosure > span { min-width: 0; overflow-wrap: anywhere; }
-    .sidebar-editor-disclosure::after {
-      content: ''; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0;
-      transform: rotate(45deg); flex: none;
+    .sidebar-editor-gear { flex: none; color: var(--text-muted); }
+    .sidebar-editor-disclosure:is(:hover, [aria-expanded="true"]) .sidebar-editor-gear { color: var(--accent); }
+    .sidebar-editor-content .sidebar-editor-field-label { padding: 0; flex: none; white-space: nowrap; }
+    .sidebar-item-label .sidebar-editor-theme { width: fit-content; max-width: 100%; gap: 2px; padding: 2px; }
+    .sidebar-editor-theme .fm-theme-option { min-width: 0; min-height: 28px; padding: 3px 6px; font-size: .68rem; line-height: 1.15; overflow-wrap: anywhere; }
+    .sidebar-editor-theme .fm-theme-option.active { color: var(--btn-primary-text); }
+    [data-sidebar-hidden] > .sidebar-settings-row .sidebar-editor-theme .fm-theme-option { color: var(--text-muted); }
+    [data-sidebar-hidden] > .sidebar-settings-row .sidebar-editor-theme .fm-theme-option.active { background: var(--bg-soft); box-shadow: inset 0 0 0 1px var(--text-muted); }
+    .sidebar-item-label .sidebar-editor-profile { width: 100%; max-width: 14rem; min-width: 0; padding: 4px 7px; }
+    .sidebar-editor-profile .sidebar-profile-actions { pointer-events: none; }
+    :is([data-id="sidebar-color-mode"], [data-id="sidebar-profile"]) > .sidebar-settings-row .sidebar-item-controls {
+      grid-template-columns: repeat(2, var(--editor-action-size));
     }
-    .sidebar-editor-disclosure[aria-expanded="true"]::after { transform: rotate(225deg); }
     .sidebar-editor-disclosure:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .sidebar-item-label .sidebar-editor-divider { width: 100%; border-top-color: var(--text-muted); }
     .sidebar-item-controls, .sidebar-editor-content {

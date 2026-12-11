@@ -7,7 +7,7 @@ import { api, ApiError } from './api'
 import { isAbortError } from './abort'
 import { createSidebarGroups, orderSidebarChildren } from './sidebar-groups'
 import {
-  adminGroupId, colorModeId, expandedStorageKey, layoutForSave, legacyColorKey, moveSidebarLink, pluginsGroupId, profileId,
+  adminGroupId, colorModeId, expandedStorageKey, layoutForSave, legacyColorKey, moveSidebarItem, pluginsGroupId, profileId,
   readLegacySidebarPreferences, removeSidebarGroup, resolveSidebarLayout, sidebarGroup,
   sidebarStorageKey, sidebarSyncKey, type AccountSidebarPreferences, type ColorMode, type SidebarLayout,
   type SidebarLayoutGroup, type SidebarPreferences, type SidebarRow,
@@ -63,7 +63,7 @@ export function setupSidebar(highlightActiveNav: () => void) {
     ...(adminAllowed ? [[adminLinkId, { id: adminLinkId, element: adminLink, name: adminLink.textContent?.trim() ?? '' }] as const] : []),
   ])
 
-  const themeButtons = () => document.querySelectorAll<HTMLButtonElement>('.fm-sidebar .fm-theme-toggle button[data-theme], .settings-appearance .fm-theme-toggle button[data-theme]')
+  const themeButtons = () => document.querySelectorAll<HTMLButtonElement>('.fm-sidebar .fm-theme-toggle button[data-theme], .settings-appearance .fm-theme-toggle button[data-theme], .sidebar-editor-theme button[data-theme]')
   let accountId: number | undefined
   let account: AccountSidebarPreferences | null = null
   let savedSidebar: SidebarPreferences | null = null
@@ -248,7 +248,7 @@ export function setupSidebar(highlightActiveNav: () => void) {
   })
 
   const layout = () => resolveSidebarLayout(draftLayout ?? savedLayout, savedSidebar, catalog())
-  const groups = createSidebarGroups(nav, { label: groupLabel, toggle: toggleGroup, update: highlightActiveNav, settingsLink })
+  const groups = createSidebarGroups(nav, { label: groupLabel, toggle: toggleGroup, update: highlightActiveNav, divider: sidebarDividerElement, settingsLink })
 
   function rememberedExpansion(row: SidebarLayoutGroup, preferences: AccountSidebarPreferences | null) {
     return preferences?.group_expanded?.[row.id]
@@ -317,6 +317,16 @@ export function setupSidebar(highlightActiveNav: () => void) {
   densityObserver.observe(nav)
   const dividers = new Map<string, HTMLElement>()
 
+  function sidebarDividerElement(id: string) {
+    let divider = dividers.get(id)
+    if (!divider) {
+      divider = document.createElement('hr')
+      divider.className = 'fm-divider'
+      dividers.set(id, divider)
+    }
+    return divider
+  }
+
   function renderNav(removed: SidebarLink[] = []) {
     groups.closePreview()
     const focused = document.activeElement as HTMLElement | null
@@ -329,13 +339,7 @@ export function setupSidebar(highlightActiveNav: () => void) {
       if (row.kind === 'group') {
         ordered.push(groups.render(row, links, expanded(row), Boolean(sidebarSave)))
       } else if (row.kind === 'divider') {
-        let divider = dividers.get(row.id)
-        if (!divider) {
-          divider = document.createElement('hr')
-          divider.className = 'fm-divider'
-          dividers.set(row.id, divider)
-        }
-        ordered.push(divider)
+        ordered.push(sidebarDividerElement(row.id))
       } else {
         const element = links.get(row.id)
         if (!element) continue
@@ -347,7 +351,9 @@ export function setupSidebar(highlightActiveNav: () => void) {
     }
     const ids = new Set(current.rows.map(row => row.id))
     groups.prune(ids)
-    for (const id of dividers.keys()) if (!ids.has(id)) dividers.delete(id)
+    const groupDividers = new Set(current.rows.flatMap(row =>
+      row.kind === 'group' ? row.links.filter(item => 'kind' in item).map(item => item.id) : []))
+    for (const id of dividers.keys()) if (!ids.has(id) && !groupDividers.has(id)) dividers.delete(id)
     orderSidebarChildren(nav, ordered)
     highlightActiveNav()
     updateDensity(current.compact)
@@ -437,6 +443,12 @@ export function setupSidebar(highlightActiveNav: () => void) {
     const save = settingsForm.querySelector<HTMLButtonElement>('[type="submit"]')!
     const status = settingsForm.querySelector<HTMLElement>('#sidebar-settings-status')!
     const template = document.querySelector<HTMLTemplateElement>('#sidebar-settings-row')!
+    const gear = document.querySelector<HTMLTemplateElement>('#sidebar-editor-settings-icon')!
+    const identity = profile.querySelector<HTMLElement>('.hide-collapsed')!
+    const profileObserver = new MutationObserver(() => {
+      list.querySelector('.sidebar-editor-identity')?.replaceWith(copyProfileIdentity())
+    })
+    profileObserver.observe(identity, { subtree: true, childList: true, characterData: true, attributes: true })
     const opened = new Set<string>()
     let openingAccount: AccountSidebarPreferences | null = null
     let savedEdits = false
@@ -456,14 +468,40 @@ export function setupSidebar(highlightActiveNav: () => void) {
       visibility.setAttribute('aria-label', visibility.title)
     }
 
+    function copyProfileIdentity() {
+      const copy = identity.cloneNode(true) as HTMLElement
+      copy.classList.replace('hide-collapsed', 'sidebar-editor-identity')
+      copy.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'))
+      return copy
+    }
+
+    function profilePreview() {
+      const preview = profile.cloneNode(false) as HTMLElement
+      preview.removeAttribute('id')
+      preview.classList.add('sidebar-editor-profile')
+      preview.setAttribute('role', 'group')
+      preview.setAttribute('aria-label', t('settings.profile'))
+      const actions = profile.querySelector<HTMLElement>('.sidebar-profile-actions')!.cloneNode(true) as HTMLElement
+      actions.setAttribute('aria-hidden', 'true')
+      for (const action of actions.querySelectorAll<HTMLElement>('a, button')) {
+        const icon = document.createElement('span')
+        icon.className = action.className
+        icon.style.cssText = action.style.cssText
+        icon.append(...action.childNodes)
+        action.replaceWith(icon)
+      }
+      preview.append(copyProfileIdentity(), actions)
+      return preview
+    }
+
     function render() {
       const current = layout()
       const links = currentLinks()
       const visibleGroups = current.rows.filter(row =>
-        row.kind === 'group' && (row.id !== adminGroupId || adminAllowed || row.links.some(link => links.has(link.id))))
+        row.kind === 'group' && (row.id !== adminGroupId || adminAllowed || row.links.some(item => 'kind' in item || links.has(item.id))))
       const focused = document.activeElement as HTMLElement | null
       const focusedId = focused?.closest<HTMLElement>('li[data-id]')?.dataset.id
-      const focusAction = focused?.dataset.action ?? focused?.dataset.step
+      const focusAction = focused?.dataset.action ?? focused?.dataset.step ?? focused?.dataset.theme
       const editingName = focusAction === 'label' && focused instanceof HTMLInputElement ? focused : null
       const names = (id: string) => {
         const item = links.get(id)
@@ -504,7 +542,7 @@ export function setupSidebar(highlightActiveNav: () => void) {
           expand.className = 'sidebar-plugin-label sidebar-editor-disclosure'
           const title = document.createElement('span')
           title.textContent = name
-          expand.append(title)
+          expand.append(title, gear.content.cloneNode(true))
           label.append(expand)
           expand.setAttribute('aria-expanded', String(opened.has(row.id)))
           expand.id = 'sidebar-editor-heading-' + row.id
@@ -514,6 +552,14 @@ export function setupSidebar(highlightActiveNav: () => void) {
           line.className = 'fm-divider sidebar-editor-divider'
           line.setAttribute('aria-label', name)
           label.append(line)
+        } else if (row.id === profileId) {
+          label.append(profilePreview())
+        } else if (row.id === colorModeId) {
+          const picker = links.get(row.id)!.element.cloneNode(true) as HTMLElement
+          picker.removeAttribute('id')
+          picker.hidden = false
+          picker.classList.add('sidebar-editor-theme')
+          label.append(picker)
         } else {
           const icon = links.get(row.id)?.element.querySelector('.fm-nav-icon')
           if (icon) label.append(icon.cloneNode(true))
@@ -530,7 +576,8 @@ export function setupSidebar(highlightActiveNav: () => void) {
           pin.hidden = false
           pin.title = t('settings.sidebarPinItem').replace('{name}', () => name)
           pin.setAttribute('aria-label', pin.title)
-          pin.setAttribute('aria-pressed', String(parent.links.find(link => link.id === row.id)!.pinned))
+          const member = parent.links.find(item => item.id === row.id)
+          pin.setAttribute('aria-pressed', String(Boolean(member && 'pinned' in member && member.pinned)))
         }
         if (row.kind === 'divider' || row.id.startsWith('group/')) {
           const remove = controls.querySelector<HTMLButtonElement>('[data-action="remove"]')!
@@ -562,7 +609,12 @@ export function setupSidebar(highlightActiveNav: () => void) {
           header.add(new Option(t('settings.sidebarHeaderTitle'), 'title'))
           header.add(new Option(t('settings.sidebarCollapsible'), 'collapsible'))
           header.value = !row.show_header ? 'hidden' : row.caret ? 'collapsible' : 'title'
-          headerLabel.append(t('settings.sidebarHeaderMode'), header)
+          const headerName = t('settings.sidebarHeaderMode')
+          const fieldLabel = document.createElement('span')
+          fieldLabel.className = 'sidebar-plugin-label sidebar-editor-field-label'
+          fieldLabel.textContent = headerName + (document.documentElement.lang === 'fr' ? ' :' : ':')
+          header.setAttribute('aria-label', headerName)
+          headerLabel.append(fieldLabel, header)
           content.append(headerLabel)
           if (row.show_header && row.caret) {
             checkbox(content, 'hover', t('settings.sidebarGroupHover'), row.hover)
@@ -572,7 +624,10 @@ export function setupSidebar(highlightActiveNav: () => void) {
           const members = document.createElement('ul')
           members.className = 'sidebar-settings-list sidebar-editor-members'
           members.setAttribute('aria-labelledby', 'sidebar-editor-heading-' + row.id)
-          members.append(...row.links.filter(link => links.has(link.id)).map(link => makeRow({ ...link, kind: 'link' }, row)))
+          for (const member of row.links) {
+            if ('kind' in member) members.append(makeRow(member, row))
+            else if (links.has(member.id)) members.append(makeRow({ ...member, kind: 'link' }, row))
+          }
           item.append(members)
           if (row.id === pluginsGroupId) {
             const empty = document.createElement('p')
@@ -595,10 +650,10 @@ export function setupSidebar(highlightActiveNav: () => void) {
       if (focusedId && focusAction) {
         const row = list.querySelector<HTMLElement>('li[data-id="' + CSS.escape(focusedId) + '"]')
         const controls = row?.querySelectorAll<HTMLElement>(
-          ':scope > .sidebar-settings-row :is([data-action], [data-step]), :scope > .sidebar-editor-content [data-action]',
+          ':scope > .sidebar-settings-row :is([data-action], [data-step], .sidebar-editor-theme button[data-theme]), :scope > .sidebar-editor-content [data-action]',
         )
         const control = Array.from(controls ?? [])
-          .find(candidate => (candidate.dataset.action ?? candidate.dataset.step) === focusAction && !candidate.matches(':disabled, [hidden]'))
+          .find(candidate => (candidate.dataset.action ?? candidate.dataset.step ?? candidate.dataset.theme) === focusAction && !candidate.matches(':disabled, [hidden]'))
         if (editingName && control instanceof HTMLInputElement) {
           control.value = editingName.value
           control.setSelectionRange(editingName.selectionStart, editingName.selectionEnd, editingName.selectionDirection ?? undefined)
@@ -625,7 +680,8 @@ export function setupSidebar(highlightActiveNav: () => void) {
     }
 
     function canGroup(row: HTMLElement) {
-      return row.dataset.kind === 'link' && row.dataset.id !== profileId && row.dataset.id !== colorModeId
+      return row.dataset.kind === 'divider'
+        || row.dataset.kind === 'link' && row.dataset.id !== profileId && row.dataset.id !== colorModeId
     }
 
     function stepTarget(row: HTMLElement, down: boolean): Placement | undefined {
@@ -649,7 +705,7 @@ export function setupSidebar(highlightActiveNav: () => void) {
         const inside = position === 'inside' || position === 'inside-end'
         const group = inside ? targetId : target.dataset.parent ?? null
         const place = inside ? position === 'inside' ? 'start' : undefined : { id: targetId, after }
-        updateDraft(moveSidebarLink(current, id, group, place))
+        updateDraft(moveSidebarItem(current, id, group, place))
         return
       }
       const source = current.rows.findIndex(row => row.id === id)
@@ -804,7 +860,12 @@ export function setupSidebar(highlightActiveNav: () => void) {
         if (item.dataset.kind === 'group') {
           opened.delete(id)
           updateDraft(removeSidebarGroup(current, id))
-        } else updateDraft({ ...current, rows: current.rows.filter(row => row.id !== id) })
+        } else {
+          const parent = current.rows.find(row => row.id === item.dataset.parent)
+          if (parent?.kind === 'group') parent.links = parent.links.filter(member => member.id !== id)
+          else current.rows = current.rows.filter(row => row.id !== id)
+          updateDraft(current)
+        }
       } else if (button.dataset.action === 'add-header' || button.dataset.action === 'add-divider') {
         const current = layout()
         const header = button.dataset.action === 'add-header'
@@ -935,7 +996,7 @@ export function setupSidebar(highlightActiveNav: () => void) {
     return {
       render,
       updateDraft,
-      dispose() { toolbarObserver.disconnect() },
+      dispose() { toolbarObserver.disconnect(); profileObserver.disconnect() },
       setStatus(message: string) { status.textContent = message },
       enable() {
         openingAccount ??= account

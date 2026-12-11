@@ -87,13 +87,16 @@ it('keeps pinned links visible and removes an unauthorized grouped Admin link', 
     anchor.href = id
     return [id, anchor] as const
   }))
-  const groups = createSidebarGroups(nav, { label: row => row.label ?? row.id, toggle: vi.fn(), update: vi.fn() })
+  const groups = createSidebarGroups(nav, { label: row => row.label ?? row.id, toggle: vi.fn(), update: vi.fn(), divider: () => document.createElement('hr') })
   const row = { ...sidebarGroup('group/work', 'Work'), caret: true,
-    links: [{ id: '/spools', shown: true, pinned: true }, { id: '/admin', shown: true, pinned: false }] }
+    links: [{ id: '/spools', shown: true, pinned: true },
+      { kind: 'divider' as const, id: 'divider/work' }, { id: '/admin', shown: true, pinned: false }] }
   expect(groups.render(row, links, false, false)?.querySelector('button')?.getAttribute('aria-expanded')).toBe('false')
   expect(nav.querySelector('a[href="/spools"]')?.closest('[hidden]')).toBe(null)
   expect(nav.querySelector('a[href="/admin"]')?.closest('[hidden]')).not.toBe(null)
+  expect(nav.querySelector('hr')?.closest('[hidden]')).not.toBe(null)
   groups.render(row, links, true, false)
+  expect(nav.querySelector('.sidebar-plugin-preview > hr + a[href="/admin"]')).not.toBe(null)
   expect(nav.querySelector('a[href="/admin"]')?.closest('[hidden]')).toBe(null)
   groups.render({ ...row, show_header: false }, links, false, false)
   expect(nav.querySelector('button')?.hidden).toBe(true)

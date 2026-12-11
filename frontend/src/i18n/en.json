@@ -335,7 +335,7 @@
     "sidebarCollapsible": "Collapsible",
     "sidebarGroupHover": "Preview on hover",
     "sidebarGroupRemember": "Remember expanded",
-    "sidebarArrangeHint": "Drag a link onto a header to group it. The arrows also move links in and out of groups.",
+    "sidebarArrangeHint": "Drag a link or divider onto a header. The arrows also move items in and out of groups.",
     "sidebarRemoveNamed": "Remove {name}",
     "sidebarRemove": "Remove",
     "sidebarLayoutLimit": "The sidebar has reached its item limit. Remove an item before adding another.",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { arrangeSidebarItems, readLegacySidebarPreferences } from './sidebar-preferences'
-import { layoutForSave, moveSidebarLink, removeSidebarGroup, resolveSidebarLayout, sidebarGroup, sidebarLayoutLimit } from './sidebar-preferences'
+import { layoutForSave, moveSidebarItem, removeSidebarGroup, resolveSidebarLayout, sidebarGroup, sidebarLayoutLimit } from './sidebar-preferences'
 
 it('preserves legacy placement and removes a group without losing unavailable links', () => {
   const catalog = { navigation: ['/', '/spools', 'plugin-nav', 'admin-nav', 'sidebar-profile'], plugins: ['found'], adminLink: '/admin' }
@@ -16,7 +16,7 @@ it('preserves legacy placement and removes a group without losing unavailable li
   })
   const custom = { kind: 'group' as const, id: 'group/work', label: 'Work', shown: true,
     show_header: true, caret: true, hover: false, remember: false, links: [] }
-  const moved = moveSidebarLink({ ...layout, rows: [custom, ...layout.rows] }, 'plugin/missing', custom.id)
+  const moved = moveSidebarItem({ ...layout, rows: [custom, ...layout.rows] }, 'plugin/missing', custom.id)
   expect(moved.rows[0]).toMatchObject({ links: [{ id: 'plugin/missing', shown: false, pinned: false }] })
   expect(removeSidebarGroup(moved, custom.id).rows[0]).toEqual({ kind: 'link', id: 'plugin/missing', shown: false })
 })
@@ -27,17 +27,28 @@ it('places links at the chosen position in or beside a group', () => {
   const layout = { compact: null, rows: [
     { kind: 'link' as const, id: '/loose', shown: false }, group,
   ] }
-  const grouped = moveSidebarLink(layout, '/loose', group.id, { id: '/member', after: false })
+  const grouped = moveSidebarItem(layout, '/loose', group.id, { id: '/member', after: false })
   expect(grouped.rows).toMatchObject([{ links: [
     { id: '/loose', shown: false, pinned: false }, { id: '/member', shown: true, pinned: true },
   ] }])
-  const reordered = moveSidebarLink(grouped, '/member', group.id, 'start')
+  const reordered = moveSidebarItem(grouped, '/member', group.id, 'start')
   expect(reordered.rows).toMatchObject([{ links: [
     { id: '/member', shown: true, pinned: true }, { id: '/loose', shown: false, pinned: false },
   ] }])
-  expect(moveSidebarLink(reordered, '/loose', null, { id: group.id, after: false }).rows)
+  expect(moveSidebarItem(reordered, '/loose', null, { id: group.id, after: false }).rows)
     .toMatchObject([{ id: '/loose', shown: false }, { id: group.id, links: [{ id: '/member' }] }])
-  expect(moveSidebarLink(layout, '/loose', group.id, { id: '/missing', after: false })).toBe(layout)
+  expect(moveSidebarItem(layout, '/loose', group.id, { id: '/missing', after: false })).toBe(layout)
+})
+
+it('moves a divider into and out of a section without turning it into a link', () => {
+  const group = sidebarGroup('group/work')
+  const divider = { kind: 'divider' as const, id: 'divider/work' }
+  group.links = [{ id: '/spools', shown: true, pinned: true }]
+  const original = { compact: null, rows: [divider, group] }
+  const grouped = moveSidebarItem(original, divider.id, group.id, 'start')
+  expect(grouped.rows).toMatchObject([{ links: [divider, { id: '/spools', pinned: true }] }])
+  expect(moveSidebarItem(grouped, divider.id, null, { id: group.id, after: false })).toEqual(original)
+  expect(removeSidebarGroup(grouped, group.id).rows).toMatchObject([divider, { kind: 'link', id: '/spools' }])
 })
 
 it('saves an unrelated change at the limit after a new plugin is discovered', () => {
@@ -61,7 +72,9 @@ it('keeps an edited discovery and omits the untouched one when they cannot both 
   const layout = resolveSidebarLayout(saved, null, catalog)
   const group = layout.rows[0]
   if (group.kind !== 'group') throw new Error('Expected Plugins group')
-  group.links[plugins.links.length].shown = false
+  const discovered = group.links[plugins.links.length]
+  if (!('shown' in discovered)) throw new Error('Expected discovered link')
+  discovered.shown = false
   const compact = layoutForSave(layout, saved, null, catalog)
   const packed = compact?.rows[0]
   expect(packed?.kind === 'group' && packed.links.length).toBe(sidebarLayoutLimit - 1)

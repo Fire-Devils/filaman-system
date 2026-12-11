@@ -413,6 +413,25 @@ class TestMePreferences:
         assert cleared.json()["group_expanded"] == {}
 
     @pytest.mark.asyncio
+    async def test_sidebar_layout_round_trips_dividers_inside_groups(self, auth_client):
+        client, csrf = auth_client
+        path = "/api/v1/me/preferences/sidebar-layout"
+        divider = {"kind": "divider", "id": "divider/work"}
+        group = {
+            "kind": "group",
+            "id": "group/work",
+            "label": "Work",
+            "links": [divider, {"id": "/spools", "shown": True, "pinned": True}],
+        }
+        headers = {"X-CSRF-Token": csrf}
+        duplicate = await client.patch(path, headers=headers, json={"layout": {"rows": [group, divider]}})
+        assert duplicate.status_code == 422
+        response = await client.patch(path, headers=headers, json={"layout": {"rows": [group]}})
+        assert response.status_code == 200
+        assert response.json()["layout"]["rows"][0]["links"] == group["links"]
+        assert (await client.get(path)).json()["layout"] == response.json()["layout"]
+
+    @pytest.mark.asyncio
     async def test_grouped_sidebar_save_inherits_latest_legacy_disclosure(self, auth_client):
         client, csrf = auth_client
         headers = {"X-CSRF-Token": csrf}

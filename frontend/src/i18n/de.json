@@ -335,7 +335,7 @@
     "sidebarCollapsible": "Einklappbar",
     "sidebarGroupHover": "Vorschau beim Überfahren",
     "sidebarGroupRemember": "Ausklappzustand merken",
-    "sidebarArrangeHint": "Ziehe einen Link auf eine Überschrift, um ihn zu gruppieren. Mit den Pfeilen kannst du Links in Gruppen hinein- und herausverschieben.",
+    "sidebarArrangeHint": "Ziehe einen Link oder eine Trennlinie auf eine Überschrift. Mit den Pfeilen verschiebst du Einträge in Gruppen hinein und wieder heraus.",
     "sidebarRemoveNamed": "{name} entfernen",
     "sidebarRemove": "Entfernen",
     "sidebarLayoutLimit": "Die Seitenleiste hat ihr Limit erreicht. Entferne zuerst einen Eintrag.",

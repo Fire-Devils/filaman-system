@@ -131,7 +131,7 @@ class SidebarLayoutGroup(BaseModel):
     caret: bool = False
     hover: bool = False
     remember: bool = False
-    links: Annotated[list[SidebarLayoutMember], Field(max_length=SIDEBAR_LAYOUT_LIMIT)] = Field(default_factory=list)
+    links: Annotated[list[SidebarLayoutDivider | SidebarLayoutMember], Field(max_length=SIDEBAR_LAYOUT_LIMIT)] = Field(default_factory=list)
 
 
 SidebarLayoutRow = Annotated[SidebarLayoutLink | SidebarLayoutDivider | SidebarLayoutGroup, Field(discriminator="kind")]
@@ -155,6 +155,8 @@ class SidebarLayout(BaseModel):
             else:
                 continue
             for link in links:
+                if isinstance(link, SidebarLayoutDivider):
+                    continue
                 if link.id in {"plugin-nav", "admin-nav"} or link.id.startswith(("group/", "divider/")):
                     raise ValueError("Sidebar groups and dividers cannot be placed as links")
                 if isinstance(row, SidebarLayoutGroup) and link.id in {"sidebar-profile", "sidebar-color-mode"}:

@@ -335,7 +335,7 @@
     "sidebarCollapsible": "Repliable",
     "sidebarGroupHover": "Aperçu au survol",
     "sidebarGroupRemember": "Mémoriser l’état ouvert",
-    "sidebarArrangeHint": "Glissez un lien sur un en-tête pour le grouper. Les flèches permettent aussi de déplacer les liens dans ou hors d’un groupe.",
+    "sidebarArrangeHint": "Glissez un lien ou un séparateur sur un en-tête. Les flèches permettent aussi de déplacer les éléments dans ou hors d’un groupe.",
     "sidebarRemoveNamed": "Supprimer {name}",
     "sidebarRemove": "Supprimer",
     "sidebarLayoutLimit": "La barre latérale a atteint sa limite. Supprimez un élément avant d’en ajouter un.",

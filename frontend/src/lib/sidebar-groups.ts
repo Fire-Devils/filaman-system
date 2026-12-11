@@ -4,6 +4,7 @@ interface GroupOptions {
   label: (row: SidebarLayoutGroup) => string
   toggle: (row: SidebarLayoutGroup) => void
   update: () => void
+  divider: (id: string) => HTMLElement
   settingsLink?: HTMLAnchorElement
 }
 
@@ -114,21 +115,32 @@ export function createSidebarGroups(nav: HTMLElement, options: GroupOptions) {
         locked = saving
         const visible: HTMLElement[] = []
         const tucked: HTMLElement[] = []
+        let pendingDividers: HTMLElement[] = []
+        let destination = visible
+        let tuckedLinks = 0
         for (const member of row.links) {
+          if ('kind' in member) {
+            pendingDividers.push(options.divider(member.id))
+            continue
+          }
           const link = links.get(member.id)
           if (!link || !member.shown) continue
           link.hidden = false
-          const destination = row.show_header && row.caret && !member.pinned ? tucked : visible
-          destination.push(link)
+          const needsCaret = row.show_header && row.caret && !member.pinned
+          if (needsCaret) tuckedLinks++
+          destination = needsCaret ? tucked : visible
+          destination.push(...pendingDividers, link)
+          pendingDividers = []
         }
+        destination.push(...pendingDividers)
         element.hidden = !row.shown || (!visible.length && !tucked.length && (builtin || !row.show_header))
         const label = options.label(row)
         headingLabel.textContent = title.textContent = label
         compactLabel.textContent = Array.from(label).slice(0, 2).join('')
-        if (count) count.textContent = String(tucked.length)
+        if (count) count.textContent = String(tuckedLinks)
         heading.setAttribute('aria-label', label)
         heading.title = label
-        heading.hidden = !tucked.length
+        heading.hidden = !tuckedLinks
         heading.setAttribute('aria-expanded', String(expanded && !heading.hidden))
         if (saving) heading.setAttribute('aria-disabled', 'true')
         else heading.removeAttribute('aria-disabled')
