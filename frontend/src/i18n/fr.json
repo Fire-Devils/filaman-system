@@ -1774,7 +1774,7 @@
     "rfidExtendedDataEnabled": "Écrire les données étendues",
     "rfidExtendedDataEnabledHint": "Lorsque cette option est activée, des données de filament supplémentaires (matériau, couleur, températures, etc.) seront écrites sur le tag RFID.",
     "rfidProtocol": "Protocole",
-    "rfidProtocolHint": "OpenSpool est le standard. « Anycubic » écrit des tags lisibles par l’Anycubic ACE (uniquement sur des tags NTAG213/215 vierges ; les tags Anycubic d’origine sont protégés en écriture).",
+    "rfidProtocolHint": "OpenSpool est le standard. « Anycubic » écrit des tags lisibles par l’Anycubic ACE (uniquement sur des tags NTAG213/215 vierges ; les tags Anycubic d’origine sont généralement protégés en écriture).",
     "rfidProtocolOpenspool": "OpenSpool",
     "rfidProtocolAnycubic": "Anycubic (ACE)",
     "rfidDisplayColons": "Afficher les deux-points dans les UID RFID",

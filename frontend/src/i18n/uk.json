@@ -1774,7 +1774,7 @@
     "rfidExtendedDataEnabled": "Записувати розширені дані",
     "rfidExtendedDataEnabledHint": "Після ввімкнення на RFID-мітку записуватимуться додаткові дані про філамент (матеріал, колір, температури тощо).",
     "rfidProtocol": "Протокол",
-    "rfidProtocolHint": "OpenSpool — стандарт. «Anycubic» записує мітки, які читає Anycubic ACE (лише на чисті мітки NTAG213/215; оригінальні мітки Anycubic захищені від запису).",
+    "rfidProtocolHint": "OpenSpool — стандарт. «Anycubic» записує мітки, які читає Anycubic ACE (лише на чисті мітки NTAG213/215; оригінальні мітки Anycubic, як правило, захищені від запису).",
     "rfidProtocolOpenspool": "OpenSpool",
     "rfidProtocolAnycubic": "Anycubic (ACE)",
     "rfidDisplayColons": "Показувати двокрапки в RFID UID",

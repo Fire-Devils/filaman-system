@@ -1774,7 +1774,7 @@
     "rfidExtendedDataEnabled": "Записывать расширенные данные",
     "rfidExtendedDataEnabledHint": "При включении на RFID-метку будут записываться дополнительные данные о филаменте (материал, цвет, температуры и т. д.).",
     "rfidProtocol": "Протокол",
-    "rfidProtocolHint": "OpenSpool — стандарт. «Anycubic» записывает метки, которые читает Anycubic ACE (только на чистые метки NTAG213/215; оригинальные метки Anycubic защищены от записи).",
+    "rfidProtocolHint": "OpenSpool — стандарт. «Anycubic» записывает метки, которые читает Anycubic ACE (только на чистые метки NTAG213/215; оригинальные метки Anycubic, как правило, защищены от записи).",
     "rfidProtocolOpenspool": "OpenSpool",
     "rfidProtocolAnycubic": "Anycubic (ACE)",
     "rfidDisplayColons": "Показывать двоеточия в RFID UID",
