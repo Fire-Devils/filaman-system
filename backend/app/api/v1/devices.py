@@ -717,11 +717,24 @@ async def weigh_spool(
         logger.info(f"Searching for spool with tag_uuid: '{data.tag_uuid}' (normalized: '{normalized_uuid}')")
         spool = await service.get_spool_by_identifier(rfid_uid=normalized_uuid, external_id=None)
         logger.info(f"Found spool: {spool.id if spool else 'NONE'}")
-    
+        # The scale is a tag reader too: let "open scanned spool" see this scan.
+        # Committed by record_measurement below, or right before the 404.
+        from app.api.v1.tag import record_reader_scan
+        from app.core.rfid import rfid_hex_key
+
+        await record_reader_scan(
+            db,
+            f"device-{device.id}",
+            device.name,
+            rfid_hex_key(data.tag_uuid) or data.tag_uuid.strip().upper(),
+            spool,
+        )
+
     if not spool and data.spool_id:
         spool = await service.get_spool(data.spool_id)
-        
+
     if not spool:
+        await db.commit()
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "not_found", "message": "Spool not found"},

@@ -1036,3 +1036,59 @@ async def test_rfid_native_fallback_does_not_invert_calibration(
     assert (tag['min_temp'], tag['max_temp']) == expected
     await db_session.refresh(calibration)
     assert calibration.param_value == value
+
+
+class TestWeighRecordsReaderScan:
+    async def _setup(self, auth_client, db_session):
+        client, csrf_token = auth_client
+        device = await _create_device(db_session, device_code="RDR123")
+        token, _ = await _register_device(client, "RDR123", csrf_token)
+        headers = {**_device_headers(token), "X-CSRF-Token": csrf_token}
+        manufacturer = await _create_manufacturer(db_session)
+        filament = await _create_filament(db_session, manufacturer.id, designation="Reader PLA")
+        status = await _get_status(db_session, "new")
+        return client, device, headers, filament, status
+
+    @pytest.mark.asyncio
+    async def test_weigh_with_tag_records_reader(self, auth_client, db_session):
+        client, device, headers, filament, status = await self._setup(auth_client, db_session)
+        spool = await _create_spool(db_session, filament.id, status.id, rfid_uid="AABBCCDD")
+        r = await client.post(
+            "/api/v1/devices/scale/weight",
+            json={"tag_uuid": "aabbccdd", "measured_weight_g": 500.0},
+            headers=headers,
+        )
+        assert r.status_code == 200
+        readers = (await client.get("/api/v1/tag/readers")).json()
+        items = readers["items"] if isinstance(readers, dict) else readers
+        entry = next(i for i in items if i["reader_id"] == f"device-{device.id}")
+        assert entry["name"] == device.name
+        last = (await client.get("/api/v1/tag/last-scan")).json()
+        assert last["spool_id"] == spool.id
+        assert last["reader_id"] == f"device-{device.id}"
+
+    @pytest.mark.asyncio
+    async def test_weigh_unknown_tag_records_scan_and_404(self, auth_client, db_session):
+        client, device, headers, _filament, _status = await self._setup(auth_client, db_session)
+        r = await client.post(
+            "/api/v1/devices/scale/weight",
+            json={"tag_uuid": "deadbeef", "measured_weight_g": 500.0},
+            headers=headers,
+        )
+        assert r.status_code == 404
+        last = (await client.get("/api/v1/tag/last-scan")).json()
+        assert last["uid"] == "DEADBEEF"
+        assert last["spool_id"] is None
+
+    @pytest.mark.asyncio
+    async def test_weigh_by_spool_id_records_no_reader(self, auth_client, db_session):
+        client, device, headers, filament, status = await self._setup(auth_client, db_session)
+        spool = await _create_spool(db_session, filament.id, status.id)
+        r = await client.post(
+            "/api/v1/devices/scale/weight",
+            json={"spool_id": spool.id, "measured_weight_g": 500.0},
+            headers=headers,
+        )
+        assert r.status_code == 200
+        last = (await client.get("/api/v1/tag/last-scan")).json()
+        assert last["seq"] == 0

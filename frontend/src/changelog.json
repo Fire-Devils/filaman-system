@@ -5,9 +5,11 @@
       "date": "",
       "changes": {
         "de": [
+          { "type": "fix", "text": "Die ESP32-Waage zählt jetzt als Lesegerät: Eine aufgelegte Spule mit Tag öffnet sich im Browser, wenn „Gescannte Spule öffnen“ an ist, und die Waage ist unter Einstellungen → Tag-Scanner auswählbar." },
           { "type": "fix", "text": "Debug-Konsole auf der Druckerseite: Nach „Protokoll leeren“ erscheinen neue Meldungen jetzt sofort wieder, ohne die Konsole neu zu öffnen." }
         ],
         "en": [
+          { "type": "fix", "text": "The ESP32 scale now counts as a tag reader: a spool with a tag placed on it opens in the browser when “Open scanned spool” is on, and the scale can be picked under Settings → Tag scanner." },
           { "type": "fix", "text": "Debug console on the printer page: After “Clear log”, new messages now show up again right away without reopening the console." }
         ]
       }

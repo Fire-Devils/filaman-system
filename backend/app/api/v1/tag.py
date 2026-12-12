@@ -85,6 +85,28 @@ async def _identify_reader(
     return "unknown", body.name or None
 
 
+async def record_reader_scan(db, reader_id: str, name: str | None, uid: str, spool) -> None:
+    """Store the newest scan of one reader. Does not commit; the caller does.
+
+    ``spool`` may be None for a tag that matches nothing.
+    """
+    label = spool.filament.designation if spool and spool.filament else None
+    now = datetime.now(timezone.utc)
+    reader = await db.scalar(select(TagReader).where(TagReader.reader_id == reader_id))
+    if reader is None:
+        reader = TagReader(reader_id=reader_id)
+        db.add(reader)
+    if name:
+        reader.name = name
+    # Milliseconds since the epoch, so scans from two readers compare without
+    # anyone keeping a counter.
+    reader.last_seq = int(now.timestamp() * 1000)
+    reader.last_uid = uid
+    reader.last_spool_id = spool.id if spool else None
+    reader.last_spool_label = label
+    reader.last_seen_at = now
+
+
 @router.post("/scan", response_model=TagScanResponse)
 async def report_scan(
     body: TagScanRequest,
@@ -110,20 +132,7 @@ async def report_scan(
     label = spool.filament.designation if spool and spool.filament else None
     reader_id, name = await _identify_reader(db, principal, body)
 
-    now = datetime.now(timezone.utc)
-    reader = await db.scalar(select(TagReader).where(TagReader.reader_id == reader_id))
-    if reader is None:
-        reader = TagReader(reader_id=reader_id)
-        db.add(reader)
-    if name:
-        reader.name = name
-    # Milliseconds since the epoch, so scans from two readers compare without
-    # anyone keeping a counter.
-    reader.last_seq = int(now.timestamp() * 1000)
-    reader.last_uid = uid
-    reader.last_spool_id = spool.id if spool else None
-    reader.last_spool_label = label
-    reader.last_seen_at = now
+    await record_reader_scan(db, reader_id, name, uid, spool)
     await db.commit()
 
     return TagScanResponse(
