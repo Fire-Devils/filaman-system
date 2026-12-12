@@ -868,7 +868,7 @@ const panel = pagePanel ?? (Astro.url.pathname.replace(/\/$/, '') === '/settings
       if (page.querySelector('main[data-panel]')) {
         // Astro checks the opt-out on the link itself before fetching.
         document.addEventListener('click', event => {
-          const link = event.target instanceof Element ? event.target.closest('a') : null
+          const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null
           if (!link || link.closest('.fm-sidebar')) return
           const target = new URL(link.href)
           const currentPanel = page.querySelector<HTMLElement>('main[data-panel]')?.dataset.panel

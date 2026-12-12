@@ -18,9 +18,27 @@ const features = ['match', 'import', 'submit', 'profiles', 'rate', 'sync'] as co
     <FilamentDbTabs active="overview" />
 
     <div class="fdbp-chips" id="fdbp-state" aria-live="polite">
-      <span class="fm-pill fdbp-chip" data-state-item="plugin"><span class="fdbp-chip-i" aria-hidden="true">…</span><span class="fdbp-chip-text" data-i18n="fdbConnect.state.loading">Checking …</span></span>
-      <span class="fm-pill fdbp-chip" data-state-item="token"><span class="fdbp-chip-i" aria-hidden="true">…</span><span class="fdbp-chip-text"></span></span>
-      <span class="fm-pill fdbp-chip" data-state-item="perm"><span class="fdbp-chip-i" aria-hidden="true">…</span><span class="fdbp-chip-text"></span></span>
+      <a class="fdbp-chip" data-state-item="plugin">
+        <span class="fdbp-chip-label" data-i18n="fdbConnect.state.pluginLabel">Plugin</span>
+        <span class="fdbp-chip-status">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg>
+          <span class="fdbp-chip-text" data-i18n="fdbConnect.state.loading">Checking …</span>
+        </span>
+      </a>
+      <a class="fdbp-chip" data-state-item="token">
+        <span class="fdbp-chip-label" data-i18n="fdbConnect.state.tokenLabel">API token</span>
+        <span class="fdbp-chip-status">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg>
+          <span class="fdbp-chip-text" data-i18n="fdbConnect.state.loading">Checking …</span>
+        </span>
+      </a>
+      <a class="fdbp-chip" data-state-item="perm">
+        <span class="fdbp-chip-label" data-i18n="fdbConnect.state.permLabel">Submissions</span>
+        <span class="fdbp-chip-status">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg>
+          <span class="fdbp-chip-text" data-i18n="fdbConnect.state.loading">Checking …</span>
+        </span>
+      </a>
     </div>
 
     <section class="fdbp-actions-area" aria-label="Actions" data-i18n-aria-label="fdbArea.actionsLabel">
@@ -59,7 +77,7 @@ const features = ['match', 'import', 'submit', 'profiles', 'rate', 'sync'] as co
         <div class="fdbp-cards">
           <article class="fdbp-card" data-action="submissions" hidden>
             <div class="fdbp-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V9M7 13l5-5 5 5M4 4h16"/></svg></div>
-            <div class="fdbp-card-body"><h3><span data-i18n="fdbArea.submissionsTitle"></span><span class="fdb-count" data-fdb-open-count data-fdb-open-text hidden></span></h3><p data-i18n="fdbArea.submissionsText"></p></div>
+            <div class="fdbp-card-body"><h3 data-i18n="fdbArea.submissionsTitle"></h3><p data-i18n="fdbArea.submissionsText"></p></div>
             <a class="fm-btn fm-btn-fdb fdbp-card-btn" href="/settings/filamentdb-contributions" data-i18n="fdbArea.openBtn"></a>
           </article>
           <article class="fdbp-card" data-action="token" hidden>
@@ -154,6 +172,7 @@ const features = ['match', 'import', 'submit', 'profiles', 'rate', 'sync'] as co
     <section class="fdbp-sec" id="setup">
       <h2 data-i18n="fdbConnect.setup.title">Set up in a few minutes</h2>
       <p class="fdbp-sub" data-i18n="fdbConnect.setup.sub"></p>
+      <p id="fdbp-permission-help" class="fm-field-hint" data-i18n="fdbConnect.state.permOffHint" hidden></p>
       <div class="fdbp-steps">
         <div class="fdbp-who" id="fdbp-admin-card">
           <h3><span data-i18n="fdbConnect.setup.adminTitle">Admin</span> <span class="fdbp-role" data-i18n="fdbConnect.setup.adminRole">once</span></h3>
@@ -200,7 +219,7 @@ const features = ['match', 'import', 'submit', 'profiles', 'rate', 'sync'] as co
   <style is:global>
     .fdbp { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--section-gap, 24px); max-width: var(--content-max-width, 1110px); overflow-wrap: anywhere; }
     .fdbp > .fdb-area-header { margin-bottom: calc(-1 * var(--section-gap, 24px)); }
-    .fdbp > .fdb-tabs { margin-bottom: 4px; }
+    .fdbp > .fdb-tabs { margin-bottom: 0; }
     .fdbp-info > section { border-radius: var(--radius-lg); border: 1px solid var(--border); background: var(--bg-elevated); }
     .fdbp-hero { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 32px; align-items: center; padding: 40px;
       background: linear-gradient(120deg, color-mix(in srgb, var(--accent) 14%, var(--bg-elevated)), color-mix(in srgb, var(--accent-2) 8%, var(--bg-elevated))) !important; }
@@ -223,22 +242,31 @@ const features = ['match', 'import', 'submit', 'profiles', 'rate', 'sync'] as co
     .fdbp-svg-avatar-dot circle { fill: var(--text-muted); }
     .fdbp-svg-line { stroke: var(--text-muted); fill: none; }
     .fdbp-grid, .fdbp-trust { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-    .fdbp-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-    .fdbp-chip { color: var(--text); }
-    .fdbp-chip-i { font-weight: 700; color: var(--text-muted); }
+    .fdbp-chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .fdbp-chip { display: grid; align-content: start; gap: 5px; color: var(--text); text-decoration: none; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px; }
+    .fdbp-chip-label { font-size: .75rem; font-weight: 700; }
+    .fdbp-chip-status { display: flex; align-items: center; gap: 4px; font-size: .8rem; font-weight: 600; line-height: 1.25; }
+    .fdbp-chip-status svg { flex: none; }
     .fdbp-chip[data-ok="true"] { background: var(--success-bg); border-color: var(--success-border); }
-    .fdbp-chip[data-ok="true"] .fdbp-chip-i { color: var(--success-text); }
+    .fdbp-chip[data-ok="true"] .fdbp-chip-status svg { color: var(--success-text); }
     .fdbp-chip[data-ok="false"] { background: var(--warning-bg); border-color: var(--warning-border); }
-    .fdbp-chip[data-ok="false"] .fdbp-chip-i { color: var(--warning-text); }
-    .fdbp-chip small { color: var(--text-muted); }
+    .fdbp-chip[data-ok="false"] .fdbp-chip-status { color: var(--warning-text); }
+    .fdbp-chip[href] .fdbp-chip-text { text-decoration: underline; text-underline-offset: 3px; }
+    .fdbp-chip[href]:hover { border-color: var(--warning-text); }
+    .fdbp-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    #fdbp-permission-help { margin-bottom: 12px; }
+    @container detail-page (max-width: 34rem) {
+      .fdbp-chip { padding: 8px 6px; }
+      .fdbp-chip-status { align-items: flex-start; font-size: .75rem; }
+    }
     .fdbp-actions-area { display: grid; gap: 4px; }
     .fdbp-group[hidden], .fdbp-card[hidden] { display: none; }
-    .fdbp-group h2 { margin: 12px 0 10px; font-size: 1rem; }
+    .fdbp-group h2 { margin: 12px 0 10px; font-size: 1rem; font-weight: 700; }
     .fdbp-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
     .fdbp-card { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-elevated); }
     .fdbp-card-icon { color: var(--fdb, #a78bfa); }
     .fdbp-card-icon svg { display: block; width: 28px; height: 28px; }
-    .fdbp-card h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: .95rem; }
+    .fdbp-card h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: .95rem; font-weight: 600; }
     .fdbp-card p { margin: 2px 0 0; color: var(--text-muted); font-size: .82rem; }
     .fdbp-card-btn { white-space: nowrap; text-decoration: none; }
     .fdbp-info { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-elevated); padding: 14px 18px; display: grid; gap: var(--section-gap, 24px); }
@@ -309,31 +337,30 @@ const features = ['match', 'import', 'submit', 'profiles', 'rate', 'sync'] as co
       ])
       if (panelSignal.aborted) return
 
-      const isAdmin = !!user && (user.is_superadmin || user.permissions.some(p => p.startsWith('admin:')))
-      document.getElementById('fdbp-to-plugins')?.toggleAttribute('hidden', !isAdmin)
+      const canManagePlugins = !!user && hasPermission(user, 'admin:plugins_manage')
+      const canManageRoles = !!user && hasPermission(user, 'admin:rbac_manage')
+      document.getElementById('fdbp-to-plugins')?.toggleAttribute('hidden', !canManagePlugins)
+      document.getElementById('fdbp-permission-help')?.toggleAttribute('hidden', context.hasPermission)
 
       const pluginActive = pluginStatus ? pluginStatus.active : context.pluginActive
-      const items: Record<string, { ok: boolean; key: string }> = {
-        plugin: { ok: pluginActive, key: pluginActive ? 'pluginOn' : 'pluginOff' },
-        token: { ok: context.tokenSaved, key: context.tokenSaved ? 'tokenOn' : 'tokenOff' },
-        perm: { ok: context.hasPermission, key: context.hasPermission ? 'permOn' : 'permOff' },
-      }
-      for (const [name, { ok, key }] of Object.entries(items)) {
-        const el = document.querySelector<HTMLElement>(`[data-state-item="${name}"]`)
-        if (!el) continue
+      const items = [
+        { name: 'plugin', ok: pluginActive, href: canManagePlugins ? '/admin/system' : '#setup' },
+        { name: 'token', ok: context.tokenSaved, href: context.hasPermission ? '/settings#fdb-token-wrap' : '#setup' },
+        { name: 'perm', ok: context.hasPermission, href: canManageRoles ? '/admin/roles' : '#setup' },
+      ]
+      for (const { name, ok, href } of items) {
+        const el = document.querySelector<HTMLAnchorElement>(`[data-state-item="${name}"]`)!
         el.dataset.ok = String(ok)
-        el.querySelector('.fdbp-chip-i')!.textContent = ok ? '✓' : '!'
+        el.querySelector('path')!.setAttribute('d', ok ? 'm5 12 4 4L19 6' : 'M12 5v9m0 4h.01')
         const text = el.querySelector<HTMLElement>('.fdbp-chip-text')!
-        text.textContent = t(`fdbConnect.state.${key}`)
-        if (!ok) {
-          const hint = document.createElement('small')
-          hint.textContent = t(`fdbConnect.state.${key}Hint`)
-          text.append(' · ', hint)
-        }
+        text.dataset.i18n = `fdbConnect.state.${name}${ok ? 'Ready' : 'Action'}`
+        text.textContent = t(text.dataset.i18n)
+        if (ok) continue
+        el.href = href
+        el.title = t(`fdbConnect.state.${name}OffHint`)
       }
 
       // Actions: visible exactly where the matching buttons on the inventory pages are.
-      const canManagePlugins = !!user && hasPermission(user, 'admin:plugins_manage')
       const visible: Record<string, boolean> = {
         import: pluginActive && canManagePlugins,
         sync: pluginActive && canManagePlugins,
@@ -363,7 +390,7 @@ const features = ['match', 'import', 'submit', 'profiles', 'rate', 'sync'] as co
       // Info sections: collapsed once everything is set up; #setup always opens them.
       const info = document.getElementById('fdbp-info') as HTMLDetailsElement | null
       if (info) {
-        info.open = !(pluginActive && context.tokenSaved)
+        info.open = !(pluginActive && context.tokenSaved && context.hasPermission)
         const openSetup = () => {
           if (location.hash !== '#setup') return
           info.open = true
