@@ -78,9 +78,9 @@ try {
         return failure === 'reset' ? route.abort('connectionreset') : route.fulfill({ status: 503 })
       }
     }
-    if (url.pathname === '/api/v1/me/preferences/sidebar' && route.request().method() === 'PATCH') {
+    if (url.pathname === '/api/v1/me/preferences/sidebar-layout' && route.request().method() === 'PATCH') {
       const saved = route.request().postDataJSON()
-      if (saved.sidebar && heldSidebarSave && !await heldSidebarSave) return route.fulfill({ status: 503 })
+      if (saved.layout && heldSidebarSave && !await heldSidebarSave) return route.fulfill({ status: 503 })
       sidebarPreferences = { ...sidebarPreferences, ...saved }
       return route.fulfill({ json: sidebarPreferences })
     }
@@ -115,7 +115,7 @@ try {
       '/auth/me': user,
       '/api/v1/me/label-presets/migrate': [],
       '/api/v1/me/preferences': { dashboard_hidden_widgets: [] },
-      '/api/v1/me/preferences/sidebar': sidebarPreferences,
+      '/api/v1/me/preferences/sidebar-layout': sidebarPreferences,
       '/api/v1/app-settings/public-info': { currency: 'EUR' },
       '/api/v1/admin/system/version-check': { update_available: true, latest_version: '9.0.0' },
       '/api/v1/manufacturers': { items: inventory, total: inventory.length },
@@ -341,7 +341,7 @@ try {
     const editorBeforeSave = await editor.elementHandle()
     const write = Promise.withResolvers()
     heldSidebarSave = write.promise
-    const requested = page.waitForRequest(req => req.method() === 'PATCH' && new URL(req.url()).pathname === '/api/v1/me/preferences/sidebar')
+    const requested = page.waitForRequest(req => req.method() === 'PATCH' && new URL(req.url()).pathname === '/api/v1/me/preferences/sidebar-layout')
     const leavesByLink = leave.startsWith('link') || leave === 'failed-before-auth'
     const usesFallback = leave === 'failed-before-html'
     const leaveFirst = leave.endsWith('-first') || leave.startsWith('failed-before-')

@@ -382,6 +382,154 @@ class TestMePreferences:
         assert "X-Filaman-Theme" not in (await client.get("/api/v1/me")).headers
 
     @pytest.mark.asyncio
+    async def test_sidebar_layout_keeps_legacy_payload_and_account_scope(self, auth_client, normal_user):
+        client, csrf = auth_client
+        headers = {"X-CSRF-Token": csrf}
+        legacy = "/api/v1/me/preferences/sidebar"
+        path = legacy + "-layout"
+        empty = {"sidebar": None, "theme": None, "expanded": None}
+        assert (await client.get(legacy)).json() == empty
+        assert (await client.get(path)).json() == {**empty, "layout": None, "group_expanded": {}}
+        assert (await client.get(f"{path}?account_id={normal_user.id}")).status_code == 403
+
+        group = {"kind": "group", "id": "group/work", "label": "Work", "caret": True, "remember": True}
+        link = {"kind": "link", "id": "/spools"}
+        layout = {"rows": [group, link]}
+        duplicate = {"rows": [group, link, link]}
+        assert (await client.patch(path, headers=headers, json={"layout": duplicate})).status_code == 422
+        response = await client.patch(path, headers=headers, json={"layout": layout, "expected_layout": None})
+        assert response.status_code == 200
+        saved_layout = response.json()["layout"]
+        assert (await client.patch(path, headers=headers, json={"layout": layout, "expected_layout": None})).status_code == 409
+        assert (await client.patch(path, headers=headers, json={"group_expanded": {"group/work": False}})).json()["group_expanded"] == {"group/work": False}
+        assert (await client.patch(legacy, headers=headers, json={"theme": "light"})).json() == {**empty, "theme": "light"}
+        after = (await client.get(path)).json()
+        assert after["layout"] == saved_layout
+        assert after["group_expanded"] == {"group/work": False}
+        cleared = await client.patch(path, headers=headers, json={
+            "layout": {"rows": [link]}, "expected_layout": saved_layout,
+        })
+        assert cleared.status_code == 200
+        assert cleared.json()["group_expanded"] == {}
+
+    @pytest.mark.asyncio
+    async def test_legacy_sidebar_updates_grouped_preferences_without_moving_sections(self, auth_client):
+        client, csrf = auth_client
+        headers = {"X-CSRF-Token": csrf}
+        legacy = "/api/v1/me/preferences/sidebar"
+        path = legacy + "-layout"
+        divider = {"kind": "divider", "id": "divider/work"}
+        layout = {"compact": True, "rows": [
+            {"kind": "link", "id": "/printers"},
+            {"kind": "group", "id": "group/work", "label": "Work", "caret": True, "remember": True,
+             "links": [{"id": "/spools"}, divider, {"id": "/filaments"}, {"id": "plugin/moonraker"}]},
+            {"kind": "link", "id": "/manufacturers"},
+            {"kind": "group", "id": "plugin-nav", "caret": True, "links": [{"id": "plugin/swatch"}]},
+            {"kind": "link", "id": "sidebar-color-mode"},
+        ]}
+        saved = await client.patch(path, headers=headers, json={"layout": layout, "group_expanded": {"group/work": False}})
+        baseline = saved.json()["layout"]
+        preferences = {
+            "compact": None, "hover": False, "remember": True, "showColorMode": False,
+            "navigation": [
+                {"id": "/manufacturers"}, {"id": "/printers"}, {"id": "/filaments"},
+                {"id": "/spools", "shown": False}, {"id": "sidebar-plugins-header", "shown": False},
+            ],
+            "plugins": [{"id": "moonraker", "shown": False, "pinned": True}],
+        }
+        result = await client.patch(legacy, headers=headers, json={"sidebar": preferences, "expanded": True})
+        assert result.status_code == 200
+        assert set(result.json()) == {"sidebar", "theme", "expanded"}
+        assert result.json() == (await client.get(legacy)).json()
+        assert result.json()["sidebar"]["compact"] is None
+        assert result.json()["expanded"] is True
+        grouped = (await client.get(path)).json()
+        assert grouped["layout"]["compact"] is None
+        manufacturers, work, printers, plugins, color = grouped["layout"]["rows"]
+        assert [manufacturers["id"], work["id"], printers["id"]] == ["/manufacturers", "group/work", "/printers"]
+        assert work["label"] == "Work"
+        assert work["links"] == [
+            {"id": "/filaments", "shown": True, "pinned": False}, divider,
+            {"id": "/spools", "shown": False, "pinned": False},
+            {"id": "plugin/moonraker", "shown": False, "pinned": True},
+        ]
+        assert (plugins["show_header"], plugins["caret"], plugins["hover"], plugins["remember"]) == (False, True, False, True)
+        assert plugins["links"] == [{"id": "plugin/swatch", "shown": True, "pinned": False}]
+        assert color["shown"] is False
+        assert grouped["group_expanded"] == {"group/work": False, "plugin-nav": True}
+        stale = await client.patch(path, headers=headers, json={"layout": layout, "expected_layout": baseline})
+        assert stale.status_code == 409
+        assert (await client.patch(legacy, headers=headers, json={"expanded": False})).status_code == 200
+        assert (await client.get(path)).json()["group_expanded"] == {"group/work": False, "plugin-nav": False}
+        assert (await client.patch(legacy, headers=headers, json={"sidebar": {}, "import_legacy": True})).status_code == 200
+        assert (await client.get(path)).json()["layout"] == grouped["layout"]
+
+    @pytest.mark.asyncio
+    async def test_sidebar_layout_rejects_stale_disclosure_without_changing_other_groups(self, auth_client):
+        client, csrf = auth_client
+        headers = {"X-CSRF-Token": csrf}
+        path = "/api/v1/me/preferences/sidebar-layout"
+        layout = {"rows": [
+            {"kind": "group", "id": f"group/{name}", "label": name, "caret": True, "remember": True}
+            for name in ("work", "stock")
+        ]}
+        saved = await client.patch(path, headers=headers, json={"layout": layout, "group_expanded": {"group/work": True}})
+        baseline = saved.json()["layout"]
+        await client.patch(path, headers=headers, json={"group_expanded": {"group/work": False, "group/stock": True}})
+        undo = {"layout": baseline, "expected_layout": baseline, "group_expanded": {"group/work": True}}
+        stale = await client.patch(path, headers=headers, json={**undo, "expected_group_expanded": {"group/work": True}})
+        assert stale.status_code == 409
+        assert (await client.get(path)).json()["group_expanded"] == {"group/work": False, "group/stock": True}
+        applied = await client.patch(path, headers=headers, json={**undo, "expected_group_expanded": {"group/work": False}})
+        assert applied.status_code == 200
+        assert applied.json()["group_expanded"] == {"group/work": True, "group/stock": True}
+
+    @pytest.mark.asyncio
+    async def test_sidebar_layout_round_trips_dividers_inside_groups(self, auth_client):
+        client, csrf = auth_client
+        path = "/api/v1/me/preferences/sidebar-layout"
+        divider = {"kind": "divider", "id": "divider/work"}
+        group = {
+            "kind": "group",
+            "id": "group/work",
+            "label": "Work",
+            "links": [divider, {"id": "/spools", "shown": True, "pinned": True}],
+        }
+        headers = {"X-CSRF-Token": csrf}
+        duplicate = await client.patch(path, headers=headers, json={"layout": {"rows": [group, divider]}})
+        assert duplicate.status_code == 422
+        response = await client.patch(path, headers=headers, json={"layout": {"rows": [group]}})
+        assert response.status_code == 200
+        assert response.json()["layout"]["rows"][0]["links"] == group["links"]
+        assert (await client.get(path)).json()["layout"] == response.json()["layout"]
+
+    @pytest.mark.asyncio
+    async def test_grouped_sidebar_save_inherits_latest_legacy_disclosure(self, auth_client):
+        client, csrf = auth_client
+        headers = {"X-CSRF-Token": csrf}
+        legacy = "/api/v1/me/preferences/sidebar"
+        current = await client.patch(legacy, headers=headers, json={"sidebar": {
+            "navigation": [
+                {"id": "group/archived"},
+                {"id": "divider/archived"},
+                {"id": "sidebar-plugins-header", "shown": False},
+            ],
+            "remember": True,
+        }, "expanded": False})
+        baseline = current.json()["sidebar"]
+        assert (await client.patch(legacy, headers=headers, json={"expanded": True})).status_code == 200
+        result = await client.patch(legacy + "-layout", headers=headers, json={
+            "layout": {"rows": [{
+                "kind": "group", "id": "plugin-nav", "show_header": False, "caret": True, "remember": True,
+            }]},
+            "expected_sidebar": baseline, "expected_layout": None,
+        })
+        assert result.status_code == 200
+        assert result.json()["group_expanded"] == {"plugin-nav": True}
+        assert result.json()["layout"]["compact"] is None
+        assert (await client.get(legacy)).json()["sidebar"] == baseline
+
+    @pytest.mark.asyncio
     async def test_preferences_roundtrip(self, auth_client):
         client, csrf = auth_client
 

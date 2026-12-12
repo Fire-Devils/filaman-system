@@ -33,7 +33,7 @@ try {
       await holdLogout
       return route.fulfill({ json: {} })
     }
-    if (path.endsWith('/me/preferences/sidebar')) {
+    if (path.endsWith('/me/preferences/sidebar-layout')) {
       if (request.method() === 'PATCH') {
         preferenceWrites++
         if (failWrites) return route.fulfill({ status: 503 })
@@ -146,11 +146,16 @@ try {
     await compact.check()
     await heading.click()
     await comfortable.check()
-    assert.equal(await save.isEnabled(), true, 'Returning layout to baseline retains a caret edit that follows a pending caret write')
+    assert.equal(await save.isEnabled(), true, 'The caret change stays in the draft when spacing is undone')
+    assert.equal(await heading.getAttribute('aria-expanded'), 'false')
+    await page.getByRole('button', { name: 'Undo all edits', exact: true }).click()
+    assert.equal(await heading.getAttribute('aria-expanded'), 'true', 'Undo restores the pending caret state')
+    const closed = page.waitForResponse(response => response.request().method() === 'PATCH'
+      && response.request().postDataJSON()?.expanded === false)
+    await heading.click()
     openingWrite.resolve()
     holdExpansion = undefined
-    await save.click()
-    await page.locator('#sidebar-settings-status').filter({ hasText: 'Saved' }).waitFor()
+    await closed
     assert.equal(account.expanded, false)
   } finally {
     openingWrite.resolve()

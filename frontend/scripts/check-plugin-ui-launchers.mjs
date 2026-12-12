@@ -24,7 +24,7 @@ try {
   if(req.method() !== 'GET') {writes.push({path, body:req.postDataJSON()}); return route.fulfill({json:{...colors[0],...req.postDataJSON()}})}
   let json=[]
   if(path.endsWith('/me')) json={id:1,is_superadmin:superadmin,language:'en',permissions,roles:[]}
-  else if(path.endsWith('/me/preferences/sidebar')) json={sidebar:null,theme:'light',expanded:false}
+  else if(path.endsWith('/me/preferences/sidebar-layout')) json={sidebar:null,theme:'light',expanded:false}
   else if(path.endsWith('/events/stream')) return route.fulfill({status:204})
   else if(path.endsWith('/colors')) json={items:colors,total:colors.length}
   else if(path.endsWith('/plugin-ui-launchers')) {
