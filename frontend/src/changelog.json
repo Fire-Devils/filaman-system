@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "improvement", "text": "Spule anpassen: „Restgewicht setzen“ heißt jetzt „Aus Waagengewicht setzen (inkl. Spule)“ und nennt die abgezogene Tara. Liegt das Gewicht unter der Tara, erscheint ein Hinweis, dass auf 0 g gesetzt wurde (Ticket #20)." }
+        ],
+        "en": [
+          { "type": "improvement", "text": "Adjust spool: “Set remaining weight” is now “Set from scale weight (incl. spool)” and mentions the subtracted tare. If the weight is below the tare, a warning explains it was set to 0 g (ticket #20)." }
+        ]
+      }
+    },
+    {
       "version": "3.10.0",
       "date": "",
       "changes": {

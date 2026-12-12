@@ -1672,6 +1672,13 @@ const { id } = Astro.params
           </div>
         `
       } else if (type === 'adjustment') {
+        const adjustTaraHintText = () => {
+          const empty = spool?.empty_spool_weight_g ?? spool?.filament?.default_spool_weight_g
+          const core = spool?.spool_core_weight_g
+          return t('spools.adjustTaraHint')
+            + (empty != null ? ' ' + t('spools.adjustTaraHintEmpty').replace('{empty}', String(empty)) : '')
+            + (core != null && core > 0 ? ' ' + t('spools.adjustTaraHintCore').replace('{core}', String(core)) : '')
+        }
         fields.innerHTML = `
           <div style="display: grid; gap: 12px;">
             <div>
@@ -1688,6 +1695,7 @@ const { id } = Astro.params
             <div id="field-measured-container" class="hidden">
               <label class="fm-label">${t('spools.measuredWeightLabel')}</label>
               <input type="number" id="field-measured" step="0.1" class="fm-input">
+              <small id="field-measured-hint" style="display: block; color: var(--text-muted); font-size: .72rem; line-height: 1.35; margin-top: 4px;">${escapeExtraFieldHtml(adjustTaraHintText())}</small>
             </div>
             <div>
               <label class="fm-label">${t('common.note')}</label>
@@ -1830,8 +1838,14 @@ const { id } = Astro.params
             throw new Error(data.message || t('spools.failedSubmit'))
           }
 
+          let clampedToZero = false
+          if (type === 'measurement' || type === 'adjustment') {
+            const created = await response.json().catch(() => null)
+            clampedToZero = created?.meta?.clamped_to_zero === true
+          }
           container.classList.add('hidden')
           await loadData()
+          if (clampedToZero) alert(t('spools.taraClampedWarning'))
         } catch (err) {
           if (isAbortError(err)) return
           error.textContent = (err instanceof Error ? err.message : null) || t('spools.failedSubmit')
