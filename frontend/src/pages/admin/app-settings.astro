@@ -66,7 +66,7 @@ import AdminHeader from '../../components/AdminHeader.astro'
       <div id="rfid-protocol-section" class="fm-settings-row">
         <label for="rfid-protocol" data-i18n="admin.rfidProtocol">Protocol</label><select id="rfid-protocol" class="fm-select" style="max-width: 240px;">
           <option value="openspool" data-i18n="admin.rfidProtocolOpenspool">OpenSpool</option>
-          <option value="filaman" data-i18n="admin.rfidProtocolFilaman">FilaMan</option>
+          <option value="anycubic" data-i18n="admin.rfidProtocolAnycubic">Anycubic (ACE)</option>
         </select>
         <p class="fm-field-hint" data-i18n="admin.rfidProtocolHint">Select the protocol for the extended tag data.</p>
       </div>
@@ -371,7 +371,7 @@ import AdminHeader from '../../components/AdminHeader.astro'
           currencySelect.value = data.currency || 'EUR'
           warningDiv.classList.toggle('hidden', !data.login_disabled)
           rfidExtendedDataInput.checked = data.rfid_extended_data_enabled ?? false
-          rfidProtocolSelect.value = data.rfid_protocol || 'openspool'
+          rfidProtocolSelect.value = ['openspool', 'anycubic'].includes(data.rfid_protocol) ? data.rfid_protocol : 'openspool'
           rfidDisplayColonsInput.checked = data.rfid_display_colons === true
           updateRfidProtocolVisibility()
           defaultSpoolCoreWeightInput.value = data.default_spool_core_weight_g != null ? String(data.default_spool_core_weight_g) : ''

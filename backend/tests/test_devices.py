@@ -1092,3 +1092,22 @@ class TestWeighRecordsReaderScan:
         assert r.status_code == 200
         last = (await client.get("/api/v1/tag/last-scan")).json()
         assert last["seq"] == 0
+
+
+async def test_extended_data_anycubic_adds_extra_fields(db_session):
+    manufacturer = await _create_manufacturer(db_session)
+    filament = await _create_filament(db_session, manufacturer.id)
+    filament.raw_material_weight_g = 1000.0
+    filament.bed_temp_range_c = {"min": 50, "max": 60}
+    status = await _get_status(db_session, "active")
+    spool = await _create_spool(db_session, filament.id, status.id)
+    spool.filament = filament
+
+    tag = await _build_extended_data(db_session, spool, "anycubic")
+    assert tag["protocol"] == "anycubic"
+    assert tag["diameter"] == 1.75
+    assert tag["weight"] == 1000
+    assert (tag["bed_min_temp"], tag["bed_max_temp"]) == (50, 60)
+
+    plain = await _build_extended_data(db_session, spool, "openspool")
+    assert "diameter" not in plain and "weight" not in plain

@@ -146,7 +146,7 @@ async def _build_extended_data(db: DBSession, spool: Spool, protocol: str) -> di
         min_temp = _rfid_temperature(params.get("bambu_nozzle_temp_min"), min_temp)
         max_temp = _rfid_temperature(params.get("bambu_nozzle_temp_max"), max_temp)
 
-    return {
+    data = {
         "protocol": protocol,
         "version": "1.0",
         "type": material_type,
@@ -155,6 +155,34 @@ async def _build_extended_data(db: DBSession, spool: Spool, protocol: str) -> di
         "min_temp": str(min_temp),
         "max_temp": str(max_temp),
     }
+    if protocol == "anycubic":
+        data.update(_anycubic_extra_data(spool, filament))
+    return data
+
+
+def _anycubic_extra_data(spool: Spool, filament) -> dict:
+    """Zusatzfelder, die die Waage fuer ein Anycubic-Tag braucht (nur wenn bekannt)."""
+    extra: dict = {"diameter": float(filament.diameter_mm) if filament and filament.diameter_mm else 1.75}
+
+    # Netto-Fuellgewicht: Filament-Nennwert, sonst Spule (Brutto - Leerspule)
+    weight = filament.raw_material_weight_g if filament else None
+    if not weight and spool.initial_total_weight_g and spool.empty_spool_weight_g:
+        weight = spool.initial_total_weight_g - spool.empty_spool_weight_g
+    if weight and weight > 0:
+        extra["weight"] = round(weight)
+
+    bed = filament.bed_temp_range_c if filament else None
+    if isinstance(bed, dict):
+        bed_min, bed_max = bed.get("min"), bed.get("max")
+        bed_min = bed_max if bed_min is None else bed_min
+        bed_max = bed_min if bed_max is None else bed_max
+        if bed_min is not None and bed_max is not None:
+            try:
+                extra["bed_min_temp"] = round(float(bed_min))
+                extra["bed_max_temp"] = round(float(bed_max))
+            except (TypeError, ValueError, OverflowError):
+                pass
+    return extra
 
 router = APIRouter(prefix="/devices", tags=["devices"])
 

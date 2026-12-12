@@ -60,7 +60,7 @@ class AppSettingsUpdate(BaseModel):
         | None
     ) = None
     rfid_extended_data_enabled: bool | None = None
-    rfid_protocol: Literal["openspool", "filaman"] | None = None
+    rfid_protocol: Literal["openspool", "anycubic"] | None = None
     rfid_display_colons: bool | None = None
     default_spool_core_weight_g: float | None = None
     default_empty_spool_weight_g: float | None = Field(None, ge=0)
@@ -100,7 +100,9 @@ def _to_response(settings_row: AppSettings) -> AppSettingsResponse:
         login_disabled=settings_row.login_disabled,
         currency=settings_row.currency,
         rfid_extended_data_enabled=settings_row.rfid_extended_data_enabled,
-        rfid_protocol=settings_row.rfid_protocol,
+        rfid_protocol=(
+            settings_row.rfid_protocol if settings_row.rfid_protocol == "anycubic" else "openspool"
+        ),
         rfid_display_colons=settings_row.rfid_display_colons,
         default_spool_core_weight_g=settings_row.default_spool_core_weight_g,
         default_empty_spool_weight_g=settings_row.default_empty_spool_weight_g,

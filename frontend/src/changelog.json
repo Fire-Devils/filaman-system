@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "feature", "text": "RFID-Protokoll „Anycubic (ACE)“ ersetzt „FilaMan“: Die Waage beschreibt Tags damit im Anycubic-Format inkl. Spulen-ID (Waagen-Firmware ab nächster Version nötig)." }
+        ],
+        "en": [
+          { "type": "feature", "text": "RFID protocol “Anycubic (ACE)” replaces “FilaMan”: the scale writes tags in the Anycubic format including the spool ID (requires scale firmware from the next version)." }
+        ]
+      }
+    },
+    {
       "version": "3.9.1",
       "date": "",
       "changes": {
