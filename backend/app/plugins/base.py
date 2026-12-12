@@ -75,9 +75,8 @@ class BaseDriver(ABC):
         return list(self._debug_log)
 
     def clear_debug_log(self) -> None:
-        """Clear the debug ring buffer and disable logging."""
+        """Clear the debug ring buffer; logging stays on while the console is open."""
         self._debug_log.clear()
-        self._debug_enabled = False
 
     def enable_debug_log(self) -> None:
         """Enable debug logging (called when console is opened)."""

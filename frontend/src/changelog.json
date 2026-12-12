@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "fix", "text": "Debug-Konsole auf der Druckerseite: Nach „Protokoll leeren“ erscheinen neue Meldungen jetzt sofort wieder, ohne die Konsole neu zu öffnen." }
+        ],
+        "en": [
+          { "type": "fix", "text": "Debug console on the printer page: After “Clear log”, new messages now show up again right away without reopening the console." }
+        ]
+      }
+    },
+    {
       "version": "3.9.0",
       "date": "",
       "changes": {
