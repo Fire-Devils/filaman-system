@@ -4,7 +4,7 @@ import AdminHeader from '../../../components/AdminHeader.astro'
 ---
 
 <Layout title="FilaMan - Changelog">
-  <div class="fm-admin-page fm-admin-page-compact">
+  <div class="fm-admin-page fm-admin-page-compact" id="changelog-page">
   <AdminHeader titleKey="changelog.title" title="Changelog" />
 
   <div class="filter-bar" role="tablist" id="changelog-tabs" data-i18n-aria-label="changelog.tablistLabel" aria-label="Changelog section" style="margin-bottom: 12px;">
@@ -14,16 +14,34 @@ import AdminHeader from '../../../components/AdminHeader.astro'
 
   <div id="panel-filaman" role="tabpanel" aria-labelledby="tab-filaman">
     <p style="color: var(--text-muted); margin-bottom: 24px;" data-i18n="changelog.subtitle">All changes and updates to FilaMan.</p>
-    <div id="changelog-container" style="display: grid; gap: 24px;"></div>
+    <div id="changelog-grid">
+      <section id="updates-column" hidden aria-labelledby="updates-column-title">
+        <h2 id="updates-column-title" class="fm-nav-group-title" data-i18n="changelog.availableUpdates">Available updates</h2>
+        <div id="updates-container" style="display: grid; gap: 24px;"></div>
+      </section>
+      <div id="changelog-container" style="display: grid; gap: 24px; align-content: start;"></div>
+    </div>
   </div>
 
-  <div id="panel-firmware" role="tabpanel" aria-labelledby="tab-firmware" hidden>
+  <div id="panel-firmware" class="cl-firmware" role="tabpanel" aria-labelledby="tab-firmware" hidden>
     <p style="color: var(--text-muted); margin-bottom: 24px;" data-i18n="changelog.firmwareSubtitle">Changes to the scale firmware.</p>
     <p id="firmware-status" class="fm-field-hint" role="status"></p>
     <div id="firmware-container" style="display: grid; gap: 24px;"></div>
   </div>
 
   </div>
+  <style>
+    .cl-firmware { max-width: var(--reading-max-width); }
+    #changelog-grid { display: grid; gap: 24px; }
+    #updates-column[hidden] { display: none; }
+    #updates-column { align-content: start; }
+    #updates-column > h2 { margin: 0 0 12px; }
+    #changelog-page.cl-split { max-width: var(--content-max-width); }
+    @media (min-width: 1100px) {
+      #changelog-page.cl-split #changelog-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+      #changelog-page.cl-split #updates-column { order: 2; }
+    }
+  </style>
   <script>
     import { initI18n, getLang, t } from '../../../lib/i18n'
     import changelogData from '../../../changelog.json'
@@ -43,7 +61,10 @@ import AdminHeader from '../../../components/AdminHeader.astro'
       const card = document.createElement('div')
       card.className = 'fm-card fm-section'
       card.dataset.version = version.version
-      if (isNew) card.style.borderLeft = '4px solid var(--accent, #6366f1)'
+      if (isNew) {
+        card.style.borderLeft = '4px solid var(--accent, #6366f1)'
+        card.style.background = 'color-mix(in srgb, var(--accent, #6366f1) 8%, var(--bg-elevated))'
+      }
 
       const header = document.createElement('header')
       header.className = 'fm-section-header'
@@ -83,7 +104,10 @@ import AdminHeader from '../../../components/AdminHeader.astro'
           unavailable: fresh.length ? undefined : t('changelog.updateNotesUnavailable'),
         },
       )
-      container.prepend(box, ...fresh.map(version => makeCard(version, renderVersionBadge(t('changelog.notInstalled'), true), true)))
+      const column = document.getElementById('updates-column')!
+      document.getElementById('updates-container')!.replaceChildren(box, ...fresh.map(version => makeCard(version, renderVersionBadge(t('changelog.notInstalled'), true), true)))
+      column.hidden = false
+      document.getElementById('changelog-page')!.classList.add('cl-split')
     }
     void loadUpdateInfo().catch(() => {})
 

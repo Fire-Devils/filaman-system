@@ -1900,6 +1900,7 @@
     "firmwareUpdated": "{name} : mise à jour vers {version}",
     "firmwareUpdatedMany": "{name} : mises à jour vers {version}",
     "firmwareViewAll": "Toutes les modifications du firmware",
+    "availableUpdates": "Mises à jour disponibles",
     "updateTitle": "Mise à jour disponible : v{latest}",
     "updateIntro": "Vous avez installé la v{installed}. Ces versions sont nouvelles :",
     "notInstalled": "Pas encore installée",

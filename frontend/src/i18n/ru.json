@@ -1900,6 +1900,7 @@
     "firmwareUpdated": "{name} обновлены до версии {version}",
     "firmwareUpdatedMany": "{name} обновлены до версии {version}",
     "firmwareViewAll": "Все изменения прошивки",
+    "availableUpdates": "Доступные обновления",
     "updateTitle": "Доступно обновление: v{latest}",
     "updateIntro": "У вас установлена v{installed}. Эти версии новые:",
     "notInstalled": "Ещё не установлена",
