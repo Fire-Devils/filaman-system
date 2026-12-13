@@ -82,7 +82,8 @@ import AdminHeader from '../../../components/AdminHeader.astro'
       return card
     }
 
-    for (const version of changelogData.versions) container.appendChild(makeCard(version as UpstreamVersion, '', false))
+    // UNRELEASED collects entries until the next release stamps it; not a version to show.
+    for (const version of changelogData.versions.filter(v => v.version !== 'UNRELEASED')) container.appendChild(makeCard(version as UpstreamVersion, '', false))
 
     async function loadUpdateInfo() {
       const versionCheck = await api.get<VersionCheck>('/admin/system/version-check').catch(() => null)
