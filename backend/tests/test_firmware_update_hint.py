@@ -222,3 +222,53 @@ async def test_no_device_means_check_effectively_off(auth_client, db_session, mo
     assert (await client.get(url)).json()["firmware_has_device"] is True
     body = (await client.get(VC)).json()
     assert body["firmware_update_check"] is True and len(calls) == 1
+
+
+def mock_system_github(monkeypatch, tag="v99.0.0"):
+    hits = []
+
+    def respond(request):
+        url = str(request.url)
+        hits.append(url)
+        if url == system_api.GITHUB_SYSTEM_RELEASES_URL:
+            return httpx.Response(200, json={"tag_name": tag})
+        return httpx.Response(404)
+
+    factory = httpx.AsyncClient
+    monkeypatch.setattr(system_api.httpx, "AsyncClient", lambda **kw: factory(transport=httpx.MockTransport(respond), **kw))
+    return hits
+
+
+def system_hits(hits):
+    return [h for h in hits if h == system_api.GITHUB_SYSTEM_RELEASES_URL]
+
+
+@pytest.mark.asyncio
+async def test_system_update_check_default_on(auth_client, monkeypatch):
+    client, _ = auth_client
+    hits = mock_system_github(monkeypatch)
+    body = (await client.get(VC)).json()
+    assert body["system_update_check"] is True and body["latest_version"] == "99.0.0" and body["update_available"] is True
+    assert len(system_hits(hits)) == 1
+
+
+@pytest.mark.asyncio
+async def test_system_update_check_off_no_request_and_cache_honors_it(auth_client, monkeypatch):
+    client, csrf = auth_client
+    url = "/api/v1/admin/app-settings/"
+    assert (await client.get(url)).json()["system_update_check"] is True
+    r = await client.put(url, json={"system_update_check": False}, headers={"X-CSRF-Token": csrf})
+    assert r.status_code == 200 and r.json()["system_update_check"] is False
+    hits = mock_system_github(monkeypatch)
+    body = (await client.get(VC)).json()
+    assert system_hits(hits) == []
+    assert body["system_update_check"] is False and body["latest_version"] is None and body["update_available"] is False
+    # warm cache from an earlier "on" state must not leak a version while off
+    await client.put(url, json={"system_update_check": True}, headers={"X-CSRF-Token": csrf})
+    body = (await client.get(VC)).json()
+    assert body["update_available"] is True and len(system_hits(hits)) == 1
+    await client.put(url, json={"system_update_check": False}, headers={"X-CSRF-Token": csrf})
+    body = (await client.get(VC)).json()
+    assert body["latest_version"] is None and body["update_available"] is False and body["system_update_check"] is False
+    await client.put(url, json={"system_update_check": True}, headers={"X-CSRF-Token": csrf})
+    assert (await client.get(VC)).json()["update_available"] is True

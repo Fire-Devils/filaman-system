@@ -230,7 +230,9 @@ import AdminHeader from '../../components/AdminHeader.astro'
       document.getElementById('installed-version')!.textContent = `v${data.installed_version}`
       const latestEl = document.getElementById('latest-version')
       latestEl?.removeAttribute('title')
-      if (data.update_available && data.latest_version) {
+      if (data.system_update_check === false) {
+        setBase('latest-version', t('admin.statusCheckOff'), 'muted')
+      } else if (data.update_available && data.latest_version) {
         setBase('latest-version', UPDATE, 'warn')
         latestEl?.setAttribute('title', t('admin.statusUpdateTo').replace('{version}', String(data.latest_version)))
       } else if (data.latest_version) {

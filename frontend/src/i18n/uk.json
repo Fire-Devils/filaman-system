@@ -1761,6 +1761,9 @@
     "settingsGroupDisplay": "Відображення",
     "settingsGroupRfid": "RFID та етикетки",
     "settingsGroupScale": "Ваги та вага",
+    "settingsGroupUpdates": "Оновлення",
+    "systemUpdateCheck": "Автоматично перевіряти оновлення FilaMan",
+    "systemUpdateCheckHint": "Регулярно запитує в GitHub, чи вийшла нова версія FilaMan. Прошивка ваг має власне налаштування на сторінці пристроїв.",
     "settingsGroupIntegrations": "Інтеграції",
     "settingsGroupMaterials": "Матеріали",
     "settingsJumpMenu": "Розділи налаштувань",
@@ -1896,7 +1899,13 @@
     "firmwarePopupTitle": "Ваги оновлено",
     "firmwareUpdated": "{name} оновлено до версії {version}",
     "firmwareUpdatedMany": "{name} оновлено до версії {version}",
-    "firmwareViewAll": "Усі зміни прошивки"
+    "firmwareViewAll": "Усі зміни прошивки",
+    "availableUpdates": "Доступні оновлення",
+    "updateTitle": "Доступне оновлення: v{latest}",
+    "updateIntro": "У вас встановлено v{installed}. Ці версії нові:",
+    "notInstalled": "Ще не встановлена",
+    "installed": "Встановлена",
+    "updateNotesUnavailable": "Не вдалося завантажити опис змін нової версії."
   },
   "display": {
     "title": "Вигляд слотів",

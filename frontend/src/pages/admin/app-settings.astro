@@ -14,6 +14,7 @@ import AdminHeader from '../../components/AdminHeader.astro'
     <a href="#grp-display" data-i18n="admin.settingsGroupDisplay">Display</a>
     <a href="#grp-rfid" data-i18n="admin.settingsGroupRfid">RFID &amp; labels</a>
     <a href="#grp-scale" data-i18n="admin.settingsGroupScale">Scale &amp; weights</a>
+    <a href="#grp-updates" data-i18n="admin.settingsGroupUpdates">Updates</a>
     <a href="#grp-integrations" data-i18n="admin.settingsGroupIntegrations">Integrations</a>
     <a href="#grp-materials" data-i18n="admin.settingsGroupMaterials">Materials</a>
   </nav>
@@ -110,6 +111,15 @@ import AdminHeader from '../../components/AdminHeader.astro'
         <div class="fm-settings-number"><input type="number" id="spool-full-threshold" step="1" min="0" placeholder="5" class="fm-input" aria-describedby="spool-full-threshold-hint" /><span>g</span></div>
       </div>
       <p class="fm-field-hint" id="spool-full-threshold-hint" data-i18n="admin.spoolFullThresholdHint">If the new empty spool weight differs from the stored one by more than this, overwriting must be confirmed.</p>
+    </FormSection>
+    </section>
+    <section id="grp-updates" class="as-group" aria-labelledby="grp-updates-title"><h2 id="grp-updates-title" class="fm-nav-group-title" data-i18n="admin.settingsGroupUpdates">Updates</h2>
+    <FormSection titleKey="admin.settingsGroupUpdates" title="Updates">
+      <div class="fm-settings-row">
+        <label for="system-update-check" data-i18n="admin.systemUpdateCheck">Automatically check for FilaMan updates</label>
+        <label class="fm-toggle"><input type="checkbox" id="system-update-check" /><span class="fm-toggle-slider"></span></label>
+        <p class="fm-field-hint" data-i18n="admin.systemUpdateCheckHint">Regularly asks GitHub whether a new FilaMan version is available. The scale firmware has its own setting on the devices page.</p>
+      </div>
     </FormSection>
     </section>
     <section id="grp-integrations" class="as-group" aria-labelledby="grp-integrations-title"><h2 id="grp-integrations-title" class="fm-nav-group-title" data-i18n="admin.settingsGroupIntegrations">Integrations</h2>
@@ -316,6 +326,7 @@ import AdminHeader from '../../components/AdminHeader.astro'
       const spoolFullTaraMaxInput = document.getElementById('spool-full-tara-max') as HTMLInputElement
       const spoolFullThresholdInput = document.getElementById('spool-full-threshold') as HTMLInputElement
       const bambuUnmatchedFallbackSelect = document.getElementById('bambu-unmatched-fallback') as HTMLSelectElement
+      const systemUpdateCheckInput = document.getElementById('system-update-check') as HTMLInputElement
       const newsEnabledInput = document.getElementById('news-enabled') as HTMLInputElement
       const newsStatsEnabledInput = document.getElementById('news-stats-enabled') as HTMLInputElement
       const mcpEnabledInput = document.getElementById('mcp-enabled') as HTMLInputElement
@@ -382,6 +393,7 @@ import AdminHeader from '../../components/AdminHeader.astro'
           spoolFullThresholdInput.value = String(data.spool_full_overwrite_threshold_g ?? 5)
           bambuUnmatchedFallbackSelect.value = data.bambu_unmatched_profile_fallback || 'generic'
           newsEnabledInput.checked = data.news_enabled !== false
+          systemUpdateCheckInput.checked = data.system_update_check !== false
           newsStatsEnabledInput.checked = data.news_stats_enabled !== false
           mcpEnabledInput.checked = data.mcp_enabled === true
           mcpWriteInput.checked = data.mcp_write_enabled === true
@@ -431,6 +443,7 @@ import AdminHeader from '../../components/AdminHeader.astro'
           spool_full_overwrite_threshold_g: parseFloat(spoolFullThresholdInput.value) || 0,
           bambu_unmatched_profile_fallback: bambuUnmatchedFallbackSelect.value,
           news_enabled: newsEnabledInput.checked,
+          system_update_check: systemUpdateCheckInput.checked,
           news_stats_enabled: newsStatsEnabledInput.checked,
           mcp_enabled: mcpEnabledInput.checked,
           mcp_write_enabled: mcpEnabledInput.checked && mcpWriteInput.checked,

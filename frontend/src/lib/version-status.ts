@@ -11,6 +11,7 @@ export interface VersionStatus {
   }[]
   firmware_auto_import?: boolean
   firmware_update_check?: boolean
+  system_update_check?: boolean
 }
 
 const notifications = new EventTarget()

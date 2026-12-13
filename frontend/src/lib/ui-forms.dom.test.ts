@@ -134,7 +134,7 @@ it('saves visible app settings without resetting the hidden lookup preference', 
     default_spool_core_weight_g: 60, default_empty_spool_weight_g: null,
     spool_full_nominal_weight_g: 1000, spool_full_tara_min_g: 100, spool_full_tara_max_g: 350, spool_full_overwrite_threshold_g: 5,
     bambu_unmatched_profile_fallback: 'generic', news_enabled: true, news_stats_enabled: true,
-    mcp_enabled: false, mcp_write_enabled: false,
+    mcp_enabled: false, mcp_write_enabled: false, system_update_check: true,
   })
   await vi.waitFor(() => expect(save.disabled).toBe(true))
   expect(document.querySelector('#form-message')!.classList.contains('fm-settings-wide')).toBe(true)

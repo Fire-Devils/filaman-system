@@ -1761,6 +1761,9 @@
     "settingsGroupDisplay": "Anzeige",
     "settingsGroupRfid": "RFID & Etiketten",
     "settingsGroupScale": "Waage & Gewichte",
+    "settingsGroupUpdates": "Updates",
+    "systemUpdateCheck": "Automatisch nach FilaMan-Updates suchen",
+    "systemUpdateCheckHint": "Fragt regelmäßig bei GitHub nach, ob es eine neue FilaMan-Version gibt. Die Waagen-Firmware hat eine eigene Einstellung auf der Geräteseite.",
     "settingsGroupIntegrations": "Integrationen",
     "settingsGroupMaterials": "Materialien",
     "settingsJumpMenu": "Bereiche der Einstellungen",
@@ -1896,7 +1899,13 @@
     "firmwarePopupTitle": "Waage aktualisiert",
     "firmwareUpdated": "{name} wurde auf {version} aktualisiert",
     "firmwareUpdatedMany": "{name} wurden auf {version} aktualisiert",
-    "firmwareViewAll": "Alle Firmware-Änderungen"
+    "firmwareViewAll": "Alle Firmware-Änderungen",
+    "availableUpdates": "Verfügbare Updates",
+    "updateTitle": "Update verfügbar: v{latest}",
+    "updateIntro": "Du hast v{installed} installiert. Diese Versionen sind neu:",
+    "notInstalled": "Noch nicht installiert",
+    "installed": "Installiert",
+    "updateNotesUnavailable": "Die Änderungshinweise der neuen Version konnten nicht geladen werden."
   },
   "display": {
     "title": "Slot-Ansicht",

@@ -1761,6 +1761,9 @@
     "settingsGroupDisplay": "Affichage",
     "settingsGroupRfid": "RFID et étiquettes",
     "settingsGroupScale": "Balance et poids",
+    "settingsGroupUpdates": "Mises à jour",
+    "systemUpdateCheck": "Rechercher automatiquement les mises à jour de FilaMan",
+    "systemUpdateCheckHint": "Demande régulièrement à GitHub s'il existe une nouvelle version de FilaMan. Le firmware de la balance a son propre réglage sur la page des appareils.",
     "settingsGroupIntegrations": "Intégrations",
     "settingsGroupMaterials": "Matériaux",
     "settingsJumpMenu": "Sections des paramètres",
@@ -1896,7 +1899,13 @@
     "firmwarePopupTitle": "Balance mise à jour",
     "firmwareUpdated": "{name} : mise à jour vers {version}",
     "firmwareUpdatedMany": "{name} : mises à jour vers {version}",
-    "firmwareViewAll": "Toutes les modifications du firmware"
+    "firmwareViewAll": "Toutes les modifications du firmware",
+    "availableUpdates": "Mises à jour disponibles",
+    "updateTitle": "Mise à jour disponible : v{latest}",
+    "updateIntro": "Vous avez installé la v{installed}. Ces versions sont nouvelles :",
+    "notInstalled": "Pas encore installée",
+    "installed": "Installée",
+    "updateNotesUnavailable": "Les notes de la nouvelle version n'ont pas pu être chargées."
   },
   "display": {
     "title": "Vue des emplacements",

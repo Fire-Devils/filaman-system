@@ -46,7 +46,8 @@ from app.core.cache import response_cache
 from app.core.config import settings
 from app.core.event_bus import event_bus
 from app.core.fdb_http import load_instance_id
-from app.services import support_service
+from app.services import support_service, system_changelog
+from app.services.firmware_changelog import VERSION_RE
 from app.core.file_lock import FileLockBusy
 from app.core.security import Principal
 from app.core.seeds import BUILTIN_PLUGINS, DEPRECATED_PLUGINS
@@ -411,7 +412,12 @@ async def _catalog_for_admin() -> dict[str, CatalogRelease]:
 # ------------------------------------------------------------------ #
 
 _VERSION_CACHE: dict[str, Any] = {"data": None, "ts": 0.0}
-_VERSION_CACHE_TTL = 86400  # 24 hours in seconds
+_VERSION_CACHE_TTL = 3600  # 1 hour in seconds
+
+
+def _reset_version_cache_age() -> None:
+    """Force the next version-check to refetch (e.g. after the update-check setting changed)."""
+    _VERSION_CACHE["ts"] = 0.0
 
 
 def _invalidate_version_cache() -> None:
@@ -481,6 +487,7 @@ class VersionCheckResponse(BaseModel):
     firmware_updates: list[FirmwareUpdateInfo] = []
     firmware_auto_import: bool = False
     firmware_update_check: bool = True
+    system_update_check: bool = True
 
 
 async def _has_active_device(db: AsyncSession) -> bool:
@@ -490,6 +497,11 @@ async def _has_active_device(db: AsyncSession) -> bool:
         select(Device.id).where(Device.is_active.is_(True), Device.deleted_at.is_(None)).limit(1)
     )
     return found is not None
+
+
+async def _system_update_check(db: AsyncSession) -> bool:
+    value = await db.scalar(select(AppSettings.system_update_check).where(AppSettings.id == 1))
+    return True if value is None else bool(value)
 
 
 async def _firmware_update_check(db: AsyncSession) -> bool:
@@ -514,6 +526,32 @@ async def _firmware_auto_import(db: AsyncSession) -> bool:
     return bool(await db.scalar(select(AppSettings.firmware_auto_import).where(AppSettings.id == 1)))
 
 
+class SystemChangelogEntry(BaseModel):
+    version: str
+    date: str | None = None
+    changes: dict[str, list[dict[str, str]]]
+    body: str | None = None
+
+
+class SystemChangelogResponse(BaseModel):
+    versions: list[SystemChangelogEntry]
+    stale: bool
+
+
+@router.get("/changelog/upstream", response_model=SystemChangelogResponse)
+async def upstream_changelog(
+    principal: PrincipalDep,
+    version: str | None = Query(None, max_length=32, pattern=VERSION_RE.pattern),
+):
+    """Release notes of the upstream FilaMan repository (includes not-yet-installed versions)."""
+    try:
+        versions, stale = await system_changelog.get_changelog([version] if version else [])
+        return SystemChangelogResponse(versions=versions, stale=stale)
+    except Exception:
+        logger.warning("Upstream changelog failed", exc_info=True)
+        return SystemChangelogResponse(versions=[], stale=True)
+
+
 @router.get("/version-check", response_model=VersionCheckResponse)
 async def version_check(
     db: DBSession,
@@ -532,6 +570,10 @@ async def version_check(
         releases = cached.pop("catalog")
         # Always use current installed version (may change after update)
         cached["installed_version"] = installed
+        system_check = await _system_update_check(db)
+        cached["system_update_check"] = system_check
+        if not system_check:
+            cached["latest_version"] = None
         cached["update_available"] = (
             version_key(cached["latest_version"]) > version_key(installed)
             if cached["latest_version"] else False
@@ -549,19 +591,21 @@ async def version_check(
 
     # Fetch latest system version from GitHub
     latest_version: str | None = None
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        try:
-            resp = await client.get(
-                GITHUB_SYSTEM_RELEASES_URL,
-                headers={"Accept": "application/vnd.github+json"},
-            )
-            resp.raise_for_status()
-            release_data = resp.json()
-            tag = release_data.get("tag_name", "")
-            # Strip leading 'v' if present
-            latest_version = tag.lstrip("v") if tag else None
-        except httpx.HTTPError:
-            logger.warning("Failed to fetch latest system version from GitHub")
+    system_check = await _system_update_check(db)
+    if system_check:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            try:
+                resp = await client.get(
+                    GITHUB_SYSTEM_RELEASES_URL,
+                    headers={"Accept": "application/vnd.github+json"},
+                )
+                resp.raise_for_status()
+                release_data = resp.json()
+                tag = release_data.get("tag_name", "")
+                # Strip leading 'v' if present
+                latest_version = tag.lstrip("v") if tag else None
+            except httpx.HTTPError:
+                logger.warning("Failed to fetch latest system version from GitHub")
 
     try:
         releases = await fetch_catalog()
@@ -578,6 +622,7 @@ async def version_check(
         "installed_version": installed,
         "latest_version": latest_version,
         "update_available": update_available,
+        "system_update_check": system_check,
     }
 
     _VERSION_CACHE["data"] = {"latest_version": latest_version, "catalog": releases}

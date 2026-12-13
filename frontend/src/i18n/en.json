@@ -1761,6 +1761,9 @@
     "settingsGroupDisplay": "Display",
     "settingsGroupRfid": "RFID & labels",
     "settingsGroupScale": "Scale & weights",
+    "settingsGroupUpdates": "Updates",
+    "systemUpdateCheck": "Automatically check for FilaMan updates",
+    "systemUpdateCheckHint": "Regularly asks GitHub whether a new FilaMan version is available. The scale firmware has its own setting on the devices page.",
     "settingsGroupIntegrations": "Integrations",
     "settingsGroupMaterials": "Materials",
     "settingsJumpMenu": "Settings sections",
@@ -1896,7 +1899,13 @@
     "firmwarePopupTitle": "Scale updated",
     "firmwareUpdated": "{name} was updated to {version}",
     "firmwareUpdatedMany": "{name} were updated to {version}",
-    "firmwareViewAll": "All firmware changes"
+    "firmwareViewAll": "All firmware changes",
+    "availableUpdates": "Available updates",
+    "updateTitle": "Update available: v{latest}",
+    "updateIntro": "You have v{installed} installed. These versions are new:",
+    "notInstalled": "Not installed yet",
+    "installed": "Installed",
+    "updateNotesUnavailable": "The release notes of the new version could not be loaded."
   },
   "display": {
     "title": "Slot View",
