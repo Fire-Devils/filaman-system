@@ -4,8 +4,13 @@ The script (app/slicer_link/filaman_slicer_link.py) posts the filament usage
 of a freshly sliced G-code file. FilaMan creates a pending print job, which is
 confirmed on the print job page when the print is done.
 
-Slot rule: filament index ``i`` (T0, T1, ...) goes to the i-th active slot of the
-printer ordered by ``slot_no`` unless ``slot_map`` names a slot_no explicitly.
+Slot rule, per reported filament index ``i`` (T0, T1, ...):
+1. ``slot_map`` names a slot_no explicitly -> that slot (``matched_by`` "explicit").
+2. Otherwise the active slot of the printer whose assigned spool matches the
+   reported colour (RGB distance <= COLOR_MATCH_MAX_DISTANCE, material must not
+   contradict) wins, closest colour first (``matched_by`` "color"). The index
+   is only the position in the slicer project and not the AMS slot.
+3. No match -> the i-th active slot ordered by ``slot_no`` (``matched_by`` "index").
 """
 
 import json
@@ -24,7 +29,7 @@ from sqlalchemy import select
 
 from app.api.deps import DBSession, PrincipalDep, RequirePermission
 from app.core.config import DATA_DIR
-from app.models import Printer, PrinterSlot, PrintJob
+from app.models import Color, FilamentColor, Printer, PrinterSlot, PrintJob
 from app.services import print_job_service as svc
 
 logger = logging.getLogger(__name__)
@@ -37,6 +42,7 @@ CONTACTS_FILE = DATA_DIR / "slicer_link_contacts.json"
 DEFAULT_DENSITY_G_CM3 = 1.24
 DEFAULT_DIAMETER_MM = 1.75
 RECENT_JOBS = 10
+COLOR_MATCH_MAX_DISTANCE = 40.0
 
 _CREATE = RequirePermission("print_jobs:create")
 Positive = Annotated[float, Field(ge=0, allow_inf_nan=False)]
@@ -91,6 +97,85 @@ def grams_from_length(length_mm: float, density_g_cm3: float | None, diameter_mm
     diameter = diameter_mm if diameter_mm and diameter_mm > 0 else DEFAULT_DIAMETER_MM
     radius_cm = diameter / 20.0
     return math.pi * radius_cm**2 * (length_mm / 10.0) * density
+
+
+def parse_rgb(value: str | None) -> tuple[int, int, int] | None:
+    """Parse "#RRGGBB" / "#RGB" / "#RRGGBBAA" (alpha ignored) into an RGB tuple."""
+    if not value:
+        return None
+    text = value.strip().lstrip("#")
+    if len(text) == 3:
+        text = "".join(c * 2 for c in text)
+    if len(text) not in (6, 8) or not re.fullmatch(r"[0-9a-fA-F]+", text):
+        return None
+    return int(text[0:2], 16), int(text[2:4], 16), int(text[4:6], 16)
+
+
+def color_distance(a: str | None, b: str | None) -> float | None:
+    """Euclidean RGB distance of two hex colours, None if either is invalid."""
+    rgb_a, rgb_b = parse_rgb(a), parse_rgb(b)
+    if rgb_a is None or rgb_b is None:
+        return None
+    return math.dist(rgb_a, rgb_b)
+
+
+def normalize_material(value: str | None) -> str:
+    """Lower-case and strip spaces, hyphens and underscores for comparison."""
+    return re.sub(r"[\s\-_]+", "", value or "").lower()
+
+
+def pick_slot_by_color(
+    color_hex: str | None,
+    material: str | None,
+    candidates: list[tuple[int, list[str], str | None]],
+    index_slot: int | None,
+    used: set[int],
+) -> int | None:
+    """Pick the slot_no whose spool fits colour and material, or None.
+
+    candidates: (slot_no, filament colour hexes, filament material type).
+    Ties on distance: slot not yet used in this job, then index-rule slot, then lowest slot_no.
+    """
+    wanted_material = normalize_material(material)
+    best: tuple[tuple[float, bool, bool, int], int] | None = None
+    for slot_no, hexes, spool_material in candidates:
+        have_material = normalize_material(spool_material)
+        # Slicers report the base type ("PLA"), FilaMan often a variant ("PLA+/Pro",
+        # "PLA Matte"): only a real contradiction (PLA vs PETG) rules a slot out.
+        if (
+            wanted_material
+            and have_material
+            and not (have_material.startswith(wanted_material) or wanted_material.startswith(have_material))
+        ):
+            continue
+        distances = [d for d in (color_distance(color_hex, h) for h in hexes) if d is not None]
+        if not distances or min(distances) > COLOR_MATCH_MAX_DISTANCE:
+            continue
+        key = (min(distances), slot_no in used, slot_no != index_slot, slot_no)
+        if best is None or key < best[0]:
+            best = (key, slot_no)
+    return best[1] if best else None
+
+
+async def _slot_candidates(
+    db: Any, printer_id: int, slot_numbers: list[int]
+) -> list[tuple[int, list[str], str | None]]:
+    """Active slots with an assigned spool: (slot_no, colour hexes, material type)."""
+    result: list[tuple[int, list[str], str | None]] = []
+    for slot_no in slot_numbers:
+        spool = await svc.resolve_spool_for_slot(db, printer_id, slot_no)
+        if spool is None or spool.filament is None:
+            continue
+        hexes = (
+            await db.scalars(
+                select(Color.hex_code)
+                .join(FilamentColor, FilamentColor.color_id == Color.id)
+                .where(FilamentColor.filament_id == spool.filament_id)
+                .order_by(FilamentColor.position)
+            )
+        ).all()
+        result.append((slot_no, list(hexes), spool.filament.material_type))
+    return result
 
 
 def _err(code: int, key: str, message: str) -> HTTPException:
@@ -155,15 +240,29 @@ async def ingest_job(data: JobIn, db: DBSession, principal=_CREATE):
     ).all()
     slot_numbers = [slot.slot_no for slot in slots]
     explicit = data.slot_map or {}
+    candidates = await _slot_candidates(db, printer.id, slot_numbers)
+    used_slots: set[int] = set()
 
     mapping: list[dict[str, Any]] = []
     inputs: list[svc.UsageInput] = []
     for item in sorted(data.filaments, key=lambda f: f.index):
         slot_no: int | None = explicit.get(item.index)
-        if slot_no is None and item.index < len(slot_numbers):
-            slot_no = slot_numbers[item.index]
+        matched_by: str | None = None
+        if slot_no is not None:
+            matched_by = "explicit"
+        else:
+            index_slot = slot_numbers[item.index] if item.index < len(slot_numbers) else None
+            slot_no = pick_slot_by_color(item.color_hex, item.material, candidates, index_slot, used_slots)
+            if slot_no is not None:
+                matched_by = "color"
+            else:
+                slot_no = index_slot
+                matched_by = "index" if slot_no is not None else None
         if slot_no is not None and slot_no not in slot_numbers:
             slot_no = None  # explicit slot does not exist on this printer
+            matched_by = None
+        if slot_no is not None:
+            used_slots.add(slot_no)
 
         spool = None
         reason = None
@@ -191,6 +290,7 @@ async def ingest_job(data: JobIn, db: DBSession, principal=_CREATE):
             {
                 "index": item.index,
                 "slot_no": slot_no,
+                "matched_by": matched_by,
                 "spool_id": spool.id if spool else None,
                 "reason": reason,
                 "weight_g": weight,

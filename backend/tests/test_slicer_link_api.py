@@ -4,6 +4,8 @@ import pytest
 from app.api.v1 import slicer_link as api
 from app.core.security import generate_token_secret, hash_token
 from app.models import (
+    Color,
+    FilamentColor,
     Printer,
     PrinterSlot,
     PrinterSlotAssignment,
@@ -218,3 +220,85 @@ async def test_script_download_matches_file_and_requires_auth(client, db_session
 def test_grams_from_length_fallbacks():
     assert api.grams_from_length(1000, None, None) == pytest.approx(2.98, abs=0.01)
     assert api.grams_from_length(1000, 0, 0) == api.grams_from_length(1000, None, None)
+
+
+async def _colored_spool(db, hex_code, material="PLA"):
+    spool = await _spool(db)
+    spool.filament.material_type = material
+    color = Color(name=f"c{hex_code}{material}{spool.id}", hex_code=hex_code)
+    db.add(color)
+    await db.flush()
+    db.add(FilamentColor(filament_id=spool.filament_id, color_id=color.id, position=1))
+    await db.commit()
+    return spool
+
+
+async def _post(client, printer, filaments, **extra):
+    resp = await client.post(f"{URL}/jobs", json=_body(printer, filaments, **extra))
+    assert resp.status_code == 201, resp.text
+    return {m["index"]: m for m in resp.json()["mapping"]}
+
+
+@pytest.mark.asyncio
+async def test_color_match_books_on_matching_slot(client, db_session):
+    s1 = await _colored_spool(db_session, "#FF0000")
+    s3 = await _colored_spool(db_session, "#0000FF")
+    printer = await _printer(db_session, assign={1: s1, 3: s3})
+    await _login_as_role(client, db_session, "user")
+    m = await _post(client, printer, [{"index": 0, "weight_g": 5, "material": "pla", "color_hex": "#0A0AF0"}])
+    assert (m[0]["slot_no"], m[0]["spool_id"], m[0]["matched_by"]) == (3, s3.id, "color")
+
+
+@pytest.mark.asyncio
+async def test_color_match_with_different_material_falls_back_to_index(client, db_session):
+    s3 = await _colored_spool(db_session, "#0000FF", material="PETG")
+    printer = await _printer(db_session, assign={3: s3})
+    await _login_as_role(client, db_session, "user")
+    m = await _post(client, printer, [{"index": 0, "weight_g": 5, "material": "PLA", "color_hex": "#0000FF"}])
+    assert (m[0]["slot_no"], m[0]["matched_by"]) == (1, "index")
+
+
+@pytest.mark.asyncio
+async def test_no_matching_color_uses_index_rule(client, db_session):
+    s3 = await _colored_spool(db_session, "#0000FF")
+    printer = await _printer(db_session, assign={3: s3})
+    await _login_as_role(client, db_session, "user")
+    m = await _post(client, printer, [{"index": 0, "weight_g": 5, "material": "PLA", "color_hex": "#00FF00"}])
+    assert (m[0]["slot_no"], m[0]["matched_by"]) == (1, "index")
+
+
+@pytest.mark.asyncio
+async def test_slot_map_wins_over_color(client, db_session):
+    s3 = await _colored_spool(db_session, "#0000FF")
+    printer = await _printer(db_session, assign={3: s3})
+    await _login_as_role(client, db_session, "user")
+    m = await _post(
+        client, printer, [{"index": 0, "weight_g": 5, "color_hex": "#0000FF"}], slot_map={"0": 2}
+    )
+    assert (m[0]["slot_no"], m[0]["matched_by"]) == (2, "explicit")
+
+
+@pytest.mark.asyncio
+async def test_same_color_twice_uses_different_slots(client, db_session):
+    sa = await _colored_spool(db_session, "#0000FF")
+    sb = await _colored_spool(db_session, "#0000FF")
+    printer = await _printer(db_session, assign={2: sa, 3: sb})
+    await _login_as_role(client, db_session, "user")
+    m = await _post(
+        client,
+        printer,
+        [
+            {"index": 0, "weight_g": 5, "color_hex": "#0000FF"},
+            {"index": 1, "weight_g": 5, "color_hex": "#0000FF"},
+        ],
+    )
+    assert m[0]["matched_by"] == m[1]["matched_by"] == "color"
+    assert {m[0]["slot_no"], m[1]["slot_no"]} == {2, 3}
+
+
+def test_pick_slot_by_color_accepts_material_variants():
+    candidates = [(1, ["#FF0000"], "PETG"), (2, ["#FF0000"], "PLA+/Pro"), (3, ["#FF0000"], "PLA Matte")]
+    # PETG contradicts PLA, the PLA variants do not; tie goes to the lower slot_no.
+    assert api.pick_slot_by_color("#FF0000", "PLA", candidates, None, set()) == 2
+    assert api.pick_slot_by_color("#FF0000", "PLA", candidates, None, {2}) == 3
+    assert api.pick_slot_by_color("#FF0000", "ABS", candidates, None, set()) is None

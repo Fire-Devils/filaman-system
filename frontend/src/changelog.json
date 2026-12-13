@@ -5,10 +5,12 @@
       "date": "",
       "changes": {
         "de": [
+          { "type": "fix", "text": "Slicer-Link: Der Verbrauch wird jetzt der Spule zugeordnet, deren Farbe und Material zum Filament im Slicer passen, statt immer nach der Reihenfolge der Filamentliste (bei Bambu Studio landete sonst alles auf Slot 1). Ohne passende Spule gilt die bisherige Reihenfolge, --map hat weiter Vorrang." },
           { "type": "feature", "text": "Einstellungen: Neuer Schalter, ob FilaMan automatisch nach Updates sucht (standardmäßig an)." },
           { "type": "improvement", "text": "Changelog: Ist ein Update verfügbar, zeigt die Seite jetzt oben farbig markiert, was die noch nicht installierten Versionen bringen." }
         ],
         "en": [
+          { "type": "fix", "text": "Slicer-Link: Usage is now booked to the spool whose colour and material match the filament in the slicer, instead of always following the order of the filament list (with Bambu Studio everything ended up on slot 1). Without a matching spool the previous order applies, --map still takes precedence." },
           { "type": "feature", "text": "Settings: New switch for whether FilaMan automatically checks for updates (on by default)." },
           { "type": "improvement", "text": "Changelog: When an update is available, the page now shows at the top, highlighted, what the not yet installed versions bring." }
         ]
