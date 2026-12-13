@@ -143,3 +143,29 @@ export function writeSeenVersions(updates: Record<string, string>): void {
   if (!Object.keys(updates).length) return
   try { localStorage.setItem(FIRMWARE_SEEN_KEY, JSON.stringify({ ...readSeenVersions(), ...updates })) } catch { /* storage unavailable */ }
 }
+
+export interface UpdateInfo { installed: string; latest: string }
+
+/** Upstream versions in (installed, latest], newest first. */
+export function newerVersions<T extends { version: string }>(list: T[], installed: string, latest: string): T[] {
+  return list
+    .filter(item => compareVersions(item.version, installed) > 0 && compareVersions(item.version, latest) <= 0)
+    .sort((x, y) => compareVersions(y.version, x.version))
+}
+
+/** Highlighted box on top of the changelog when an update is available. */
+export function renderUpdateIntro(info: UpdateInfo, texts: { title: string; intro: string; unavailable?: string }): string {
+  const title = texts.title.replace('{latest}', info.latest)
+  const intro = texts.intro.replace('{installed}', info.installed)
+  return `<div style="border: 1px solid var(--accent, #6366f1); border-left-width: 4px; border-radius: 8px; padding: 12px 16px; background: color-mix(in srgb, var(--accent, #6366f1) 10%, transparent);">
+          <div style="font-weight: 700;">${escapeHtml(title)}</div>
+          <div style="font-size: 0.85rem; margin-top: 2px;">${escapeHtml(intro)}</div>
+          ${texts.unavailable ? `<div style="font-size: 0.85rem; margin-top: 6px; color: var(--text-muted);">${escapeHtml(texts.unavailable)}</div>` : ''}
+        </div>`
+}
+
+/** Small badge next to a version heading. */
+export function renderVersionBadge(label: string, accent: boolean): string {
+  const color = accent ? 'var(--accent, #6366f1)' : 'var(--text-muted, #6b7280)'
+  return `<span style="font-size: 0.75rem; font-weight: 600; color: ${color}; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, ${color} 14%, transparent); margin-left: 8px; vertical-align: middle;">${escapeHtml(label)}</span>`
+}

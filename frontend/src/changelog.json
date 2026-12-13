@@ -1,6 +1,20 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "feature", "text": "Einstellungen: Neuer Schalter, ob FilaMan automatisch nach Updates sucht (standardmäßig an)." },
+          { "type": "improvement", "text": "Changelog: Ist ein Update verfügbar, zeigt die Seite jetzt oben farbig markiert, was die noch nicht installierten Versionen bringen." }
+        ],
+        "en": [
+          { "type": "feature", "text": "Settings: New switch for whether FilaMan automatically checks for updates (on by default)." },
+          { "type": "improvement", "text": "Changelog: When an update is available, the page now shows at the top, highlighted, what the not yet installed versions bring." }
+        ]
+      }
+    },
+    {
       "version": "3.11.0",
       "date": "",
       "changes": {

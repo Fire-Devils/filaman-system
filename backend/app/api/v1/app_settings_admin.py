@@ -26,6 +26,7 @@ class AppSettingsResponse(BaseModel):
     mcp_write_enabled: bool = False
     firmware_auto_import: bool = False
     firmware_update_check: bool = True
+    system_update_check: bool = True
     # Read-only: any active device exists (without one the check is effectively off).
     firmware_has_device: bool = True
     firmware_keep_latest_only: bool = True
@@ -70,6 +71,7 @@ class AppSettingsUpdate(BaseModel):
     mcp_write_enabled: bool | None = None
     firmware_auto_import: bool | None = None
     firmware_update_check: bool | None = None
+    system_update_check: bool | None = None
     firmware_keep_latest_only: bool | None = None
     news_enabled: bool | None = None
     news_stats_enabled: bool | None = None
@@ -112,6 +114,7 @@ def _to_response(settings_row: AppSettings) -> AppSettingsResponse:
         mcp_write_enabled=settings_row.mcp_write_enabled,
         firmware_auto_import=settings_row.firmware_auto_import,
         firmware_update_check=settings_row.firmware_update_check,
+        system_update_check=settings_row.system_update_check,
         firmware_keep_latest_only=settings_row.firmware_keep_latest_only,
         news_enabled=settings_row.news_enabled,
         news_stats_enabled=settings_row.news_stats_enabled,
@@ -169,6 +172,7 @@ async def update_app_settings(
             detail={"code": "invalid_tara_range", "message": "spool_full_tara_min_g must be <= spool_full_tara_max_g"},
         )
     was_pruning = bool(settings_row.firmware_keep_latest_only)
+    system_check_before = bool(settings_row.system_update_check)
     for key, value in update_data.items():
         setattr(settings_row, key, value)
 
@@ -178,6 +182,11 @@ async def update_app_settings(
         from app.services.firmware_service import prune_firmware
 
         await prune_firmware(db)
+
+    if bool(settings_row.system_update_check) != system_check_before:
+        from app.api.v1.system import _reset_version_cache_age
+
+        _reset_version_cache_age()
 
     response_cache.delete("app_settings_public")
 

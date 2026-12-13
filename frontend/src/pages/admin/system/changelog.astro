@@ -28,34 +28,64 @@ import AdminHeader from '../../../components/AdminHeader.astro'
     import { initI18n, getLang, t } from '../../../lib/i18n'
     import changelogData from '../../../changelog.json'
     import { escapeHtml } from '../../../lib/extra-fields'
-    import { FIRMWARE_RELEASES_URL, loadFirmwareChangelog, renderChangeRows, renderVersionNotes, pickChanges } from '../../../lib/changelog-view'
+    import { api } from '../../../lib/api'
+    import { FIRMWARE_RELEASES_URL, loadFirmwareChangelog, renderChangeRows, renderVersionNotes, pickChanges, newerVersions, renderUpdateIntro, renderVersionBadge } from '../../../lib/changelog-view'
 
     await initI18n()
 
     const lang = getLang() || 'en'
     const container = document.getElementById('changelog-container')!
 
-    for (const version of changelogData.versions) {
-      const changes = pickChanges(version.changes as Record<string, { type: string; text: string }[]>, lang)
+    interface VersionCheck { installed_version?: string; latest_version?: string | null; update_available?: boolean }
+    interface UpstreamVersion { version: string; date: string | null; changes: Record<string, { type: string; text: string }[]> }
 
+    function makeCard(version: UpstreamVersion, badge: string, isNew: boolean): HTMLElement {
       const card = document.createElement('div')
       card.className = 'fm-card fm-section'
+      card.dataset.version = version.version
+      if (isNew) card.style.borderLeft = '4px solid var(--accent, #6366f1)'
 
       const header = document.createElement('header')
       header.className = 'fm-section-header'
       header.innerHTML = `
-        <h2>v${escapeHtml(version.version)}</h2>
-        <span style="font-size: 0.85rem; color: var(--text-muted);">${escapeHtml(version.date)}</span>
+        <h2>v${escapeHtml(version.version)}<span class="fm-version-badge">${badge}</span></h2>
+        <span style="font-size: 0.85rem; color: var(--text-muted);">${escapeHtml(version.date || '')}</span>
       `
 
       const list = document.createElement('div')
       list.className = 'fm-section-body'
-      list.innerHTML = renderChangeRows(changes, lang)
+      list.innerHTML = renderChangeRows(pickChanges(version.changes, lang), lang)
 
       card.appendChild(header)
       card.appendChild(list)
-      container.appendChild(card)
+      return card
     }
+
+    for (const version of changelogData.versions) container.appendChild(makeCard(version as UpstreamVersion, '', false))
+
+    async function loadUpdateInfo() {
+      const versionCheck = await api.get<VersionCheck>('/admin/system/version-check').catch(() => null)
+      const installed = versionCheck?.installed_version || ''
+      if (installed) {
+        const own = [...container.children].find(el => (el as HTMLElement).dataset.version === installed)
+        const slot = own?.querySelector('.fm-version-badge')
+        if (slot) slot.innerHTML = renderVersionBadge(t('changelog.installed'), false)
+      }
+      if (!versionCheck?.update_available || !versionCheck.latest_version || !installed) return
+      const upstream = await api.get<{ versions: UpstreamVersion[]; stale: boolean }>(`/admin/system/changelog/upstream?version=${encodeURIComponent(versionCheck.latest_version)}`).catch(() => null)
+      const fresh = newerVersions(upstream?.versions || [], installed, versionCheck.latest_version)
+      const box = document.createElement('div')
+      box.innerHTML = renderUpdateIntro(
+        { installed, latest: versionCheck.latest_version },
+        {
+          title: t('changelog.updateTitle'),
+          intro: t('changelog.updateIntro'),
+          unavailable: fresh.length ? undefined : t('changelog.updateNotesUnavailable'),
+        },
+      )
+      container.prepend(box, ...fresh.map(version => makeCard(version, renderVersionBadge(t('changelog.notInstalled'), true), true)))
+    }
+    void loadUpdateInfo().catch(() => {})
 
     // Tabs: roving tabindex, arrow keys, deep link #firmware
     const tabs = ['filaman', 'firmware'] as const

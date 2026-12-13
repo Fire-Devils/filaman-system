@@ -56,6 +56,10 @@ class AppSettings(Base, TimestampMixin):
     firmware_update_check: Mapped[bool] = mapped_column(
         Boolean, default=True, server_default=sa_true(), nullable=False
     )
+    # Check GitHub for new FilaMan versions (update hint on the admin page).
+    system_update_check: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=sa_true(), nullable=False
+    )
     # Keep only the current and the latest other ESP firmware per project.
     firmware_keep_latest_only: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     # Show news from the FilaMan-DB (fetched live, rules checked locally).

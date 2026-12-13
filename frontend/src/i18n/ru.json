@@ -1761,6 +1761,9 @@
     "settingsGroupDisplay": "Отображение",
     "settingsGroupRfid": "RFID и этикетки",
     "settingsGroupScale": "Весы и вес",
+    "settingsGroupUpdates": "Обновления",
+    "systemUpdateCheck": "Автоматически проверять обновления FilaMan",
+    "systemUpdateCheckHint": "Регулярно запрашивает у GitHub, вышла ли новая версия FilaMan. У прошивки весов есть собственная настройка на странице устройств.",
     "settingsGroupIntegrations": "Интеграции",
     "settingsGroupMaterials": "Материалы",
     "settingsJumpMenu": "Разделы настроек",
@@ -1896,7 +1899,12 @@
     "firmwarePopupTitle": "Весы обновлены",
     "firmwareUpdated": "{name} обновлены до версии {version}",
     "firmwareUpdatedMany": "{name} обновлены до версии {version}",
-    "firmwareViewAll": "Все изменения прошивки"
+    "firmwareViewAll": "Все изменения прошивки",
+    "updateTitle": "Доступно обновление: v{latest}",
+    "updateIntro": "У вас установлена v{installed}. Эти версии новые:",
+    "notInstalled": "Ещё не установлена",
+    "installed": "Установлена",
+    "updateNotesUnavailable": "Не удалось загрузить описание изменений новой версии."
   },
   "display": {
     "title": "Вид слотов",
