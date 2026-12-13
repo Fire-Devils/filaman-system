@@ -55,6 +55,10 @@ SLOTS_PER_AMS = 4
 AMS_3H_ID_BASE = 32
 AMS_3H_ID_END = 40
 AMS_3H_SLOTS = 9
+# P3C: one AMS 3P (type 7) in the same id range, numbered from 33, with 7 bays;
+# its 7 external inputs are 249–255 (Ext = 256 - id).
+AMS_3P_ID_BASE = 33
+AMS_3P_SLOTS = 7
 H3C_EXTERNAL_MIN = 247
 # Klipper-style printers (Moonraker plugin) report one slot per toolhead
 # (slot_kind "toolhead", slot_index "0-N"). They form one unit of their own;
@@ -67,8 +71,8 @@ EXTRUDER_SIDES = {0: "right", 1: "left"}
 _DRY_STATUS_ACTIVE = {1, 2, 3, 4}  # checking, drying, cooling, stopping
 # Which hardware a unit is. The same ``info`` field carries it in bits 0–3
 # (BambuStudio DevAmsType: 1 AMS, 2 AMS Lite, 3 N3F, 4 N3S, 5 AMS Lite on N9).
-AMS_MODELS = ("ams", "ams_lite", "ams_2_pro", "ams_ht", "ams_3h")
-_AMS_MODEL_BY_INFO_TYPE = {1: "ams", 2: "ams_lite", 3: "ams_2_pro", 4: "ams_ht", 5: "ams_lite", 6: "ams_3h"}
+AMS_MODELS = ("ams", "ams_lite", "ams_2_pro", "ams_ht", "ams_3h", "ams_3p")
+_AMS_MODEL_BY_INFO_TYPE = {1: "ams", 2: "ams_lite", 3: "ams_2_pro", 4: "ams_ht", 5: "ams_lite", 6: "ams_3h", 7: "ams_3p"}
 # The module names from ``get_version`` ("n3f/0"), as Bambuddy passes them on in ``module_type``.
 _AMS_MODEL_BY_MODULE = {"ams": "ams", "n3f": "ams_2_pro", "n3s": "ams_ht"}
 
@@ -307,7 +311,9 @@ def normalize_hex_color(value: Any, default: str = DEFAULT_EMPTY_COLOR) -> str:
     return default
 
 
-def ams_letter(ams_id: int) -> str:
+def ams_letter(ams_id: int, model: str | None = None) -> str:
+    if model == "ams_3p" and AMS_3H_ID_BASE <= ams_id < AMS_3H_ID_END:
+        return chr(ord("A") + max(ams_id - AMS_3P_ID_BASE, 0))
     if AMS_3H_ID_BASE <= ams_id < AMS_3H_ID_END:
         return chr(ord("A") + ams_id - AMS_3H_ID_BASE)
     return chr(ord("A") + ams_id) if 0 <= ams_id < 26 else str(ams_id)
@@ -372,7 +378,7 @@ def ams_model(unit: dict[str, Any] | None) -> str | None:
     return _AMS_MODEL_BY_INFO_TYPE.get(bits & 0xF)
 
 
-def ams_label(ams_id: int, kind: str) -> str:
+def ams_label(ams_id: int, kind: str, model: str | None = None) -> str:
     if kind == "toolhead":
         return "Toolheads"
     if kind == "external":
@@ -380,7 +386,7 @@ def ams_label(ams_id: int, kind: str) -> str:
     if kind == "ams_ht":
         n = ams_id - AMS_HT_ID_BASE + 1 if ams_id >= AMS_HT_ID_BASE else ams_id + 1
         return f"HT{n}"
-    return f"AMS {ams_letter(ams_id)}"
+    return f"AMS {ams_letter(ams_id, model)}"
 
 
 def _h3c_external_number(slot: int) -> int:
@@ -392,14 +398,14 @@ def _h3c_external_number(slot: int) -> int:
     return 256 - slot
 
 
-def slot_label(ams_id: int, slot: int, kind: str) -> str:
+def slot_label(ams_id: int, slot: int, kind: str, model: str | None = None) -> str:
     if kind == "toolhead":
         return f"T{slot + 1}"
     if kind == "ams_ht":
         return ams_label(ams_id, kind)
     if kind == "external":
         return f"Ext{slot + 1}"  # dual-extruder printers report several external trays
-    return f"{ams_letter(ams_id)}{slot + 1}"
+    return f"{ams_letter(ams_id, model)}{slot + 1}"
 
 
 def parse_slot_index(slot: PrinterSlot) -> tuple[int, int]:
@@ -1181,6 +1187,7 @@ def _merge_slot(
     kind: str,
     live: dict[str, Any] | None,
     fm: dict[str, Any] | None,
+    model: str | None = None,
 ) -> dict[str, Any]:
     live = live or {}
     fm = fm or {}
@@ -1204,7 +1211,7 @@ def _merge_slot(
     return {
         "ams_id": ams_id,
         "slot": slot_no,
-        "label": slot_label(ams_id, slot_no, kind),
+        "label": slot_label(ams_id, slot_no, kind, model),
         "empty": empty,
         "active": bool(live.get("active", False)),
         "extruder": None,
@@ -1356,23 +1363,30 @@ def build_printer_display(
         kind = unit["kind"]
         slot_nos = unit.pop("_slot_nos")
         if kind == "ams":
-            is_3h = AMS_3H_ID_BASE <= ams_id < AMS_3H_ID_END
-            slot_nos |= set(range(AMS_3H_SLOTS if is_3h else SLOTS_PER_AMS))
+            in_3h_range = AMS_3H_ID_BASE <= ams_id < AMS_3H_ID_END
+            if in_3h_range and unit.get("model") == "ams_3p":
+                bays = AMS_3P_SLOTS
+            elif in_3h_range:
+                bays = AMS_3H_SLOTS
+            else:
+                bays = SLOTS_PER_AMS
+            slot_nos |= set(range(bays))
         elif not slot_nos:
             slot_nos = {0}
-        unit["label"] = ams_label(ams_id, kind)
+        unit["label"] = ams_label(ams_id, kind, unit.get("model"))
         if kind == "ams_ht":
             ht_live, ht_fm = _pick_ht_sources(ams_id, slot_nos, live_slots, fm_slots)
             unit["slots"] = [_merge_slot(ams_id, 0, kind, ht_live, ht_fm)]
         else:
             unit["slots"] = [
-                _merge_slot(ams_id, n, kind, live_slots.get((ams_id, n)), fm_slots.get((ams_id, n)))
+                _merge_slot(ams_id, n, kind, live_slots.get((ams_id, n)), fm_slots.get((ams_id, n)), unit.get("model"))
                 for n in sorted(slot_nos)
             ]
         if kind == "external" and len(unit["slots"]) == 1:
             unit["slots"][0]["label"] = "Ext"  # single holder: no numbering
         elif kind == "external" and any(s["slot"] >= H3C_EXTERNAL_MIN for s in unit["slots"]):
-            # H3C: nine inputs, numbered like Bambu Studio (input 255 = Ext1 ... 247 = Ext9).
+            # H3C/P3C: numbered like Bambu Studio (input 255 = Ext1 ... 247 = Ext9 / 249 = Ext7).
+            # Only the inputs the printer reports exist (247..255 on H3C, 249..255 on P3C).
             for s in unit["slots"]:
                 s["label"] = f"Ext{_h3c_external_number(s['slot'])}"
             unit["slots"].sort(key=lambda s: _h3c_external_number(s["slot"]))

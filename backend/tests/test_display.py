@@ -1783,3 +1783,42 @@ def test_ams_3h_stored_slots_without_live_data_have_nine_bays():
     out = build_printer_display(_P(name="H3C"), fm, None)
     ams = next(u for u in out["ams"] if u["ams_id"] == 32)
     assert [s["label"] for s in ams["slots"]] == [f"A{n}" for n in range(1, 10)]
+
+
+def _p3c_raw():
+    trays = [{"id": str(n), "tray_type": "PLA", "tray_color": "FF0000FF"} for n in range(7)]
+    return {
+        "connected": True,
+        "gcode_state": "IDLE",
+        "ams": {"ams": [{"id": "33", "info": "140001007", "tray": trays}]},
+        "vt_tray": [{"id": str(v)} for v in range(249, 256)],
+        "extruder_slots": {},
+        "active_extruder": 0,
+    }
+
+
+def test_p3c_ams_3p_model_bays_and_unit_letter():
+    live = normalize_driver_state(_p3c_raw())
+    unit = next(u for u in live["ams"] if u["ams_id"] == 33)
+    assert unit["model"] == "ams_3p"
+    out = build_printer_display(_P(name="P3C"), {}, _p3c_raw())
+    ams = next(u for u in out["ams"] if u["ams_id"] == 33)
+    assert ams["label"] == "AMS A"
+    assert [s["label"] for s in ams["slots"]] == [f"A{n}" for n in range(1, 8)]
+
+
+def test_p3c_external_inputs_ext1_to_ext7():
+    out = build_printer_display(_P(name="P3C"), {}, _p3c_raw())
+    ext = next(u for u in out["ams"] if u["kind"] == "external")
+    assert [s["label"] for s in ext["slots"]] == [f"Ext{n}" for n in range(1, 8)]
+    by_label = {s["label"]: s["slot"] for s in ext["slots"]}
+    assert by_label["Ext1"] == 1  # input 255
+    assert by_label["Ext7"] == 249
+
+
+def test_ams_3p_stored_slots_without_live_data_have_seven_bays():
+    from app.services.display_service import ams_label, ams_letter
+
+    assert ams_letter(33, "ams_3p") == "A"
+    assert ams_label(34, "ams", "ams_3p") == "AMS B"
+    assert ams_letter(33) == "B"  # unknown model keeps the H3C numbering

@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "improvement", "text": "Bambu Lab P3C: Die Druckerseite und die Anzeige zeigen das AMS 3P mit sieben Fächern und die sieben externen Eingänge." }
+        ],
+        "en": [
+          { "type": "improvement", "text": "Bambu Lab P3C: The printer page and the display show the AMS 3P with seven bays and the seven external inputs." }
+        ]
+      }
+    },
+    {
       "version": "3.10.1",
       "date": "",
       "changes": {
