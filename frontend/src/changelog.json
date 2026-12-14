@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "fix", "text": "Druckjobs: Der Status (z. B. „Offen“) bricht in der Tabelle nicht mehr mitten im Wort um." }
+        ],
+        "en": [
+          { "type": "fix", "text": "Print jobs: The status (e.g. \u201cOpen\u201d) no longer breaks mid-word in the table." }
+        ]
+      }
+    },
+    {
       "version": "3.11.1",
       "date": "",
       "changes": {
