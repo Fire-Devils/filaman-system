@@ -355,12 +355,52 @@ async def test_unauthenticated_and_non_session_are_refused(client, db_session):
     from app.api.v1.support import support_user
     from app.core.security import Principal
 
-    for principal in (Principal(auth_type="api_key", user_id=1), Principal(auth_type="device", device_id=1)):
+    for principal in (Principal(auth_type="api_key"), Principal(auth_type="device", device_id=1)):
         request = Request({"type": "http", "headers": [], "state": {}})
         request.state.principal = principal
         with pytest.raises(HTTPException) as exc:
             await support_user(request, db_session)
         assert exc.value.status_code == 403
+
+
+async def _api_key_headers(db_session, user_id):
+    from app.core.security import generate_token_secret, hash_token
+    from app.models import UserApiKey
+
+    secret = generate_token_secret()
+    key = UserApiKey(user_id=user_id, name="app", key_hash=hash_token(secret))
+    db_session.add(key)
+    await db_session.commit()
+    await db_session.refresh(key)
+    return {"Authorization": f"ApiKey uak.{key.id}.{secret}"}
+
+
+@pytest.mark.asyncio
+async def test_user_api_key_can_use_support(client, viewer_user, admin_user, db_session, fake):
+    headers = await _api_key_headers(db_session, viewer_user.id)
+    assert (await client.get(f"{BASE}/status", headers=headers)).status_code == 200
+    body = {"type": "feedback", "title": "Per API-Key", "body": "Ticket aus der App per API-Key.", "logs_confirmed": True}
+    resp = await client.post(f"{BASE}/tickets", data={"payload": json.dumps(body)}, headers=headers)
+    assert resp.status_code == 201, resp.text
+    ticket_id = resp.json()["id"]
+    assert len(fake.requests) == 1
+    other = await _api_key_headers(db_session, admin_user.id)  # foreign ticket: 404, even for admins
+    assert (await client.get(f"{BASE}/tickets/{ticket_id}", headers=other)).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_device_principal_refused_by_support_user(db_session):
+    from fastapi import HTTPException
+    from starlette.requests import Request
+
+    from app.api.v1.support import support_user
+    from app.core.security import Principal
+
+    request = Request({"type": "http", "headers": [], "state": {}})
+    request.state.principal = Principal(auth_type="device", device_id=1)
+    with pytest.raises(HTTPException) as exc:
+        await support_user(request, db_session)
+    assert exc.value.status_code == 403
 
 
 @pytest.mark.asyncio
