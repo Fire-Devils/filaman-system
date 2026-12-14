@@ -389,6 +389,21 @@ async def test_user_api_key_can_use_support(client, viewer_user, admin_user, db_
 
 
 @pytest.mark.asyncio
+async def test_scoped_api_key_refused_by_support_user(db_session, viewer_user):
+    from fastapi import HTTPException
+    from starlette.requests import Request
+
+    from app.api.v1.support import support_user
+    from app.core.security import Principal
+
+    request = Request({"type": "http", "headers": [], "state": {}})
+    request.state.principal = Principal(auth_type="api_key", user_id=viewer_user.id, scopes=["spools:read"])
+    with pytest.raises(HTTPException) as exc:
+        await support_user(request, db_session)
+    assert exc.value.status_code == 403
+
+
+@pytest.mark.asyncio
 async def test_device_principal_refused_by_support_user(db_session):
     from fastapi import HTTPException
     from starlette.requests import Request
