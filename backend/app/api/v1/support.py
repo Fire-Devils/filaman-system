@@ -30,10 +30,13 @@ MAX_PAYLOAD_CHARS = 200_000
 
 
 async def support_user(request: Request, db: DBSession) -> User:
-    """Active user behind a web session or a user API key; devices are refused (403, not 401)."""
+    """Active user behind a web session or an unrestricted user API key; scoped keys and devices get 403 (not 401)."""
     principal = await require_auth(request)
     msg = "Support requires a user login or a user API key"
     if principal.auth_type not in ("session", "api_key") or principal.user_id is None:
+        raise svc.error(403, "support_session_required", msg)
+    if principal.auth_type == "api_key" and principal.scopes is not None:
+        # Scoped keys (e.g. read-only MCP keys) must not send tickets with logs.
         raise svc.error(403, "support_session_required", msg)
     user = await db.get(User, principal.user_id)
     if user is None or not user.is_active:
