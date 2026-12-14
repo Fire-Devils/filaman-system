@@ -1725,6 +1725,13 @@ html[data-theme="light"] .pc-print-prompt-age:not(.is-expiring) {
   gap: 6px;
 }
 
+/* Status pills in table cells must never break mid-word (e.g. "Offe|n"). */
+.fm-table td .fm-pill {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
 /* Spool moisture badge */
 .fm-moisture-badge {
   display: inline-flex;
