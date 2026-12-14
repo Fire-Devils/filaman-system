@@ -64,7 +64,7 @@ export const handbookTargets = {
   slicerLink: { de: '22-Druckjobs#223-slicer-link', en: '22-Print-Jobs#223-slicer-link' },
 
   analytics: { de: '23-Analyse', en: '23-Analytics' },
-  amsView: { de: '26-Ams-Ansicht', en: '26-Ams-View' },
+  amsView: { de: '26-Slot-Ansicht', en: '26-Slot-View' },
 
   filamentDb: { de: '18-Filamandb#187-banner-mit-filaman-db-verbinden-und-infoseite', en: '18-Filamandb#187-connect-to-filaman-db-banner-and-info-page' },
   fdbSubmissions: { de: '27-Filaman-Db-Community#275-meine-einreichungen', en: '27-Filaman-Db-Community#275-my-submissions' },

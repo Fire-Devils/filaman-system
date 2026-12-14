@@ -39,7 +39,7 @@ describe('getHandbookUrl routes', () => {
     ['/news', 'de', `${base}/Docs/De/32-Neuigkeiten`],
     ['/news', 'en', `${base}/Docs/En/32-News`],
     ['/printers/5', 'en', `${base}/Docs/En/09-Printers#printer-settings-and-slicer-profiles`],
-    ['/display', 'de', `${base}/Docs/De/26-Ams-Ansicht`],
+    ['/display', 'de', `${base}/Docs/De/26-Slot-Ansicht`],
     ['/', 'en', `${base}/Docs/En/04-Dashboard`],
   ])('%s (%s)', (pathname, lang, url) => {
     expect(getHandbookUrl({ pathname, lang })).toBe(url)
