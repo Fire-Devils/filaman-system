@@ -1,7 +1,7 @@
 """Support tickets of the logged-in user (contract: docs/support-messages.md).
 
-Every endpoint is for a logged-in *user session* only (no API key, no device) and
-strictly limited to the user's own tickets: foreign ids are 404, also for admins.
+Every endpoint is for a logged-in *user* (web session or a user's API key, e.g. the
+mobile app; no device) and strictly limited to the user's own tickets: foreign ids are 404, also for admins.
 Authorization is always a dependency (``support_user`` / ``AdminSupportUser``).
 Errors of the FilaMan-DB are never passed on as 401 (that would log the user out).
 """
@@ -30,13 +30,14 @@ MAX_PAYLOAD_CHARS = 200_000
 
 
 async def support_user(request: Request, db: DBSession) -> User:
-    """Logged-in user of a browser session; API keys and devices are refused (403, not 401)."""
+    """Active user behind a web session or a user API key; devices are refused (403, not 401)."""
     principal = await require_auth(request)
-    if principal.auth_type != "session" or principal.user_id is None:
-        raise svc.error(403, "support_session_required", "Support is only available in the signed-in web interface")
+    msg = "Support requires a user login or a user API key"
+    if principal.auth_type not in ("session", "api_key") or principal.user_id is None:
+        raise svc.error(403, "support_session_required", msg)
     user = await db.get(User, principal.user_id)
     if user is None or not user.is_active:
-        raise svc.error(403, "support_session_required", "Support is only available in the signed-in web interface")
+        raise svc.error(403, "support_session_required", msg)
     return user
 
 

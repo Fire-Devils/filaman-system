@@ -5,9 +5,11 @@
       "date": "",
       "changes": {
         "de": [
+          { "type": "improvement", "text": "Support: Funktioniert jetzt auch mit einem API-Key, z. B. aus der FilaMan-App." },
           { "type": "fix", "text": "Druckjobs: Der Status (z. B. „Offen“) bricht in der Tabelle nicht mehr mitten im Wort um." }
         ],
         "en": [
+          { "type": "improvement", "text": "Support: Now also works with an API key, e.g. from the FilaMan app." },
           { "type": "fix", "text": "Print jobs: The status (e.g. \u201cOpen\u201d) no longer breaks mid-word in the table." }
         ]
       }
