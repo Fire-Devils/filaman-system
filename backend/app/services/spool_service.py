@@ -81,7 +81,7 @@ class SpoolService:
             .where(Spool.id == spool_id)
             .options(
                 selectinload(Spool.filament).selectinload(Filament.manufacturer),
-                selectinload(Spool.status),
+                selectinload(Spool.status), selectinload(Spool.location),
             )
         )
         return result.scalar_one_or_none()
@@ -285,7 +285,7 @@ class SpoolService:
                 .where(self._rfid_filter(rfid_uid))
                 .options(
                     selectinload(Spool.filament).selectinload(Filament.manufacturer),
-                    selectinload(Spool.status),
+                    selectinload(Spool.status), selectinload(Spool.location),
                 )
                 .limit(1)
             )
@@ -298,7 +298,7 @@ class SpoolService:
                 .where(Spool.external_id == external_id)
                 .options(
                     selectinload(Spool.filament).selectinload(Filament.manufacturer),
-                    selectinload(Spool.status),
+                    selectinload(Spool.status), selectinload(Spool.location),
                 )
             )
             return result.scalar_one_or_none()
@@ -1308,7 +1308,7 @@ class SpoolService:
             .where(Spool.id.in_(spool_ids))
             .options(
                 selectinload(Spool.filament).selectinload(Filament.manufacturer),
-                selectinload(Spool.status),
+                selectinload(Spool.status), selectinload(Spool.location),
             )
         )
         spools = {s.id: s for s in result.scalars().unique().all()}
@@ -1367,6 +1367,8 @@ class SpoolService:
             meta=meta,
             changes=changes,
         )
+        # A drying run ends the resealed state.
+        spool.resealed = False
         if commit:
             await self.db.commit()
         return event
@@ -1393,6 +1395,11 @@ class SpoolService:
             from_location_id=from_location_id,
             to_location_id=to_location_id,
         )
+        # Loading into a printer/AMS slot ends the resealed state.
+        if spool.resealed and to_location_id is not None:
+            target = await self.db.get(Location, to_location_id)
+            if target is not None and target.is_driver_managed:
+                spool.resealed = False
         if commit:
             await self.db.commit()
         return event

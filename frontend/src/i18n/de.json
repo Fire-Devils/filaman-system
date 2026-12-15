@@ -1273,6 +1273,9 @@
     "confirmDelete": "Möchtest du den Standort {name} wirklich löschen?",
     "typeManagedHint": "Dieser AMS-Slot wird von einem Druckertreiber verwaltet. Der Typ kann nicht geändert werden.",
     "identifierManaged": "Diesen Kennzeichner setzt der Druckertreiber.",
+    "airtight": "Luftdicht (Vakuumbeutel, Trockenbox)",
+    "airtightHint": "Spulen hier bekommen keinen Feuchte-Hinweis.",
+    "airtightBadge": "Luftdicht",
     "type": "Typ",
     "driverManaged": "Treiberverwaltet",
     "typeNone": "Kein Typ",
@@ -3158,7 +3161,13 @@
     "bulkError": "Die Spulen konnten nicht als getrocknet markiert werden.",
     "dashboardTitle": "Trocknen empfohlen",
     "dashboardOk": "Keine Spule muss gerade getrocknet werden",
-    "daysShort": "Tage"
+    "daysShort": "Tage",
+    "resealed": "Wieder verschlossen",
+    "resealedHint": "Wieder eingeschweißt (Vakuumbeutel). Kein Feuchte-Hinweis, bis die Spule getrocknet oder in einen Drucker geladen wird.",
+    "markResealed": "Als wieder verschlossen markieren",
+    "unseal": "Verschluss aufheben",
+    "bulkMarkResealed": "Als wieder verschlossen markieren",
+    "resealError": "Wieder verschlossen speichern fehlgeschlagen."
   },
   "spoolLink": {
     "detected": "Unbekannter RFID-Tag für {filament} in {where} erkannt",

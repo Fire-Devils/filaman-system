@@ -1273,6 +1273,9 @@
     "confirmDelete": "¿Seguro que quieres eliminar {name}?",
     "typeManagedHint": "Esta ranura AMS la gestiona un controlador de impresora. No se puede cambiar su tipo.",
     "identifierManaged": "El controlador de la impresora establece este identificador.",
+    "airtight": "Hermético (bolsa de vacío, caja seca)",
+    "airtightHint": "Las bobinas almacenadas aquí no reciben aviso de humedad.",
+    "airtightBadge": "Hermético",
     "type": "Tipo",
     "driverManaged": "Gestionada por controlador",
     "typeNone": "Sin tipo",
@@ -3158,7 +3161,13 @@
     "bulkError": "No se pudieron marcar las bobinas como secadas.",
     "dashboardTitle": "Se recomienda secar",
     "dashboardOk": "Ninguna bobina necesita secado ahora mismo",
-    "daysShort": "Días"
+    "daysShort": "Días",
+    "resealed": "Resellada",
+    "resealedHint": "Vuelta a sellar en una bolsa de vacío. Sin aviso de humedad hasta que la bobina se seque o se cargue en una impresora.",
+    "markResealed": "Marcar como resellada",
+    "unseal": "Quitar sellado",
+    "bulkMarkResealed": "Marcar como resellada",
+    "resealError": "No se pudo guardar el estado de resellada."
   },
   "spoolLink": {
     "detected": "Etiqueta RFID desconocida detectada para {filament} en {where}",

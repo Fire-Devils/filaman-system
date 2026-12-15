@@ -1273,6 +1273,9 @@
     "confirmDelete": "Weet je zeker dat je {name} wilt verwijderen?",
     "typeManagedHint": "Dit AMS-slot wordt door een printerdriver beheerd. Het type kan niet worden gewijzigd.",
     "identifierManaged": "De printerdriver stelt deze identifier in.",
+    "airtight": "Luchtdicht (vacuümzak, droogbox)",
+    "airtightHint": "Voor spoelen die hier liggen verschijnt geen vochtmelding.",
+    "airtightBadge": "Luchtdicht",
     "type": "Type",
     "driverManaged": "Door driver beheerd",
     "typeNone": "Geen type",
@@ -3158,7 +3161,13 @@
     "bulkError": "De spoelen konden niet als gedroogd worden gemarkeerd.",
     "dashboardTitle": "Drogen aanbevolen",
     "dashboardOk": "Op dit moment hoeft geen spoel te worden gedroogd",
-    "daysShort": "Dagen"
+    "daysShort": "Dagen",
+    "resealed": "Opnieuw verzegeld",
+    "resealedHint": "Opnieuw verzegeld in een vacuümzak. Geen vochtmelding totdat de spoel is gedroogd of in een printer is geladen.",
+    "markResealed": "Als opnieuw verzegeld markeren",
+    "unseal": "Openen",
+    "bulkMarkResealed": "Als opnieuw verzegeld markeren",
+    "resealError": "De status opnieuw verzegeld kon niet worden opgeslagen."
   },
   "spoolLink": {
     "detected": "Onbekende RFID-tag gedetecteerd voor {filament} in {where}",

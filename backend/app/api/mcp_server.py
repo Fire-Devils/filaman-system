@@ -302,6 +302,7 @@ _SPOOL_FIELDS = {
     "empty_spool_weight_g": {"type": "number", "minimum": 0},
     "remaining_weight_g": {"type": "number", "minimum": 0, "description": "Net filament weight left"},
     "is_refill": {"type": "boolean", "description": "Refill: filament without its own spool (informational only)"},
+    "resealed": {"type": "boolean", "description": "Re-sealed in a vacuum bag: no moisture status until dried or loaded into a printer"},
 }
 
 _CUSTOM_FIELDS = {
@@ -522,6 +523,7 @@ TOOLS: tuple[Tool, ...] = (
                 "name": {"type": "string", "minLength": 1},
                 "identifier": {"type": ["string", "null"]},
                 "location_type": {"type": ["string", "null"], "maxLength": 50},
+                "airtight": {"type": "boolean"},
             }),
         }, ["location_id", "fields"]),
         _update_location,
@@ -662,8 +664,9 @@ TOOLS: tuple[Tool, ...] = (
             "name": {"type": "string", "minLength": 1},
             "identifier": {"type": "string"},
             "location_type": {"type": "string", "maxLength": 50},
+            "airtight": {"type": "boolean"},
         }, ["name"]),
-        _post("/locations", "name", "identifier", "location_type"),
+        _post("/locations", "name", "identifier", "location_type", "airtight"),
         write=True,
     ),
     Tool(

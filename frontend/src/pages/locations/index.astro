@@ -109,6 +109,13 @@ import Layout from '../../layouts/Layout.astro'
           />
           <p id="location-identifier-hint" class="hidden" style="margin: 6px 0 0; color: var(--text-muted); font-size: 0.8rem;"></p>
         </div>
+        <div>
+          <label class="fm-label" style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+            <input type="checkbox" id="location-airtight" class="fm-checkbox" />
+            <span data-i18n="locations.airtight">Airtight (vacuum bag, dry box)</span>
+          </label>
+          <p style="margin: 6px 0 0; color: var(--text-muted); font-size: 0.8rem;" data-i18n="locations.airtightHint">Spools stored here get no moisture hint.</p>
+        </div>
         <div id="modal-error" class="fm-alert-error hidden" role="alert"></div>
     </form>
   </FormDialog>
@@ -194,7 +201,7 @@ import Layout from '../../layouts/Layout.astro'
     const formState = bindFormState(modalForm, document.getElementById('modal-submit') as HTMLButtonElement)
     const formDialog = bindFormDialog(document.getElementById('modal-container') as HTMLDialogElement, { canClose: () => !formState.busy })
 
-    interface LocationRecord { id: number; name: string; identifier: string | null; location_type: string | null; custom_fields?: Record<string, unknown> | null; spool_count: number }
+    interface LocationRecord { id: number; name: string; identifier: string | null; location_type: string | null; airtight?: boolean; custom_fields?: Record<string, unknown> | null; spool_count: number }
     interface ActiveDevice { id: number; name: string; ip_address: string | null }
     interface BulkResult { updated: number[]; deleted: number[]; skipped: number[]; not_found: number[] }
     const dialogs = window as unknown as {
@@ -447,7 +454,7 @@ import Layout from '../../layouts/Layout.astro'
           <td style="padding: 12px; text-align: center;" onclick="event.stopPropagation()">
             <input type="checkbox" class="fm-checkbox bulk-checkbox" data-location-id="${loc.id}" aria-label="${escapeHtml(t('locations.selectLocation', { name: loc.name }))}" ${selectedIds.has(loc.id) ? 'checked' : ''} />
           </td>
-          <td class="col-name" style="padding: 12px; font-weight: 500;">${escapeHtml(loc.name)}</td>
+          <td class="col-name" style="padding: 12px; font-weight: 500;">${escapeHtml(loc.name)}${loc.airtight ? ` <span class="fm-badge" title="${escapeHtml(t('locations.airtight'))}" style="margin-left: 6px; font-size: 0.7rem; padding: 1px 6px; border-radius: 999px; background: var(--bg-muted, rgba(128,128,128,.18)); color: var(--text-muted);">${escapeHtml(t('locations.airtightBadge'))}</span>` : ''}</td>
           <td class="col-type" style="padding: 12px; color: var(--text-muted);">${escapeHtml(loc.location_type || '-')}</td>
           <td class="col-driver_managed" style="padding: 12px; color: var(--text-muted);">${t(managed ? 'common.yes' : 'common.no')}</td>
           <td class="col-identifier" style="padding: 12px; color: var(--text-muted); font-family: monospace; font-size: 0.85rem;">${escapeHtml(loc.identifier || '-')}</td>
@@ -533,6 +540,7 @@ import Layout from '../../layouts/Layout.astro'
       idInput.value = location ? String(location.id) : ''
       nameInput.value = location?.name ?? ''
       identifierInput.value = location?.identifier ?? ''
+      ;(document.getElementById('location-airtight') as HTMLInputElement).checked = Boolean(location?.airtight)
       // A single selected type is the default for a new location.
       const filter = filterController.getValue('type')
       const filterType = filter?.type === 'multi' && filter.values.length === 1
@@ -571,7 +579,12 @@ import Layout from '../../layouts/Layout.astro'
       normalizeWriteIn('location')
       if (!modalForm.reportValidity()) return
 
-      const data = { name, identifier, location_type: readTypePicker('location') }
+      const data = {
+        name,
+        identifier,
+        location_type: readTypePicker('location'),
+        airtight: (document.getElementById('location-airtight') as HTMLInputElement).checked,
+      }
       formState.setBusy(true)
       submitBtn.textContent = t('common.saving')
       

@@ -137,3 +137,10 @@ def test_naive_datetimes_are_treated_as_utc():
         now=NOW,
     )
     assert result["days_exposed"] == 5
+
+
+def test_airtight_returns_none():
+    assert (
+        compute_moisture("opened", "PA", None, NOW - timedelta(days=99), None, NOW, airtight=True)
+        is None
+    )

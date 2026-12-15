@@ -7,6 +7,8 @@
         "de": [
           { "type": "feature", "text": "Fünf neue Sprachen: Italienisch, Spanisch, Niederländisch, Polnisch und Tschechisch. Auswahl unter Einstellungen → Sprache." },
           { "type": "feature", "text": "Dashboard: Die vier Kennzahlen oben (Spulen, Filamente, Fast leer & leer, Einkaufswert) lassen sich unter „Anpassen“ einzeln ausblenden." },
+          { "type": "feature", "text": "Lagerorte lassen sich als luftdicht markieren (Vakuumbeutel, Trockenbox). Spulen dort zeigen keinen Feuchte-Hinweis." },
+          { "type": "feature", "text": "Spulen lassen sich als wieder verschlossen markieren (Vakuumbeutel), auch für mehrere auf einmal. Sie zeigen dann keinen Feuchte-Hinweis, bis sie getrocknet oder in einen Drucker geladen werden." },
           { "type": "fix", "text": "Druckjobs und Projekte: Ein Name nur aus Leerzeichen wird abgelehnt, statt als leerer Name gespeichert zu werden." },
           { "type": "feature", "text": "Druckjobs: Namen lassen sich jetzt ändern, in der Liste und auf der Detailseite." },
           { "type": "feature", "text": "Druckjobs: Mehrfachauswahl – mehrere Druckjobs auf einmal einem Projekt zuordnen, abschließen oder löschen." },
@@ -15,6 +17,8 @@
         "en": [
           { "type": "feature", "text": "Five new languages: Italian, Spanish, Dutch, Polish and Czech. Choose under Settings → Language." },
           { "type": "feature", "text": "Dashboard: the four figures in the top row (spools, filaments, low & empty, purchase value) can each be hidden under “Customize”." },
+          { "type": "feature", "text": "Storage locations can be marked as airtight (vacuum bag, dry box). Spools there show no moisture hint." },
+          { "type": "feature", "text": "Spools can be marked as resealed (vacuum bag), also several at once. They then show no moisture hint until they are dried or loaded into a printer." },
           { "type": "fix", "text": "Print jobs and projects: a name made only of spaces is rejected instead of being saved as an empty name." },
           { "type": "feature", "text": "Print jobs: names can now be changed, in the list and on the detail page." },
           { "type": "feature", "text": "Print jobs: multi-select – assign several print jobs to a project, complete or delete them at once." },

@@ -112,6 +112,8 @@ import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
       <button class="fm-btn fm-btn-outline" id="bulk-btn-price" data-i18n="spools.bulkSetPrice">Set Price</button>
       <button class="fm-btn fm-btn-outline" id="bulk-btn-extra-field" data-i18n="spools.bulkSetExtraField">Set Extra Field</button>
       <button class="fm-btn fm-btn-outline" id="bulk-btn-dried" data-i18n="moisture.bulkMarkDried">Mark as dried</button>
+      <button class="fm-btn fm-btn-outline" id="bulk-btn-resealed" data-i18n="moisture.bulkMarkResealed">Mark as resealed</button>
+      <button class="fm-btn fm-btn-outline" id="bulk-btn-unseal" data-i18n="moisture.unseal">Unseal</button>
       <button class="fm-btn fm-btn-outline" id="bulk-btn-labels" data-i18n="spools.bulkLabel">Print Labels</button>
       <button class="fm-btn fm-btn-danger bulk-btn-danger" id="bulk-btn-delete" data-i18n="spools.bulkDelete">Delete</button>
     </div>
@@ -267,6 +269,7 @@ import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
       purchase_date: string | null
       last_used_at: string | null
       moisture?: unknown
+      resealed?: boolean
       rfid_uid: string | null
       rfid_uid_2?: string | null
       custom_fields: Record<string, unknown> | null
@@ -831,7 +834,7 @@ import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
           <td class="col-refill" style="padding: 12px; color: var(--text-muted);">${s.is_refill ? escapeHtml(t('common.yes')) : '-'}</td>
           <td class="col-colors" style="padding: 12px;">${colorDots || '-'}</td>
           <td class="col-status" style="padding: 12px;">${getStatusLabel(s.status_id)}</td>
-          <td class="col-moisture" style="padding: 12px;">${renderMoistureBadge(s.moisture)}</td>
+          <td class="col-moisture" style="padding: 12px;">${renderMoistureBadge(s.moisture, s.resealed)}</td>
           <td class="col-remaining" style="padding: 12px; font-family: monospace; ${weightStyle}">
             ${remainingWeight !== null ? remainingWeight.toFixed(0) + 'g' : '-'}
           </td>
@@ -860,7 +863,8 @@ import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
       `
     }
     
-    function renderMoistureBadge(value: unknown): string {
+    function renderMoistureBadge(value: unknown, resealed?: boolean): string {
+      if (resealed) return `<span title="${escapeHtml(t('moisture.resealedHint'))}" style="font-size: 0.75rem; padding: 1px 8px; border-radius: 999px; background: var(--bg-muted, rgba(128,128,128,.18)); color: var(--text-muted);">${escapeHtml(t('moisture.resealed'))}</span>`
       const moisture = parseMoisture(value)
       if (!moisture) return '<span style="color: var(--text-muted);">-</span>'
       return `<span class="${moistureBadgeClass(moisture.level)}" title="${escapeHtml(t('moisture.daysSinceOpened', { days: moisture.days_exposed }))}">${escapeHtml(t(moistureLabelKey(moisture.level)))}</span>`
@@ -1548,6 +1552,14 @@ import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
         if (!isAbortError(error) && !panelSignal.aborted) dialogWindow.__fmAlert(t('moisture.bulkError'))
       }
     })
+
+    // Mark as resealed / unseal
+    for (const [btnId, resealed] of [['bulk-btn-resealed', true], ['bulk-btn-unseal', false]] as const) {
+      document.getElementById(btnId)?.addEventListener('click', async () => {
+        if (selectedSpoolIds.size === 0) return
+        await bulkPatch({ resealed })
+      })
+    }
 
     // Set Threshold
     document.getElementById('bulk-btn-threshold')?.addEventListener('click', async () => {

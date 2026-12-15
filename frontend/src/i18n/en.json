@@ -1273,6 +1273,9 @@
     "confirmDelete": "Are you sure you want to delete {name}?",
     "typeManagedHint": "This AMS slot is managed by a printer driver. Its type cannot be changed.",
     "identifierManaged": "The printer driver sets this identifier.",
+    "airtight": "Airtight (vacuum bag, dry box)",
+    "airtightHint": "Spools stored here get no moisture hint.",
+    "airtightBadge": "Airtight",
     "type": "Type",
     "driverManaged": "Driver managed",
     "typeNone": "No type",
@@ -3158,7 +3161,13 @@
     "bulkError": "The spools could not be marked as dried.",
     "dashboardTitle": "Drying recommended",
     "dashboardOk": "No spool needs drying right now",
-    "daysShort": "Days"
+    "daysShort": "Days",
+    "resealed": "Resealed",
+    "resealedHint": "Re-sealed in a vacuum bag. No moisture hint until the spool is dried or loaded into a printer.",
+    "markResealed": "Mark as resealed",
+    "unseal": "Unseal",
+    "bulkMarkResealed": "Mark as resealed",
+    "resealError": "Could not save the resealed state."
   },
   "spoolLink": {
     "detected": "Unknown RFID tag detected for {filament} in {where}",

@@ -1273,6 +1273,9 @@
     "confirmDelete": "Opravdu chceš smazat {name}?",
     "typeManagedHint": "Tento slot AMS spravuje ovladač tiskárny. Jeho typ nelze změnit.",
     "identifierManaged": "Tento identifikátor nastavuje ovladač tiskárny.",
+    "airtight": "Vzduchotěsné (vakuový sáček, suchá box)",
+    "airtightHint": "U cívek uložených zde se nezobrazuje upozornění na vlhkost.",
+    "airtightBadge": "Vzduchotěsné",
     "type": "Typ",
     "driverManaged": "Spravuje ovladač",
     "typeNone": "Bez typu",
@@ -3158,7 +3161,13 @@
     "bulkError": "Cívky se nepodařilo označit jako vysušené.",
     "dashboardTitle": "Doporučeno sušení",
     "dashboardOk": "Žádná cívka teď nepotřebuje sušení",
-    "daysShort": "Dny"
+    "daysShort": "Dny",
+    "resealed": "Znovu zapečetěno",
+    "resealedHint": "Znovu zapečetěno ve vakuovém sáčku. Žádné upozornění na vlhkost, dokud se cívka nevysuší nebo nezavede do tiskárny.",
+    "markResealed": "Označit jako znovu zapečetěné",
+    "unseal": "Rozpečetit",
+    "bulkMarkResealed": "Označit jako znovu zapečetěné",
+    "resealError": "Stav znovu zapečetěno se nepodařilo uložit."
   },
   "spoolLink": {
     "detected": "Zjištěn neznámý RFID štítek pro {filament} v: {where}",

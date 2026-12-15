@@ -307,6 +307,127 @@ class TestApiPayloads:
         assert items[0]["filament_type"] == "PA"
 
     @pytest.mark.asyncio
+    async def test_airtight_location_hides_moisture(self, auth_client, db_session):
+        client, csrf = auth_client
+        created = await client.post(
+            "/api/v1/locations",
+            json={"name": "Vakuumbeutel", "airtight": True},
+            headers=_h(csrf),
+        )
+        assert created.status_code == 201, created.text
+        assert created.json()["airtight"] is True
+        loc_id = created.json()["id"]
+        plain = await client.post(
+            "/api/v1/locations", json={"name": "Regal"}, headers=_h(csrf)
+        )
+        assert plain.json()["airtight"] is False
+
+        opened = datetime.now(timezone.utc) - timedelta(days=30)
+        sealed = await _spool(
+            db_session, "opened", material="PA", opened_at=opened, location_id=loc_id
+        )
+        open_air = await _spool(
+            db_session, "opened", material="PA", opened_at=opened,
+            location_id=plain.json()["id"],
+        )
+
+        assert (await client.get(f"/api/v1/spools/{sealed.id}")).json()["moisture"] is None
+        assert (await client.get(f"/api/v1/spools/{open_air.id}")).json()["moisture"]["level"] == "wet"
+        listing = {i["id"]: i for i in (await client.get("/api/v1/spools")).json()["items"]}
+        assert listing[sealed.id]["moisture"] is None
+        assert listing[open_air.id]["moisture"] is not None
+
+        items = (await client.get("/api/v1/dashboard/stats")).json()["moisture_attention"]
+        assert [i["spool_id"] for i in items] == [open_air.id]
+
+        patched = await client.patch(
+            f"/api/v1/locations/{loc_id}", json={"airtight": False}, headers=_h(csrf)
+        )
+        assert patched.json()["airtight"] is False
+        assert (await client.get(f"/api/v1/spools/{sealed.id}")).json()["moisture"]["level"] == "wet"
+
+    @pytest.mark.asyncio
+    async def test_resealed_hides_moisture_and_bulk_toggle(self, auth_client, db_session):
+        client, csrf = auth_client
+        opened = datetime.now(timezone.utc) - timedelta(days=30)
+        a = await _spool(db_session, "opened", material="PA", opened_at=opened)
+        b = await _spool(db_session, "opened", material="PA", opened_at=opened)
+
+        bulk = await client.patch(
+            "/api/v1/spools/bulk",
+            json={"spool_ids": [a.id, b.id], "resealed": True},
+            headers=_h(csrf),
+        )
+        assert bulk.status_code == 200, bulk.text
+        detail = (await client.get(f"/api/v1/spools/{a.id}")).json()
+        assert detail["resealed"] is True
+        assert detail["moisture"] is None
+        listing = {i["id"]: i for i in (await client.get("/api/v1/spools")).json()["items"]}
+        assert listing[b.id]["moisture"] is None and listing[b.id]["resealed"] is True
+        assert (await client.get("/api/v1/dashboard/stats")).json()["moisture_attention"] == []
+
+        # null is ignored, false unseals
+        ignored = await client.patch(
+            f"/api/v1/spools/{a.id}", json={"resealed": None}, headers=_h(csrf)
+        )
+        assert ignored.json()["resealed"] is True
+        unsealed = await client.patch(
+            f"/api/v1/spools/{a.id}", json={"resealed": False}, headers=_h(csrf)
+        )
+        assert unsealed.json()["resealed"] is False
+        assert unsealed.json()["moisture"]["level"] == "wet"
+
+    @pytest.mark.asyncio
+    async def test_resealed_cleared_by_drying(self, auth_client, db_session):
+        client, csrf = auth_client
+        opened = datetime.now(timezone.utc) - timedelta(days=30)
+        spool = await _spool(db_session, "opened", material="PA", opened_at=opened)
+        await client.patch(
+            f"/api/v1/spools/{spool.id}", json={"resealed": True}, headers=_h(csrf)
+        )
+        resp = await client.post(
+            f"/api/v1/spools/{spool.id}/dry", json={}, headers=_h(csrf)
+        )
+        assert resp.status_code == 200, resp.text
+        detail = (await client.get(f"/api/v1/spools/{spool.id}")).json()
+        assert detail["resealed"] is False
+        assert detail["moisture"] is not None
+
+    @pytest.mark.asyncio
+    async def test_resealed_cleared_by_driver_managed_location_only(
+        self, auth_client, db_session
+    ):
+        client, csrf = auth_client
+        opened = datetime.now(timezone.utc) - timedelta(days=30)
+        spool = await _spool(db_session, "opened", material="PA", opened_at=opened)
+        await client.patch(
+            f"/api/v1/spools/{spool.id}", json={"resealed": True}, headers=_h(csrf)
+        )
+        shelf = (
+            await client.post("/api/v1/locations", json={"name": "Regal"}, headers=_h(csrf))
+        ).json()
+        slot = (
+            await client.post(
+                "/api/v1/locations",
+                json={
+                    "name": "AMS Slot",
+                    "custom_fields": {"managed_by": "x_plugin"},
+                },
+                headers=_h(csrf),
+            )
+        ).json()
+        moved = await client.patch(
+            f"/api/v1/spools/{spool.id}", json={"location_id": shelf["id"]}, headers=_h(csrf)
+        )
+        assert moved.status_code == 200, moved.text
+        assert moved.json()["resealed"] is True
+        moved = await client.patch(
+            f"/api/v1/spools/{spool.id}", json={"location_id": slot["id"]}, headers=_h(csrf)
+        )
+        assert moved.status_code == 200, moved.text
+        assert moved.json()["resealed"] is False
+
+    @pytest.mark.asyncio
     async def test_dashboard_moisture_attention_limit(self, auth_client, db_session):
         client, _ = auth_client
         manufacturer = await _create_manufacturer(db_session, name="Bulk M")

@@ -198,6 +198,7 @@ def _location_response(location: Location, spool_count: int = 0) -> LocationResp
         identifier=location.identifier,
         location_type=_effective_location_type(location),
         custom_fields=location.custom_fields,
+        airtight=location.airtight,
         spool_count=spool_count,
     )
 
@@ -377,6 +378,8 @@ async def update_location(
         )
 
     values = data.model_dump(exclude_unset=True)
+    if values.get("airtight") is None:
+        values.pop("airtight", None)
     if "location_type" in values:
         values["location_type"] = await _normalize_location_type(
             db, values["location_type"], exclude_ids=(location_id,)
@@ -809,7 +812,7 @@ async def list_spools(
             selectinload(Spool.filament)
             .selectinload(Filament.filament_colors)
             .selectinload(FilamentColor.color),
-            selectinload(Spool.status),
+            selectinload(Spool.status), selectinload(Spool.location),
         )
         .order_by(*(
             [sort_column.is_(None).asc(), order, Spool.id.asc()]
@@ -1085,7 +1088,7 @@ async def update_spools_bulk(
     result = await db.execute(
         select(Spool)
         .where(Spool.id.in_(data.spool_ids))
-        .options(selectinload(Spool.status))
+        .options(selectinload(Spool.status), selectinload(Spool.location))
     )
     spools = result.scalars().all()
     if data.custom_fields:
@@ -1136,6 +1139,8 @@ async def update_spools_bulk(
             spool.spool_core_weight_g = data.spool_core_weight_g
         if data.purchase_price is not None:
             spool.purchase_price = data.purchase_price
+        if data.resealed is not None:
+            spool.resealed = data.resealed
         if data.custom_fields:
             spool.custom_fields = merge_custom_fields(spool.custom_fields, custom_fields)
         count += 1
@@ -1190,7 +1195,7 @@ async def delete_spools_bulk(
         result = await db.execute(
             select(Spool)
             .where(Spool.id.in_(data.spool_ids))
-            .options(selectinload(Spool.status))
+            .options(selectinload(Spool.status), selectinload(Spool.location))
         )
         now = datetime.now(timezone.utc)
         service = SpoolService(db)
@@ -1353,7 +1358,7 @@ async def get_spool(spool_id: int, db: DBSession, principal: PrincipalDep,
             selectinload(Spool.filament)
             .selectinload(Filament.filament_colors)
             .selectinload(FilamentColor.color),
-            selectinload(Spool.status),
+            selectinload(Spool.status), selectinload(Spool.location),
         )
     )
     row = result.one_or_none()
@@ -1383,8 +1388,9 @@ async def update_spool(
 
     update_data = data.model_dump(exclude_unset=True)
     # NOT NULL column: an explicit null means "leave unchanged", never "clear".
-    if update_data.get("is_refill", True) is None:
-        update_data.pop("is_refill")
+    for not_null_key in ("is_refill", "resealed"):
+        if update_data.get(not_null_key, True) is None:
+            update_data.pop(not_null_key)
 
     # RFID slots are applied through the service after the plain fields:
     # stored as submitted, deduplicated, stolen from other owners, primary back-filled.
@@ -1462,7 +1468,7 @@ async def update_spool(
             selectinload(Spool.filament)
             .selectinload(Filament.filament_colors)
             .selectinload(FilamentColor.color),
-            selectinload(Spool.status),
+            selectinload(Spool.status), selectinload(Spool.location),
         )
     )
     return result.scalar_one()

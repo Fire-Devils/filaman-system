@@ -70,6 +70,10 @@ class Spool(Base, TimestampMixin):
     # Moisture tracking: first time the spool left "new" and last drying run.
     opened_at: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)
     last_dried_at: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)
+    # Re-sealed in a vacuum bag after opening: no moisture status until dried or loaded.
+    resealed: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
     # When the spool entered status "archived"; NULL otherwise (or unknown for old data).
     archived_at: Mapped[datetime | None] = mapped_column(
         TZDateTime(), nullable=True, index=True
@@ -126,6 +130,13 @@ class Spool(Base, TimestampMixin):
             return None
         if self.status is None or self.filament is None:
             return None
+        if self.resealed:
+            return None
+        airtight = False
+        if self.location_id is not None:
+            if "location" in unloaded:
+                return None
+            airtight = bool(self.location is not None and self.location.airtight)
         from app.services.material_presets import cached_interval_days
 
         interval = self.filament.drying_interval_days
@@ -140,6 +151,7 @@ class Spool(Base, TimestampMixin):
             self.opened_at,
             self.last_dried_at,
             interval_days=interval,
+            airtight=airtight,
         )
 
 

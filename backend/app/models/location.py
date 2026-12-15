@@ -1,6 +1,6 @@
 from typing import Any
 
-from sqlalchemy import String, Text
+from sqlalchemy import Boolean, String, Text, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin
@@ -25,6 +25,10 @@ class Location(Base, TimestampMixin):
     # custom_fields.managed_by, never by this column.
     location_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
     custom_fields: Mapped[dict[str, Any] | None] = mapped_column(nullable=True)
+    # Sealed storage (vacuum bag, dry box): spools here get no moisture status.
+    airtight: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
 
     spools: Mapped[list["Spool"]] = relationship(back_populates="location")
     printers: Mapped[list["Printer"]] = relationship(back_populates="location")

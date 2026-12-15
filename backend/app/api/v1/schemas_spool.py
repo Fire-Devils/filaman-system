@@ -28,6 +28,7 @@ class LocationCreate(BaseModel):
     identifier: str | None = None
     location_type: str | None = Field(default=None, max_length=50)
     custom_fields: dict[str, Any] | None = None
+    airtight: bool = False
 
 
 class LocationUpdate(BaseModel):
@@ -35,6 +36,7 @@ class LocationUpdate(BaseModel):
     identifier: str | None = None
     location_type: str | None = Field(default=None, max_length=50)
     custom_fields: dict[str, Any] | None = None
+    airtight: bool | None = None
 
 
 class LocationResponse(BaseModel):
@@ -43,6 +45,7 @@ class LocationResponse(BaseModel):
     identifier: str | None
     location_type: str | None = None
     custom_fields: dict[str, Any] | None
+    airtight: bool = False
     spool_count: int = 0
 
     class Config:
@@ -87,6 +90,7 @@ class SpoolCreate(BaseModel):
     spool_material: str | None = None
     low_weight_threshold_g: int = 100
     is_refill: bool = False
+    resealed: bool = False
     custom_fields: dict[str, Any] | None = None
     custom_field_definitions: EntityExtraFieldDefinitions | None = (
         optional_entity_definitions_field()
@@ -114,6 +118,7 @@ class SpoolUpdate(BaseModel):
     spool_material: str | None = None
     low_weight_threshold_g: int | None = None
     is_refill: bool | None = None
+    resealed: bool | None = None
     opened_at: datetime | None = None
     last_dried_at: datetime | None = None
     custom_fields: dict[str, Any] | None = None
@@ -158,6 +163,7 @@ class SpoolResponse(BaseModel):
     opened_at: datetime | None = None
     archived_at: datetime | None = None
     last_dried_at: datetime | None = None
+    resealed: bool = False
     moisture: MoistureStatus | None = None
     initial_total_weight_g: float | None
     empty_spool_weight_g: float | None
@@ -241,6 +247,7 @@ class BulkSpoolUpdateRequest(BaseModel):
     spool_core_weight_g: FiniteFloat | None = None
     clear_spool_core_weight: bool = False
     purchase_price: FiniteFloat | None = None
+    resealed: bool | None = None
     custom_fields: dict[str, Any] | None = None
 
 

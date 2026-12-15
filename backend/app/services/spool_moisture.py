@@ -101,15 +101,18 @@ def compute_moisture(
     last_dried_at: datetime | None,
     now: datetime | None = None,
     interval_days: int | None = None,
+    airtight: bool = False,
 ) -> dict[str, Any] | None:
     """Moisture status or None when it does not apply.
+
+    airtight=True (spool lies in a sealed location) always yields None.
 
     Reference point is the later of opened_at and last_dried_at. None when no
     reference exists or the spool is new, empty or archived. days_exposed is
     the number of full days since the reference (never negative). When
     interval_days is set it replaces the sensitivity-based thresholds.
     """
-    if status_key is None or status_key in EXCLUDED_STATUS_KEYS:
+    if airtight or status_key is None or status_key in EXCLUDED_STATUS_KEYS:
         return None
     points = [_aware(p) for p in (opened_at, last_dried_at) if p is not None]
     if not points:

@@ -1273,6 +1273,9 @@
     "confirmDelete": "Czy na pewno usunąć {name}?",
     "typeManagedHint": "Ten slot AMS jest zarządzany przez sterownik drukarki. Jego typu nie można zmienić.",
     "identifierManaged": "Ten identyfikator ustawia sterownik drukarki.",
+    "airtight": "Szczelna (worek próżniowy, suchy box)",
+    "airtightHint": "Dla szpul przechowywanych tutaj nie ma wskazówki o wilgoci.",
+    "airtightBadge": "Szczelna",
     "type": "Typ",
     "driverManaged": "Zarządzana przez sterownik",
     "typeNone": "Brak typu",
@@ -3158,7 +3161,13 @@
     "bulkError": "Nie udało się oznaczyć szpul jako wysuszone.",
     "dashboardTitle": "Zalecane suszenie",
     "dashboardOk": "Żadna szpula nie wymaga teraz suszenia",
-    "daysShort": "Dni"
+    "daysShort": "Dni",
+    "resealed": "Zapieczętowana ponownie",
+    "resealedHint": "Ponownie zapieczętowana w worku próżniowym. Brak wskazówki o wilgoci, dopóki szpula nie zostanie wysuszona lub załadowana do drukarki.",
+    "markResealed": "Oznacz jako zapieczętowaną ponownie",
+    "unseal": "Rozpieczętuj",
+    "bulkMarkResealed": "Oznacz jako zapieczętowane ponownie",
+    "resealError": "Nie udało się zapisać stanu ponownego zapieczętowania."
   },
   "spoolLink": {
     "detected": "Wykryto nieznany tag RFID dla {filament} w: {where}",

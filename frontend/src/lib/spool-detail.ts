@@ -38,6 +38,7 @@ interface SpoolDetailData {
   rfid_uid_2?: string | null
   archived_at?: string | null
   is_refill?: boolean | null
+  resealed?: boolean | null
 }
 
 interface SpoolDetailDisplay {
@@ -76,6 +77,7 @@ export function buildSpoolDetailSections(spool: SpoolDetailData, display: SpoolD
           field: { type: 'number', step: '1', unit: 'g' },
         },
         { key: 'is_refill', labelKey: 'spools.refillLabel', value: spool.is_refill ? display.yes ?? 'Yes' : display.no ?? 'No', field: { type: 'checkbox', helpKey: 'spools.refillHint' } },
+        { key: 'resealed', labelKey: 'moisture.resealed', value: spool.resealed ? display.yes ?? 'Yes' : display.no ?? 'No', field: { type: 'checkbox', helpKey: 'moisture.resealedHint' } },
         { key: 'spool_material', labelKey: 'spools.spoolMaterial', value: empty(spool.spool_material), field: { type: 'select', options: ['', 'Plastic', 'Cardboard', 'Metal', 'Other'] } },
         { key: 'spool_outer_diameter_mm', labelKey: 'spools.spoolOuterDiameterLabel', value: millimeters(spool.spool_outer_diameter_mm), field: { type: 'number', step: '0.1', unit: 'mm' } },
         { key: 'spool_width_mm', labelKey: 'spools.spoolWidthLabel', value: millimeters(spool.spool_width_mm), field: { type: 'number', step: '0.1', unit: 'mm' } },
@@ -151,6 +153,7 @@ export function buildSpoolUpdatePayload(form: Pick<FormData, 'get'>, usesSpoolCo
     payload[key] = value || null
   }
   payload.is_refill = form.get('is_refill') !== null
+  payload.resealed = form.get('resealed') !== null
   if (form.get('filament_id') !== null) payload.filament_id = Number(form.get('filament_id'))
   const coreWeight = String(form.get('spool_core_weight_g') ?? '').trim()
   payload.spool_core_weight_g = usesSpoolCore ? (coreWeight ? Number(coreWeight) : null) : 0

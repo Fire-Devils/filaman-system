@@ -1273,6 +1273,9 @@
     "confirmDelete": "Vuoi davvero eliminare {name}?",
     "typeManagedHint": "Questo slot AMS è gestito da un driver della stampante. Il suo tipo non può essere modificato.",
     "identifierManaged": "Questo identificatore è impostato dal driver della stampante.",
+    "airtight": "Ermetica (sacchetto sottovuoto, dry box)",
+    "airtightHint": "Le bobine conservate qui non ricevono avvisi sull'umidità.",
+    "airtightBadge": "Ermetica",
     "type": "Tipo",
     "driverManaged": "Gestita dal driver",
     "typeNone": "Nessun tipo",
@@ -3158,7 +3161,13 @@
     "bulkError": "Impossibile segnare le bobine come essiccate.",
     "dashboardTitle": "Essiccazione consigliata",
     "dashboardOk": "Al momento nessuna bobina richiede essiccazione",
-    "daysShort": "Giorni"
+    "daysShort": "Giorni",
+    "resealed": "Risigillata",
+    "resealedHint": "Risigillata in un sacchetto sottovuoto. Nessun avviso di umidità finché la bobina non viene essiccata o caricata in una stampante.",
+    "markResealed": "Segna come risigillata",
+    "unseal": "Dissigilla",
+    "bulkMarkResealed": "Segna come risigillate",
+    "resealError": "Impossibile salvare lo stato di risigillatura."
   },
   "spoolLink": {
     "detected": "Tag RFID sconosciuto rilevato per {filament} in {where}",

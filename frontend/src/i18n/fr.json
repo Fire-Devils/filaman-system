@@ -1273,6 +1273,9 @@
     "confirmDelete": "Voulez-vous vraiment supprimer l'emplacement {name} ?",
     "typeManagedHint": "Cet emplacement AMS est géré par un pilote d'imprimante. Son type ne peut pas être modifié.",
     "identifierManaged": "Le pilote d'imprimante définit cet identifiant.",
+    "airtight": "Hermétique (sac sous vide, boîte sèche)",
+    "airtightHint": "Les bobines stockées ici n'ont pas d'indication d'humidité.",
+    "airtightBadge": "Hermétique",
     "type": "Type",
     "driverManaged": "Géré par le pilote",
     "typeNone": "Aucun type",
@@ -3158,7 +3161,13 @@
     "bulkError": "Les bobines n'ont pas pu être marquées comme séchées.",
     "dashboardTitle": "Séchage recommandé",
     "dashboardOk": "Aucune bobine n'a besoin d'être séchée pour le moment",
-    "daysShort": "Jours"
+    "daysShort": "Jours",
+    "resealed": "Remise sous vide",
+    "resealedHint": "Remise sous vide (sac sous vide). Aucun indicateur d'humidité tant que la bobine n'est pas séchée ou chargée dans une imprimante.",
+    "markResealed": "Marquer comme remise sous vide",
+    "unseal": "Retirer l'étanchéité",
+    "bulkMarkResealed": "Marquer comme remise sous vide",
+    "resealError": "Impossible d'enregistrer l'état remis sous vide."
   },
   "spoolLink": {
     "detected": "Tag RFID inconnu détecté pour {filament} dans {where}",

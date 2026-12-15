@@ -77,6 +77,7 @@ describe('spool detail', () => {
       rfid_uid: 'aa:bb:cc:dd',
       rfid_uid_2: null,
       is_refill: false,
+      resealed: false,
     })
   })
 

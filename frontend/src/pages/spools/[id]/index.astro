@@ -40,6 +40,9 @@ const { id } = Astro.params
       <button id="btn-dry" class="fm-btn fm-btn-outline">
         <span data-i18n="moisture.markDried">Dried</span>
       </button>
+      <button id="btn-reseal" class="fm-btn fm-btn-outline hidden">
+        <span data-i18n="moisture.markResealed">Mark as resealed</span>
+      </button>
       <button id="btn-move" class="fm-btn fm-btn-outline">
         <svg aria-hidden="true"><use href="/icons.svg?v=2#icon-move"></use></svg><span data-i18n="spools.move">Move</span>
       </button>
@@ -783,6 +786,10 @@ const { id } = Astro.params
     }
 
     function renderMoistureFact(): string {
+      if (spool.resealed) {
+        const hint = escapeExtraFieldHtml(t('moisture.resealedHint'))
+        return `<span aria-hidden="true">·</span><span title="${hint}" style="font-size: 0.75rem; padding: 1px 8px; border-radius: 999px; background: var(--bg-muted, rgba(128,128,128,.18)); color: var(--text-muted);">${escapeExtraFieldHtml(t('moisture.resealed'))}</span>`
+      }
       const moisture = parseMoisture(spool.moisture)
       if (!moisture) return ''
       const text = t(
@@ -792,7 +799,18 @@ const { id } = Astro.params
       return `<span aria-hidden="true">·</span><span class="${moistureBadgeClass(moisture.level)}" title="${escapeExtraFieldHtml(text)}">${escapeExtraFieldHtml(t(moistureLabelKey(moisture.level)))} · ${escapeExtraFieldHtml(text)}</span>`
     }
 
+    function updateResealButton() {
+      const btn = document.getElementById('btn-reseal')
+      if (!btn) return
+      const key = statuses.find((s) => s.id === spool?.status_id)?.key
+      const eligible = !!spool && !['new', 'empty', 'archived'].includes(key)
+      btn.classList.toggle('hidden', !eligible)
+      const label = btn.querySelector('span')
+      if (label) label.textContent = t(spool?.resealed ? 'moisture.unseal' : 'moisture.markResealed')
+    }
+
     function renderSpool() {
+      updateResealButton()
       spoolDraftObserver?.disconnect()
       spoolProfileLookup?.destroy()
       spoolProfileLookup = null
@@ -820,7 +838,7 @@ const { id } = Astro.params
       const spoolProfileLookupHtml = editing ? `<div id="spool-profile-lookup-section" class="spool-profile-lookup hidden"><div id="spool-profile-lookup-container"></div><div id="spool-profile-lookup-toast" class="fdb-toast" style="display: none;"></div></div>` : ''
       const spoolSectionsHtml = spoolSections.map((section) => `<section class="fm-card filament-spec-card${section.key === 'spool' ? ' spool-profile-card' : ''}">
         <h2 class="filament-spec-title spool-section-heading"><span>${t(section.titleKey)}</span>${editing && section.key === 'spool' ? `<button id="btn-spool-profile-lookup" type="button" class="fm-btn fm-btn-fdb" style="font-size: .72rem; padding: 3px 8px;">${t('filamentdbLookup.loadFromDb')}</button>` : ''}</h2>
-        <div class="filament-spec-rows">${section.rows.filter(row => row.key !== 'is_refill' || editing || spool.is_refill).map((row) => {
+        <div class="filament-spec-rows">${section.rows.filter(row => (row.key !== 'is_refill' || editing || spool.is_refill) && (row.key !== 'resealed' || editing || spool.resealed)).map((row) => {
           const core = editing && row.key === 'spool_core_weight_g'
           const tag = core ? 'div' : 'label'
           return `${editing && section.key === 'spool' && row.key === 'spool_material' ? spoolProfileLookupHtml : ''}<${tag} class="filament-spec-row${core ? ' spool-core-row' : ''}"><span class="filament-spec-label">${t(row.labelKey)}</span>${renderSpoolField(row)}</${tag}>`
@@ -1341,6 +1359,22 @@ const { id } = Astro.params
       document.getElementById('btn-status')?.addEventListener('click', () => showModal('status'))
       document.getElementById('btn-move')?.addEventListener('click', () => showModal('move'))
       document.getElementById('btn-dry')?.addEventListener('click', () => showModal('dry'))
+      document.getElementById('btn-reseal')?.addEventListener('click', async () => {
+        if (!spool || editing || pendingSpoolActions || changingSpoolEdit) return
+        await runSpoolAction(async () => {
+          const res = await fetch(`/api/v1/spools/${spool.id}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfToken() },
+            credentials: 'include',
+            body: JSON.stringify({ resealed: !spool.resealed }),
+          })
+          if (!res.ok) {
+            ;(window as unknown as AppDialogs).__fmAlert?.(t('moisture.resealError'))
+            return
+          }
+          window.location.reload()
+        })
+      })
 
       // Print Label button
       document.getElementById('btn-print-label')?.addEventListener('click', () => {
