@@ -3155,7 +3155,7 @@
     "dryHours": "Czas trwania (godz.)",
     "dryHint": "Wstępnie wypełnione zaleceniem suszenia filamentu.",
     "dryError": "Nie udało się zapisać suszenia.",
-    "bulkMarkDried": "Oznacz jako wysuszone",
+    "bulkMarkDried": "Wysuszone",
     "bulkConfirm": "Oznaczyć szpule jako wysuszone: {count}?",
     "bulkSuccess": "Szpule oznaczone jako wysuszone: {count}.",
     "bulkError": "Nie udało się oznaczyć szpul jako wysuszone.",

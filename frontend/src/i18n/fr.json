@@ -3155,7 +3155,7 @@
     "dryHours": "Durée (heures)",
     "dryHint": "Pré-rempli avec la recommandation de séchage du filament.",
     "dryError": "Le séchage n'a pas pu être enregistré.",
-    "bulkMarkDried": "Marquer comme séchées",
+    "bulkMarkDried": "Séchées",
     "bulkConfirm": "Marquer {count} bobines comme séchées ?",
     "bulkSuccess": "{count} bobines marquées comme séchées.",
     "bulkError": "Les bobines n'ont pas pu être marquées comme séchées.",

@@ -3155,7 +3155,7 @@
     "dryHours": "Dauer (Stunden)",
     "dryHint": "Vorbelegt mit den Trocknungsempfehlungen des Filaments.",
     "dryError": "Die Trocknung konnte nicht gespeichert werden.",
-    "bulkMarkDried": "Als getrocknet markieren",
+    "bulkMarkDried": "Getrocknet",
     "bulkConfirm": "{count} Spulen als getrocknet markieren?",
     "bulkSuccess": "{count} Spulen als getrocknet markiert.",
     "bulkError": "Die Spulen konnten nicht als getrocknet markiert werden.",

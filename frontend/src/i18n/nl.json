@@ -3155,7 +3155,7 @@
     "dryHours": "Duur (uren)",
     "dryHint": "Vooraf ingevuld met de droogaanbeveling van het filament.",
     "dryError": "Het drogen kon niet worden opgeslagen.",
-    "bulkMarkDried": "Als gedroogd markeren",
+    "bulkMarkDried": "Gedroogd",
     "bulkConfirm": "{count} spoelen als gedroogd markeren?",
     "bulkSuccess": "{count} spoelen als gedroogd gemarkeerd.",
     "bulkError": "De spoelen konden niet als gedroogd worden gemarkeerd.",

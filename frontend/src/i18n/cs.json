@@ -3155,7 +3155,7 @@
     "dryHours": "Doba (hodiny)",
     "dryHint": "Předvyplněno podle doporučení sušení filamentu.",
     "dryError": "Sušení se nepodařilo uložit.",
-    "bulkMarkDried": "Označit jako vysušené",
+    "bulkMarkDried": "Vysušené",
     "bulkConfirm": "Označit cívky jako vysušené? Počet: {count}",
     "bulkSuccess": "Cívky označené jako vysušené: {count}.",
     "bulkError": "Cívky se nepodařilo označit jako vysušené.",

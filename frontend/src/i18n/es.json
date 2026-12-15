@@ -3155,7 +3155,7 @@
     "dryHours": "Duración (horas)",
     "dryHint": "Rellenado previamente con la recomendación de secado del filamento.",
     "dryError": "No se pudo guardar el secado.",
-    "bulkMarkDried": "Marcar como secadas",
+    "bulkMarkDried": "Secadas",
     "bulkConfirm": "¿Marcar {count} bobinas como secadas?",
     "bulkSuccess": "{count} bobinas marcadas como secadas.",
     "bulkError": "No se pudieron marcar las bobinas como secadas.",

@@ -3155,7 +3155,7 @@
     "dryHours": "Durata (ore)",
     "dryHint": "Precompilato con la raccomandazione di essiccazione del filamento.",
     "dryError": "Impossibile salvare l'essiccazione.",
-    "bulkMarkDried": "Segna come essiccate",
+    "bulkMarkDried": "Essiccate",
     "bulkConfirm": "Segnare {count} bobine come essiccate?",
     "bulkSuccess": "{count} bobine segnate come essiccate.",
     "bulkError": "Impossibile segnare le bobine come essiccate.",
