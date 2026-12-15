@@ -3164,7 +3164,7 @@
     "daysShort": "Días",
     "resealed": "Resellada",
     "resealedHint": "Vuelta a sellar en una bolsa de vacío. Sin aviso de humedad hasta que la bobina se seque o se cargue en una impresora.",
-    "markResealed": "Marcar como resellada",
+    "markResealed": "Resellada",
     "unseal": "Quitar sellado",
     "bulkMarkResealed": "Marcar como resellada",
     "resealError": "No se pudo guardar el estado de resellada."

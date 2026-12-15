@@ -3164,7 +3164,7 @@
     "daysShort": "Tage",
     "resealed": "Wieder verschlossen",
     "resealedHint": "Wieder eingeschweißt (Vakuumbeutel). Kein Feuchte-Hinweis, bis die Spule getrocknet oder in einen Drucker geladen wird.",
-    "markResealed": "Als wieder verschlossen markieren",
+    "markResealed": "Verschlossen",
     "unseal": "Verschluss aufheben",
     "bulkMarkResealed": "Als wieder verschlossen markieren",
     "resealError": "Wieder verschlossen speichern fehlgeschlagen."

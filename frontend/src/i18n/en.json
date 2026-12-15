@@ -3164,7 +3164,7 @@
     "daysShort": "Days",
     "resealed": "Resealed",
     "resealedHint": "Re-sealed in a vacuum bag. No moisture hint until the spool is dried or loaded into a printer.",
-    "markResealed": "Mark as resealed",
+    "markResealed": "Resealed",
     "unseal": "Unseal",
     "bulkMarkResealed": "Mark as resealed",
     "resealError": "Could not save the resealed state."

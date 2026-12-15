@@ -3164,7 +3164,7 @@
     "daysShort": "Giorni",
     "resealed": "Risigillata",
     "resealedHint": "Risigillata in un sacchetto sottovuoto. Nessun avviso di umidità finché la bobina non viene essiccata o caricata in una stampante.",
-    "markResealed": "Segna come risigillata",
+    "markResealed": "Risigillata",
     "unseal": "Dissigilla",
     "bulkMarkResealed": "Segna come risigillate",
     "resealError": "Impossibile salvare lo stato di risigillatura."
