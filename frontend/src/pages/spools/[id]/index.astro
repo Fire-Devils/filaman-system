@@ -38,10 +38,10 @@ const { id } = Astro.params
         <svg aria-hidden="true"><use href="/icons.svg?v=2#icon-change-status"></use></svg><span data-i18n="spools.changeStatus">Change Status</span>
       </button>
       <button id="btn-dry" class="fm-btn fm-btn-outline">
-        <span data-i18n="moisture.markDried">Dried</span>
+        <svg aria-hidden="true"><use href="/icons.svg?v=7#icon-dried"></use></svg><span data-i18n="moisture.markDried">Dried</span>
       </button>
       <button id="btn-reseal" class="fm-btn fm-btn-outline hidden">
-        <span data-i18n="moisture.markResealed">Resealed</span>
+        <svg aria-hidden="true"><use href="/icons.svg?v=7#icon-lock"></use></svg><span data-i18n="moisture.markResealed">Resealed</span>
       </button>
       <button id="btn-move" class="fm-btn fm-btn-outline">
         <svg aria-hidden="true"><use href="/icons.svg?v=2#icon-move"></use></svg><span data-i18n="spools.move">Move</span>
@@ -807,6 +807,7 @@ const { id } = Astro.params
       btn.classList.toggle('hidden', !eligible)
       const label = btn.querySelector('span')
       if (label) label.textContent = t(spool?.resealed ? 'moisture.unseal' : 'moisture.markResealed')
+      btn.querySelector('use')?.setAttribute('href', `/icons.svg?v=7#icon-${spool?.resealed ? 'unlock' : 'lock'}`)
     }
 
     function renderSpool() {
