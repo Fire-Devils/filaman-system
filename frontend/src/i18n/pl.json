@@ -3166,7 +3166,7 @@
     "resealedHint": "Ponownie zapieczętowana w worku próżniowym. Brak wskazówki o wilgoci, dopóki szpula nie zostanie wysuszona lub załadowana do drukarki.",
     "markResealed": "Zapieczętowana",
     "unseal": "Rozpieczętuj",
-    "bulkMarkResealed": "Oznacz jako zapieczętowane ponownie",
+    "bulkMarkResealed": "Zapieczętowane",
     "resealError": "Nie udało się zapisać stanu ponownego zapieczętowania."
   },
   "spoolLink": {

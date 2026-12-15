@@ -3166,7 +3166,7 @@
     "resealedHint": "Znovu zapečetěno ve vakuovém sáčku. Žádné upozornění na vlhkost, dokud se cívka nevysuší nebo nezavede do tiskárny.",
     "markResealed": "Zapečetěno",
     "unseal": "Rozpečetit",
-    "bulkMarkResealed": "Označit jako znovu zapečetěné",
+    "bulkMarkResealed": "Zapečetěné",
     "resealError": "Stav znovu zapečetěno se nepodařilo uložit."
   },
   "spoolLink": {

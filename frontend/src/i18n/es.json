@@ -3166,7 +3166,7 @@
     "resealedHint": "Vuelta a sellar en una bolsa de vacío. Sin aviso de humedad hasta que la bobina se seque o se cargue en una impresora.",
     "markResealed": "Resellada",
     "unseal": "Quitar sellado",
-    "bulkMarkResealed": "Marcar como resellada",
+    "bulkMarkResealed": "Reselladas",
     "resealError": "No se pudo guardar el estado de resellada."
   },
   "spoolLink": {

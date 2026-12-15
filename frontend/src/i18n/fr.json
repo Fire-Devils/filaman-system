@@ -3166,7 +3166,7 @@
     "resealedHint": "Remise sous vide (sac sous vide). Aucun indicateur d'humidité tant que la bobine n'est pas séchée ou chargée dans une imprimante.",
     "markResealed": "Sous vide",
     "unseal": "Retirer l'étanchéité",
-    "bulkMarkResealed": "Marquer comme remise sous vide",
+    "bulkMarkResealed": "Sous vide",
     "resealError": "Impossible d'enregistrer l'état remis sous vide."
   },
   "spoolLink": {

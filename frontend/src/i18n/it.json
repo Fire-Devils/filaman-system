@@ -3166,7 +3166,7 @@
     "resealedHint": "Risigillata in un sacchetto sottovuoto. Nessun avviso di umidità finché la bobina non viene essiccata o caricata in una stampante.",
     "markResealed": "Risigillata",
     "unseal": "Dissigilla",
-    "bulkMarkResealed": "Segna come risigillate",
+    "bulkMarkResealed": "Risigillate",
     "resealError": "Impossibile salvare lo stato di risigillatura."
   },
   "spoolLink": {

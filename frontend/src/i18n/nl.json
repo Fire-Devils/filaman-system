@@ -3166,7 +3166,7 @@
     "resealedHint": "Opnieuw verzegeld in een vacuümzak. Geen vochtmelding totdat de spoel is gedroogd of in een printer is geladen.",
     "markResealed": "Verzegeld",
     "unseal": "Openen",
-    "bulkMarkResealed": "Als opnieuw verzegeld markeren",
+    "bulkMarkResealed": "Verzegeld",
     "resealError": "De status opnieuw verzegeld kon niet worden opgeslagen."
   },
   "spoolLink": {
