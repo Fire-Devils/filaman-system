@@ -215,13 +215,17 @@ export function formatHeaderId(id: number | string): string {
 
 export function buildFilamentHeaderName(filament: FilamentHeaderData): string {
   const designation = filament.designation?.trim() || ''
-  const normalizedProduct = ` ${designation.toLowerCase().split(/[\s-]+/).join(' ')} `
-  const appearsInProduct = (value: string) => normalizedProduct.includes(` ${value.toLowerCase().split(/[\s-]+/).join(' ')} `)
+  const words = (value: string) => value.toLowerCase().replace(/[®™©]/g, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+  const normalizedProduct = ` ${words(designation).join(' ')} `
+  const appearsInProduct = (value: string) => normalizedProduct.includes(` ${words(value).join(' ')} `)
   const materialType = filament.material_type?.trim() || ''
   const variant = filament.material_subgroup?.trim() || ''
   const manufacturer = filament.manufacturer?.name?.trim() || ''
+  const manufacturerTokens = words(manufacturer)
+  const startsWithFirstToken = manufacturerTokens.length >= 2 && manufacturerTokens[0].length >= 3
+    && normalizedProduct.startsWith(` ${manufacturerTokens[0]} `)
   return [
-    manufacturer && !appearsInProduct(manufacturer) ? manufacturer : '',
+    manufacturer && !appearsInProduct(manufacturer) && !startsWithFirstToken ? manufacturer : '',
     materialType && !appearsInProduct(materialType) ? materialType : '',
     variant && !appearsInProduct(variant) ? variant : '',
     designation,

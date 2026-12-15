@@ -39,6 +39,27 @@ describe('filament detail presentation', () => {
     })).toBe('AceAddity PETG Trans (52)')
   })
 
+  it('omits the manufacturer despite symbols, punctuation or a first-word match', () => {
+    expect(buildFilamentHeaderName({
+      manufacturer: { name: 'Sunlu' }, material_type: 'PLA', designation: 'SUNLU® PLA+',
+    })).toBe('SUNLU® PLA+')
+    expect(buildFilamentHeaderName({
+      manufacturer: { name: 'AceAddity' }, material_type: 'PETG', designation: 'AceAddity, PETG Trans',
+    })).toBe('AceAddity, PETG Trans')
+    expect(buildFilamentHeaderName({
+      manufacturer: { name: 'Bambu Lab' }, material_type: 'PLA', designation: 'Bambu PLA Basic',
+    })).toBe('Bambu PLA Basic')
+  })
+
+  it('keeps the manufacturer for fuzzy or short-token matches', () => {
+    expect(buildFilamentHeaderName({
+      manufacturer: { name: 'Ace Addity' }, material_type: 'PETG', designation: 'AceAddity PETG',
+    })).toBe('Ace Addity AceAddity PETG')
+    expect(buildFilamentHeaderName({
+      manufacturer: { name: 'XY Filaments' }, material_type: 'PLA', designation: 'XY Basic',
+    })).toBe('XY Filaments PLA XY Basic')
+  })
+
   it('still shows the manufacturer first when it is not in the designation', () => {
     expect(buildFilamentHeaderName({
       manufacturer: { name: 'Bambu Lab' }, material_type: 'PLA', designation: 'Basic',

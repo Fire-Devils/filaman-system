@@ -12,7 +12,8 @@
           { "type": "fix", "text": "Druckjobs und Projekte: Ein Name nur aus Leerzeichen wird abgelehnt, statt als leerer Name gespeichert zu werden." },
           { "type": "feature", "text": "Druckjobs: Namen lassen sich jetzt ändern, in der Liste und auf der Detailseite." },
           { "type": "feature", "text": "Druckjobs: Mehrfachauswahl – mehrere Druckjobs auf einmal einem Projekt zuordnen, abschließen oder löschen." },
-          { "type": "fix", "text": "Changelog: Die Änderungen noch nicht installierter Updates werden wieder angezeigt. Die Änderungsliste war über die Ladegrenze gewachsen, und lange Einträge wurden nach 500 Zeichen abgeschnitten." }
+          { "type": "fix", "text": "Changelog: Die Änderungen noch nicht installierter Updates werden wieder angezeigt. Die Änderungsliste war über die Ladegrenze gewachsen, und lange Einträge wurden nach 500 Zeichen abgeschnitten." },
+          { "type": "fix", "text": "Filament- und Spulentitel wiederholen den Hersteller nicht mehr, wenn der Produktname ihn anders schreibt (z. B. mit ® oder Satzzeichen) oder mit seinem ersten Wort beginnt." }
         ],
         "en": [
           { "type": "feature", "text": "Five new languages: Italian, Spanish, Dutch, Polish and Czech. Choose under Settings → Language." },
@@ -22,7 +23,8 @@
           { "type": "fix", "text": "Print jobs and projects: a name made only of spaces is rejected instead of being saved as an empty name." },
           { "type": "feature", "text": "Print jobs: names can now be changed, in the list and on the detail page." },
           { "type": "feature", "text": "Print jobs: multi-select – assign several print jobs to a project, complete or delete them at once." },
-          { "type": "fix", "text": "Changelog: The changes of updates that are not installed yet show again. The changelog had grown past the download limit, and long entries were cut off after 500 characters." }
+          { "type": "fix", "text": "Changelog: The changes of updates that are not installed yet show again. The changelog had grown past the download limit, and long entries were cut off after 500 characters." },
+          { "type": "fix", "text": "Filament and spool titles no longer repeat the manufacturer when the product name writes it differently (e.g. with ® or punctuation) or starts with its first word." }
         ]
       }
     },
