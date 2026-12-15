@@ -153,3 +153,43 @@ def test_garbage_arguments_and_test_mode_exit_zero(tmp_path):
     )
     assert probe.returncode == 0
     assert "FAILED" in probe.stdout
+
+
+def _objects(*names, repeat=3):
+    lines = []
+    for _ in range(repeat):
+        for n in names:
+            lines.append("; printing object %s.stl id:0 copy 0" % n)
+            lines.append("; stop printing object %s.stl id:0 copy 0" % n)
+    return "\n".join(lines) + "\n"
+
+
+def test_orca_printing_object_names_the_job():
+    parsed = _parse(_objects("acustic_panel_seam-Inner_Part"))
+    assert parsed["model_name"] == "acustic_panel_seam-Inner_Part"
+    assert sl.job_name("/tmp/1234567890.gcode", parsed, {}) == "acustic_panel_seam-Inner_Part"
+
+
+def test_printing_object_multiple_names():
+    assert _parse(_objects("A", "B"))["model_name"] == "A, B"
+    assert _parse(_objects("A", "B", "C", "D", "E"))["model_name"] == "A, B, C +2"
+
+
+def test_explicit_model_name_beats_printing_object():
+    parsed = _parse("; model name: Haken\n" + _objects("A"))
+    assert parsed["model_name"] == "Haken"
+
+
+def test_real_filename_beats_printing_object():
+    parsed = _parse(_objects("A"))
+    assert sl.job_name("/x/Benchy.gcode", parsed, {}) == "Benchy"
+
+
+def test_run_job_truncates_long_job_name(tmp_path, monkeypatch):
+    path = tmp_path / "Benchy.gcode"
+    path.write_text("; filament used [g] = 1.5\n", encoding="utf-8")
+    sent = {}
+    monkeypatch.setattr(sl, "_request", lambda url, key, endpoint, payload: sent.update(payload) or {})
+    monkeypatch.setenv("SLIC3R_PP_OUTPUT_NAME", "/out/" + "x" * 300 + ".gcode")
+    sl.run_job(sl.build_parser().parse_args(["--url", "http://x", "--key", "k", str(path)]))
+    assert sent["job_name"] == "x" * 255

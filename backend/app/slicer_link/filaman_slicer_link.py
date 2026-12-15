@@ -23,7 +23,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime
 
-SCRIPT_VERSION = "1.0.0"
+SCRIPT_VERSION = "1.1.0"
 
 TIMEOUT_S = 10
 LOG_PATH = os.path.join(os.path.expanduser("~"), ".filaman_slicer_link.log")
@@ -75,6 +75,8 @@ def _read_comment_lines(path):
     return lines
 
 
+_PRINTING_OBJECT = re.compile(r"^;\s*printing object\s+(.+?)\s+id:\d+\s+copy\s+\d+\s*$", re.I)
+_MODEL_EXT = re.compile(r"\.(?:stl|3mf|obj|step|stp)$", re.I)
 _KV = re.compile(r"^;\s*([A-Za-z0-9_ ()\[\]/.\-]+?)\s*[=:]\s*(.*)$")
 
 
@@ -125,6 +127,7 @@ def parse_gcode_lines(lines):
     info = {}
     time_s = {}
     name = None
+    objects = []
     for line in lines:
         cura = re.match(r"^;\s*Filament used:\s*(.*)$", line, re.I)
         if cura:
@@ -152,6 +155,13 @@ def parse_gcode_lines(lines):
         if bambu_header:
             info.setdefault("slicer", "BambuStudio")
             info.setdefault("slicer_version", bambu_header.group(1))
+            continue
+
+        printing = _PRINTING_OBJECT.match(line)
+        if printing:
+            obj = _MODEL_EXT.sub("", printing.group(1).strip())
+            if obj and obj not in objects:
+                objects.append(obj)
             continue
 
         match = _KV.match(line)
@@ -185,6 +195,11 @@ def parse_gcode_lines(lines):
             info["printer_model"] = value.strip('"') or None
         elif key in ("model name", "plate name", "plate_name", "object name"):
             name = name or value.strip('"') or None
+
+    if not name and objects:
+        name = ", ".join(objects[:3])
+        if len(objects) > 3:
+            name += " +%d" % (len(objects) - 3)
 
     weights = _add_lists(grams) if grams else []
     lengths = _add_lists(mm) if mm else (_add_lists(cura_mm) if cura_mm else [])
@@ -316,7 +331,8 @@ def run_job(args):
         return
     payload = {
         "printer_id": args.printer,
-        "job_name": job_name(path, parsed),
+        # FilaMan rejects names over 255 characters.
+        "job_name": job_name(path, parsed)[:255].strip() or "Slicer job",
         "slicer": parsed["slicer"] or "unknown",
         "slicer_version": parsed["slicer_version"],
         "print_time_s": parsed["print_time_s"],
