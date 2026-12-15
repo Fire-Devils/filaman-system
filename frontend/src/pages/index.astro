@@ -19,12 +19,12 @@ import FormDialog from '../components/FormDialog.astro'
       </div>
     </div>
     <p id="widget-edit-hint" class="dashboard-edit-hint hidden" data-i18n="dashboard.arrangeHint">Drag the handle of a widget to move it. Arrow keys on the handle also work.</p>
-    <div class="dashboard-metrics">
-      <a class="fm-card dashboard-metric" href="/spools">
+    <div class="dashboard-metrics" id="dashboard-metrics">
+      <a class="fm-card dashboard-metric" href="/spools" data-metric="metricSpools">
         <svg width="32" height="32" class="db-icon" aria-hidden="true"><use href="/icons.svg?v=2#icon-spools" /></svg>
         <div><strong id="stat-total-spools">—</strong><span data-i18n="dashboard.totalSpools">Total Spools</span></div>
       </a>
-      <div class="fm-card dashboard-metric">
+      <div class="fm-card dashboard-metric" data-metric="metricFilaments">
         <a class="dashboard-metric-icon" href="/filaments" aria-label="Filaments" data-i18n-aria-label="dashboard.filaments"><svg width="32" height="32" class="db-icon" aria-hidden="true"><use href="/icons.svg?v=2#icon-filaments" /></svg></a>
         <div>
           <a href="/filaments" class="dashboard-metric-count" id="stat-total-filaments">—</a><span data-i18n="dashboard.filaments">Filaments</span>
@@ -35,7 +35,7 @@ import FormDialog from '../components/FormDialog.astro'
           </div>
         </div>
       </div>
-      <button type="button" id="problem-spools" class="fm-card dashboard-metric dashboard-problems" aria-haspopup="dialog">
+      <button type="button" id="problem-spools" class="fm-card dashboard-metric dashboard-problems" aria-haspopup="dialog" data-metric="metricProblems">
         <svg width="32" height="32" class="db-icon" aria-hidden="true"><use href="/icons.svg?v=2#icon-spools" /></svg>
         <div>
           <div class="dashboard-problem-counts">
@@ -45,7 +45,7 @@ import FormDialog from '../components/FormDialog.astro'
           <span data-i18n="dashboard.lowAndEmptySpools">Low &amp; Empty Spools</span>
         </div>
       </button>
-      <div class="fm-card dashboard-metric dashboard-value-metric">
+      <div class="fm-card dashboard-metric dashboard-value-metric" data-metric="metricValue">
         <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="dashboard-value-icon" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg>
         <div>
           <div><strong id="stat-total-value">—</strong><span data-i18n="dashboard.totalValue">Purchase value (available)</span></div>
@@ -525,7 +525,20 @@ import FormDialog from '../components/FormDialog.astro'
     }
     panelSignal.addEventListener('abort', () => cancelAnimationFrame(layoutFrame), { once: true })
 
+    // Top-row metric cards: hideable via the menu, never part of the widget layout.
+    const metricCards = new Map(Array.from(document.querySelectorAll<HTMLElement>('#dashboard-metrics [data-metric]'))
+      .map(card => [card.dataset.metric!, card] as const))
+    const metricLabelKeys: Record<string, string> = {
+      metricSpools: 'dashboard.totalSpools',
+      metricFilaments: 'dashboard.filaments',
+      metricProblems: 'dashboard.lowAndEmptySpools',
+      metricValue: 'dashboard.totalValue',
+    }
+
     function applyWidgetVisibility() {
+      metricCards.forEach((card, id) => { card.style.display = hiddenWidgets.has(id) ? 'none' : '' })
+      const metricsRow = document.getElementById('dashboard-metrics')
+      if (metricsRow) metricsRow.style.display = [...metricCards.keys()].every(id => hiddenWidgets.has(id)) ? 'none' : ''
       const cards = document.querySelectorAll<HTMLElement>('[data-widget]')
       cards.forEach(card => {
         const hidden = hiddenWidgets.has(card.dataset.widget!)
@@ -823,6 +836,14 @@ import FormDialog from '../components/FormDialog.astro'
       const widgetsHeading = menuHeading(t('dashboard.widgetsLabel'))
       widgetsHeading.style.cssText += ' border-top: 1px solid var(--border); margin-top: 6px; padding-top: 8px;'
       menu.append(widgetsHeading)
+      metricCards.forEach((_card, id) => {
+        const metricBox = document.createElement('input')
+        metricBox.type = 'checkbox'
+        metricBox.className = 'fm-checkbox'
+        metricBox.dataset.widgetId = id
+        metricBox.addEventListener('change', () => setWidgetVisible(id, metricBox.checked))
+        menu.append(menuRow(metricBox, t(metricLabelKeys[id])))
+      })
       widgetCards.forEach((card, id) => {
         const menuBox = document.createElement('input')
         menuBox.type = 'checkbox'

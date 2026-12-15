@@ -194,3 +194,13 @@ async def test_preferences_widget_sizes_validation(auth_client):
         resp = await client.patch(PREFS, json={"dashboard_widget_sizes": value}, headers=hdr)
         assert resp.status_code == 422, value
     assert (await client.get(PREFS)).json()["dashboard_widget_sizes"] == {}
+
+
+@pytest.mark.asyncio
+async def test_preferences_accept_metric_card_ids(auth_client):
+    client, csrf = auth_client
+    hdr = {"X-CSRF-Token": csrf}
+    ids = ["metricSpools", "metricFilaments", "metricProblems", "metricValue"]
+    resp = await client.patch(PREFS, json={"dashboard_hidden_widgets": ids}, headers=hdr)
+    assert resp.status_code == 200
+    assert sorted(resp.json()["dashboard_hidden_widgets"]) == sorted(ids)

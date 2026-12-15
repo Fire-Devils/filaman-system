@@ -667,3 +667,19 @@ it('shows no firmware notice without the device permission', async () => {
   await new Promise(resolve => setTimeout(resolve, 20))
   expect(document.querySelector<HTMLDialogElement>('#fm-firmware-overlay')!.open).toBe(false)
 })
+
+it('hides top-row metric cards by id and collapses the row when all four are hidden', async () => {
+  await boot(false, undefined, undefined, undefined, undefined, { dashboard_hidden_widgets: ['metricFilaments', 'ghostWidget'] })
+  const card = (id: string) => document.querySelector<HTMLElement>(`[data-metric="${id}"]`)!
+  expect(card('metricFilaments').style.display).toBe('none')
+  expect(card('metricSpools').style.display).toBe('')
+  expect(document.getElementById('dashboard-metrics')!.style.display).toBe('')
+  expect(document.querySelectorAll('#dashboard-widgets > [data-widget]').length).toBe(18)
+
+  await boot(false, undefined, undefined, undefined, undefined, {
+    dashboard_hidden_widgets: ['metricSpools', 'metricFilaments', 'metricProblems', 'metricValue'],
+  })
+  expect(document.getElementById('dashboard-metrics')!.style.display).toBe('none')
+  const box = document.querySelector<HTMLInputElement>('#widget-menu-list input[data-widget-id="metricValue"]')!
+  expect(box.checked).toBe(false)
+})
