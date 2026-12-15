@@ -12,17 +12,18 @@ export interface FirmwareVersionNotes {
 }
 export interface FirmwareChangelog { versions: FirmwareVersionNotes[]; stale: boolean }
 
-interface TypeStyle { icon: string; color: string; de: string; en: string; fr: string }
+type ChangelogLang = 'de' | 'en' | 'fr' | 'it' | 'es' | 'nl' | 'pl' | 'cs'
+type TypeStyle = { icon: string; color: string } & Record<ChangelogLang, string>
 
 const typeLabels: Record<string, TypeStyle> = {
-  feature: { icon: '✦', color: 'var(--success-text, #22c55e)', de: 'Neu', en: 'New', fr: 'Nouveau' },
-  fix: { icon: '✓', color: 'var(--info-text, #3b82f6)', de: 'Behoben', en: 'Fixed', fr: 'Corrigé' },
-  change: { icon: '↻', color: 'var(--warning-text, #f59e0b)', de: 'Geändert', en: 'Changed', fr: 'Modifié' },
-  breaking: { icon: '!', color: 'var(--error-text, #ef4444)', de: 'Breaking', en: 'Breaking', fr: 'Rupture' },
-  security: { icon: '⚠', color: 'var(--error-text, #ef4444)', de: 'Sicherheit', en: 'Security', fr: 'Sécurité' },
-  improved: { icon: '↑', color: 'var(--accent, #6366f1)', de: 'Verbessert', en: 'Improved', fr: 'Amélioré' },
-  removed: { icon: '−', color: 'var(--text-muted, #6b7280)', de: 'Entfernt', en: 'Removed', fr: 'Supprimé' },
-  warning: { icon: '⚠', color: 'var(--warning-text, #f59e0b)', de: 'Hinweis', en: 'Notice', fr: 'Remarque' },
+  feature: { icon: '✦', color: 'var(--success-text, #22c55e)', de: 'Neu', en: 'New', fr: 'Nouveau', it: 'Nuovo', es: 'Nuevo', nl: 'Nieuw', pl: 'Nowe', cs: 'Nové' },
+  fix: { icon: '✓', color: 'var(--info-text, #3b82f6)', de: 'Behoben', en: 'Fixed', fr: 'Corrigé', it: 'Corretto', es: 'Corregido', nl: 'Opgelost', pl: 'Naprawione', cs: 'Opraveno' },
+  change: { icon: '↻', color: 'var(--warning-text, #f59e0b)', de: 'Geändert', en: 'Changed', fr: 'Modifié', it: 'Modificato', es: 'Cambiado', nl: 'Gewijzigd', pl: 'Zmienione', cs: 'Změněno' },
+  breaking: { icon: '!', color: 'var(--error-text, #ef4444)', de: 'Breaking', en: 'Breaking', fr: 'Rupture', it: 'Incompatibile', es: 'Incompatible', nl: 'Brekend', pl: 'Niezgodne', cs: 'Nekompatibilní' },
+  security: { icon: '⚠', color: 'var(--error-text, #ef4444)', de: 'Sicherheit', en: 'Security', fr: 'Sécurité', it: 'Sicurezza', es: 'Seguridad', nl: 'Beveiliging', pl: 'Bezpieczeństwo', cs: 'Zabezpečení' },
+  improved: { icon: '↑', color: 'var(--accent, #6366f1)', de: 'Verbessert', en: 'Improved', fr: 'Amélioré', it: 'Migliorato', es: 'Mejorado', nl: 'Verbeterd', pl: 'Ulepszone', cs: 'Vylepšeno' },
+  removed: { icon: '−', color: 'var(--text-muted, #6b7280)', de: 'Entfernt', en: 'Removed', fr: 'Supprimé', it: 'Rimosso', es: 'Eliminado', nl: 'Verwijderd', pl: 'Usunięte', cs: 'Odstraněno' },
+  warning: { icon: '⚠', color: 'var(--warning-text, #f59e0b)', de: 'Hinweis', en: 'Notice', fr: 'Remarque', it: 'Avviso', es: 'Aviso', nl: 'Let op', pl: 'Uwaga', cs: 'Upozornění' },
 }
 // Synonyme, die in aelteren Changelog-Eintraegen vorkommen
 typeLabels.added = typeLabels.feature
@@ -34,7 +35,7 @@ export function typeStyle(type: string): TypeStyle {
 
 export function typeLabel(type: string, lang: string): string {
   const style = typeStyle(type)
-  return style[lang as 'de' | 'en' | 'fr'] || style.en
+  return style[lang as ChangelogLang] || style.en
 }
 
 /** Language choice: requested language, then English, then German. */

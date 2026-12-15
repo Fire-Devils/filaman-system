@@ -51,7 +51,8 @@ export function formatMonthLabel(month: string, lang: string): string {
   const match = /^(\d{4})-(\d{2})$/.exec(month)
   if (!match) return month
   const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, 1))
-  const locale = lang === 'de' ? 'de-DE' : lang === 'fr' ? 'fr-FR' : lang === 'ru' ? 'ru-RU' : lang === 'uk' ? 'uk-UA' : 'en-US'
+  const locales: Record<string, string> = { de: 'de-DE', fr: 'fr-FR', ru: 'ru-RU', uk: 'uk-UA', it: 'it-IT', es: 'es-ES', nl: 'nl-NL', pl: 'pl-PL', cs: 'cs-CZ' }
+  const locale = locales[lang] ?? 'en-US'
   return new Intl.DateTimeFormat(locale, { month: 'short', year: '2-digit', timeZone: 'UTC' }).format(date)
 }
 

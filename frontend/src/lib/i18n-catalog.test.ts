@@ -6,6 +6,11 @@ import de from '../i18n/de.json'
 import en from '../i18n/en.json'
 // French (fr) locale — contributed by Nanostra (Frédéric Dubus)
 import fr from '../i18n/fr.json'
+import itCatalog from '../i18n/it.json'
+import es from '../i18n/es.json'
+import nl from '../i18n/nl.json'
+import pl from '../i18n/pl.json'
+import cs from '../i18n/cs.json'
 
 function resolveCatalogValue(catalog: object, key: string): unknown {
   return key.split('.').reduce<unknown>((value, segment) => {
@@ -28,6 +33,11 @@ describe('live page translation consumers', () => {
     ['de', de],
     // French (fr) locale — contributed by Nanostra (Frédéric Dubus)
     ['fr', fr],
+    ['it', itCatalog],
+    ['es', es],
+    ['nl', nl],
+    ['pl', pl],
+    ['cs', cs],
   ] as const)('provides every static plugin-page key in %s', (_locale, catalog) => {
     const source = readFileSync(
       fileURLToPath(new URL('../pages/plugin-view.astro', import.meta.url)),

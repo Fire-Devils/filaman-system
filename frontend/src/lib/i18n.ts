@@ -16,10 +16,15 @@ import fr from '../i18n/fr.json'
 import ru from '../i18n/ru.json'
 // Ukrainian (uk) locale — contributed by Pahentij (#339)
 import uk from '../i18n/uk.json'
+import it from '../i18n/it.json'
+import es from '../i18n/es.json'
+import nl from '../i18n/nl.json'
+import pl from '../i18n/pl.json'
+import cs from '../i18n/cs.json'
 
 type Dict = Record<string, any>
 
-const dictionaries: Record<string, Dict> = { en, de, fr, ru, uk }
+const dictionaries: Record<string, Dict> = { en, de, fr, ru, uk, it, es, nl, pl, cs }
 const FALLBACK = 'en'
 
 let currentLang: string = 'en'
