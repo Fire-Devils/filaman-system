@@ -186,7 +186,7 @@ it.each([['en', 'Edit'], ['de', 'Bearbeiten']] as const)('retains quoted locatio
   change('location-name', 'Shelf B')
   submit('modal-form')
   await vi.waitFor(() => expect(writes()).toHaveLength(1))
-  expect(JSON.parse(String(writes()[0].init!.body))).toEqual({ name: 'Shelf B', identifier: 'UID', location_type: 'Storage' })
+  expect(JSON.parse(String(writes()[0].init!.body))).toEqual({ name: 'Shelf B', identifier: 'UID', location_type: 'Storage', airtight: false })
   await vi.waitFor(() => expect(document.querySelector<HTMLDialogElement>('#modal-container')!.open).toBe(false))
   const confirm = vi.fn(async (_message: string, _options?: { isDanger?: boolean }) => false)
   vi.stubGlobal('__fmConfirm', confirm)
@@ -337,7 +337,7 @@ it('locks AMS on driver-managed slots, resolves non-canonical casing, and reject
     change('location-type-custom', 'Dry Box')
     submit('modal-form')
     await vi.waitFor(() => expect(writes()).toHaveLength(1))
-    expect(JSON.parse(String(writes()[0].init!.body))).toEqual({ name: 'Shelf', identifier: null, location_type: 'Dry Box' })
+    expect(JSON.parse(String(writes()[0].init!.body))).toEqual({ name: 'Shelf', identifier: null, location_type: 'Dry Box', airtight: false })
 
     // Driver-managed slot locks type to AMS in Edit Location.
     document.querySelector<HTMLButtonElement>('.btn-edit[data-id="4"]')!.click()
