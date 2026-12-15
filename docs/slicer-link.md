@@ -17,13 +17,48 @@ python filaman_slicer_link.py --url https://filaman.local --key <API-KEY> --prin
 
 Der Key geht auch über die Umgebungsvariable `FILAMAN_API_KEY`. Das Skript beendet sich immer mit Exit-Code 0 und bricht das Slicen nie ab. Fehler stehen in `~/.filaman_slicer_link.log`.
 
+### Optionen
+
+| Option | Pflicht | Bedeutung |
+|--------|---------|-----------|
+| `--url` | ja | FilaMan-Adresse. Ersatz: Umgebungsvariable `FILAMAN_URL`. |
+| `--key` | ja | API-Key. Ersatz: Umgebungsvariable `FILAMAN_API_KEY`. |
+| `--printer <ID>` | nein | Drucker-ID in FilaMan. |
+| `--map 0=1,1=2` | nein | Filament-Index im Slicer (ab 0) = Slotnummer. Ungültige Einträge werden ins Log geschrieben und übersprungen. Siehe [Slot-Zuordnung](#slot-zuordnung). |
+| `--test` | nein | Nur Verbindungstest, sendet keinen Druck. Gibt „connection OK“ bzw. „connection FAILED“ aus und meldet eine neuere Skriptversion. |
+| `<G-Code-Pfad>` | ja | Hängt der Slicer selbst als letztes Argument an. |
+
+Unbekannte Optionen werden ignoriert. Der Exit-Code ist immer 0, das Slicen bricht nie ab. Fehler stehen in `~/.filaman_slicer_link.log`. Die Datei wird ab 256 KB neu angelegt.
+
 ### Je Slicer
 
 - **PrusaSlicer / SuperSlicer:** Druckeinstellungen, Ausgabeoptionen, Nachbearbeitungsskripte: Befehlszeile eintragen.
 - **OrcaSlicer / BambuStudio:** Prozess, Sonstiges, Nachbearbeitungsskripte: Befehlszeile eintragen.
 - **Cura:** noch kein automatischer Aufruf. Nach dem Export den Befehl von Hand im Terminal ausführen und den G-Code-Pfad anhängen. Cura liefert nur Meter, FilaMan rechnet über Dichte und Durchmesser der Spule in Gramm um (Fallback 1,24 g/cm³ und 1,75 mm).
 
-Der Slicer hängt den G-Code-Pfad selbst als letztes Argument an. Der Jobname kommt aus `SLIC3R_PP_OUTPUT_NAME` oder dem Dateinamen.
+Der Slicer hängt den G-Code-Pfad selbst als letztes Argument an. Wie der Jobname entsteht, steht unten unter „Name des Jobs“.
+
+### Name des Jobs
+
+Das Skript nimmt den ersten passenden Treffer:
+
+1. Umgebungsvariable `SLIC3R_PP_OUTPUT_NAME`. PrusaSlicer, SuperSlicer und OrcaSlicer setzen sie auf den geplanten Ausgabedateinamen. Verwendet wird der Dateiname ohne Ordner und Endung.
+2. Dateiname der G-Code-Datei, ohne Ordner und Endung.
+3. Name aus den G-Code-Kommentaren `; model name`, `; plate name`, `; plate_name` oder `; object name`. Fehlen diese (z. B. bei OrcaSlicer), nimmt das Skript ab Version 1.1.0 die Objektnamen aus den Zeilen `; printing object …`, ohne Endung wie `.stl`. Mehrere Objekte werden aufgezählt, ab vier gekürzt, z. B. „Halter, Deckel, Clip +2“.
+4. Notlösung: der Dateiname aus Schritt 2, sonst „Slicer job“.
+
+Stufe 1 und 2 werden übersprungen, wenn der Name wie eine Temp-Datei aussieht: nur Ziffern, 16 oder mehr Hex-Zeichen oder Beginn mit `tmp` bzw. `temp`.
+
+**Wichtig:** OrcaSlicer (getestet mit 2.5.0) schreibt keine Modell- oder Plattennamen in den G-Code, nur die Objektnamen. Normalerweise kommt der Jobname bei Orca deshalb aus dem Ausgabedateinamen. Stufe 3 greift nur, wenn Orca über eine Temp-Datei exportiert. Den Plattennamen liest das Skript nicht aus dem Slicer-Projekt. Dafür gehört `{plate_name}` ins Dateinamen-Format (siehe unten).
+
+Längere Namen als 255 Zeichen kürzt das Skript ab Version 1.1.0 selbst, ältere Versionen scheitern daran. Leerzeichen am Rand werden entfernt.
+
+**Namen im Slicer steuern:**
+
+- **OrcaSlicer:** Prozesseinstellungen → Sonstiges → Dateinamen-Format. Standard ist `{input_filename_base}_{filament_type[initial_no_support_extruder]}_{int(total_weight*10) / 10.0}g_{print_time}.gcode`. Soll der Plattenname im Namen stehen, nimm `{plate_name}` auf, z. B. `{input_filename_base}_{plate_name}.gcode`.
+- **PrusaSlicer:** Druckeinstellungen → Ausgabeoptionen → Ausgabedateinamen-Format.
+
+Alles im Dateinamen landet im Jobnamen, beim Standardformat von Orca also auch Gewicht und Druckzeit.
 
 ### Slot-Zuordnung
 
@@ -59,13 +94,48 @@ python filaman_slicer_link.py --url https://filaman.local --key <API-KEY> --prin
 
 The key can also come from the `FILAMAN_API_KEY` environment variable. The script always exits with code 0 and never aborts slicing. Errors go to `~/.filaman_slicer_link.log`.
 
+### Options
+
+| Option | Required | Meaning |
+|--------|----------|---------|
+| `--url` | yes | FilaMan address. Alternative: environment variable `FILAMAN_URL`. |
+| `--key` | yes | API key. Alternative: environment variable `FILAMAN_API_KEY`. |
+| `--printer <ID>` | no | Printer ID in FilaMan. |
+| `--map 0=1,1=2` | no | Filament index in the slicer (from 0) = slot number. Invalid entries are written to the log and skipped. See [Slot Mapping](#slot-mapping). |
+| `--test` | no | Connection test only, sends no print. Prints "connection OK" or "connection FAILED" and reports a newer script version. |
+| `<G-code path>` | yes | The slicer appends it itself as the last argument. |
+
+Unknown options are ignored. The exit code is always 0, so slicing never aborts. Errors are written to `~/.filaman_slicer_link.log`. The file is started anew once it reaches 256 KB.
+
 ### Per slicer
 
 - **PrusaSlicer / SuperSlicer:** Print Settings, Output options, Post-processing scripts: enter the command line.
 - **OrcaSlicer / BambuStudio:** Process, Others, Post-processing scripts: enter the command line.
 - **Cura:** no automatic hook yet. After exporting, run the command by hand in a terminal and append the G-code path. Cura only reports metres, so FilaMan converts to grams with the spool's density and diameter (fallback 1.24 g/cm³ and 1.75 mm).
 
-The slicer appends the G-code path as the last argument itself. The job name comes from `SLIC3R_PP_OUTPUT_NAME` or the file name.
+The slicer appends the G-code path as the last argument itself. How the job name is built is described below under "Job name".
+
+### Job name
+
+The script takes the first match:
+
+1. Environment variable `SLIC3R_PP_OUTPUT_NAME`. PrusaSlicer, SuperSlicer and OrcaSlicer set it to the planned output file name. The file name without folder and extension is used.
+2. File name of the G-code file, without folder and extension.
+3. Name from the G-code comments `; model name`, `; plate name`, `; plate_name` or `; object name`. If these are missing (e.g. with OrcaSlicer), the script takes the object names from the `; printing object …` lines from version 1.1.0 on, without an extension such as `.stl`. Several objects are listed, from four on shortened, e.g. "Holder, Lid, Clip +2".
+4. Fallback: the file name from step 2, otherwise "Slicer job".
+
+Steps 1 and 2 are skipped if the name looks like a temp file: digits only, 16 or more hex characters, or starting with `tmp` or `temp`.
+
+**Important:** OrcaSlicer (tested with 2.5.0) writes no model or plate names into the G-code, only the object names. So with Orca the job name normally comes from the output file name. Step 3 only applies when Orca exports via a temp file. The script does not read the plate name from the slicer project. For that, add `{plate_name}` to the filename format (see below).
+
+From version 1.1.0 on the script shortens names longer than 255 characters itself; older versions fail on them. Leading and trailing spaces are removed.
+
+**Controlling the name in the slicer:**
+
+- **OrcaSlicer:** Process → Others → Filename format. The default is `{input_filename_base}_{filament_type[initial_no_support_extruder]}_{int(total_weight*10) / 10.0}g_{print_time}.gcode`. To get the plate name into the job name, include `{plate_name}`, e.g. `{input_filename_base}_{plate_name}.gcode`.
+- **PrusaSlicer:** Print Settings → Output options → Output filename format.
+
+Everything in the file name ends up in the job name, with Orca's default format that includes weight and print time.
 
 ### Slot mapping
 
