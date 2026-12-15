@@ -2011,6 +2011,8 @@
     "failedLoad": "Failed to load spool events"
   },
   "printJobs": {
+    "rename": "Rename",
+    "renameTitle": "Rename print",
     "selectLoaded": "Select loaded prints",
     "deselectLoaded": "Deselect loaded prints",
     "bulkSelected": "{count} selected",

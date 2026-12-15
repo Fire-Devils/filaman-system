@@ -1,4 +1,5 @@
 ---
+import FormDialog from '../../components/FormDialog.astro'
 import Layout from '../../layouts/Layout.astro'
 
 export function getStaticPaths() {
@@ -14,6 +15,20 @@ export function getStaticPaths() {
     <p style="color: var(--text-muted);" data-i18n="common.loading">Loading...</p>
   </div>
 
+  <FormDialog id="rename-dialog" titleId="rename-title" titleKey="printJobs.renameTitle" title="Rename print">
+    <Fragment slot="actions">
+      <button type="submit" form="rename-form" id="rename-submit" class="fm-btn fm-btn-primary" data-i18n="common.save">Save</button>
+      <button type="button" data-dialog-close class="fm-btn fm-btn-outline" data-i18n="common.cancel">Cancel</button>
+    </Fragment>
+    <form id="rename-form" class="fm-compact-form">
+      <div>
+        <label for="rename-name" class="fm-label" data-i18n="common.name">Name *</label>
+        <input type="text" id="rename-name" required maxlength="255" class="fm-input" />
+      </div>
+      <div id="rename-error" class="fm-alert-error hidden" role="alert"></div>
+    </form>
+  </FormDialog>
+
   <style is:global>
     #job-content h1, #job-content dd { overflow-wrap: anywhere; }
     #job-content dl { margin: 0; }
@@ -28,6 +43,8 @@ export function getStaticPaths() {
     import type { AppDialogs } from '../../lib/form-dialog'
     import { t, initI18n } from '../../lib/i18n'
     import { isAbortError } from '../../lib/abort'
+    import { bindFormDialog } from '../../lib/form-dialog'
+    import { getMe, hasPermission } from '../../lib/auth'
     import { api, request } from '../../lib/api'
     import { escapeHtml } from '../../lib/extra-fields'
     import { formatPrice, getCurrency, initCurrency } from '../../lib/format'
@@ -39,11 +56,43 @@ export function getStaticPaths() {
     if (id === 'detail') {
       window.location.href = '/print-jobs'
     }
+    const me = await getMe()
+    const canUpdate = !!me && hasPermission(me, 'print_jobs:update')
+    const $ = <T extends HTMLElement = HTMLElement>(i: string) => document.getElementById(i) as T
     const dialogs = window as unknown as AppDialogs
     const content = document.getElementById('job-content')!
     const back = `<a href="/print-jobs" class="fm-admin-back">&larr; ${t('printJobs.backToJobs')}</a>`
     const money = (value: number | null) => value == null ? '–' : formatPrice(value, getCurrency())
     const date = (value: string | null) => value ? new Date(value).toLocaleString() : '–'
+
+    const renameDialog = bindFormDialog($<HTMLDialogElement>('rename-dialog'))
+    let renaming: { id: number; name: string } | null = null
+    function openRename(job: { id: number; name: string }) {
+      renaming = job
+      $('rename-error').classList.add('hidden')
+      $<HTMLInputElement>('rename-name').value = job.name
+      renameDialog.open()
+    }
+    $('rename-form').addEventListener('submit', async (event) => {
+      event.preventDefault()
+      const name = $<HTMLInputElement>('rename-name').value.trim()
+      if (!name || !renaming) return
+      const submit = $<HTMLButtonElement>('rename-submit')
+      submit.disabled = true
+      try {
+        await api.patch(`/print-jobs/${renaming.id}`, { name })
+        renameDialog.close()
+        await load()
+      } catch (err) {
+        if (!isAbortError(err)) {
+          const el = $('rename-error')
+          el.textContent = err instanceof Error ? err.message : t('printJobs.failedSave')
+          el.classList.remove('hidden')
+        }
+      } finally {
+        submit.disabled = false
+      }
+    })
 
     async function load() {
       let job: PrintJob
@@ -70,6 +119,7 @@ export function getStaticPaths() {
         <header class="fm-section-header" style="flex-wrap: wrap; gap: 12px;">
           <h1 style="margin: 0;">${escapeHtml(job.name)} <span class="fm-pill" style="${statusPillStyle(job.status)}">${t(`printJobs.status.${job.status}`)}</span></h1>
           <div class="fm-header-actions" data-help-slot>
+            ${canUpdate ? `<button id="btn-rename" type="button" class="fm-btn fm-btn-outline">${t('printJobs.rename')}</button>` : ''}
             <button id="btn-delete" type="button" class="fm-btn fm-btn-outline">${t('common.delete')}</button>
           </div>
         </header>
@@ -117,6 +167,8 @@ export function getStaticPaths() {
           el.classList.remove('hidden')
         }
       })
+
+      document.getElementById('btn-rename')?.addEventListener('click', () => openRename(job))
 
       document.getElementById('btn-delete')!.addEventListener('click', async () => {
         const message = closed ? t('printJobs.deleteBookedConfirm', { name: job.name }) : t('printJobs.deleteConfirm', { name: job.name })

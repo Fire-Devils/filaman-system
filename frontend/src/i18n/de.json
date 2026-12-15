@@ -2011,6 +2011,8 @@
     "failedLoad": "Spulen-Ereignisse konnten nicht geladen werden"
   },
   "printJobs": {
+    "rename": "Umbenennen",
+    "renameTitle": "Druck umbenennen",
     "selectLoaded": "Geladene Drucke auswählen",
     "deselectLoaded": "Auswahl der geladenen Drucke aufheben",
     "bulkSelected": "{count} ausgewählt",

@@ -5,10 +5,12 @@
       "date": "",
       "changes": {
         "de": [
+          { "type": "feature", "text": "Druckjobs: Namen lassen sich jetzt ändern, in der Liste und auf der Detailseite." },
           { "type": "feature", "text": "Druckjobs: Mehrfachauswahl – mehrere Druckjobs auf einmal einem Projekt zuordnen, abschließen oder löschen." },
           { "type": "fix", "text": "Changelog: Die Änderungen noch nicht installierter Updates werden wieder angezeigt. Die Änderungsliste war über die Ladegrenze gewachsen, und lange Einträge wurden nach 500 Zeichen abgeschnitten." }
         ],
         "en": [
+          { "type": "feature", "text": "Print jobs: names can now be changed, in the list and on the detail page." },
           { "type": "feature", "text": "Print jobs: multi-select – assign several print jobs to a project, complete or delete them at once." },
           { "type": "fix", "text": "Changelog: The changes of updates that are not installed yet show again. The changelog had grown past the download limit, and long entries were cut off after 500 characters." }
         ]

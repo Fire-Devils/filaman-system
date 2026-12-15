@@ -2011,6 +2011,8 @@
     "failedLoad": "Échec du chargement des événements de bobine"
   },
   "printJobs": {
+    "rename": "Renommer",
+    "renameTitle": "Renommer l’impression",
     "selectLoaded": "Sélectionner les impressions chargées",
     "deselectLoaded": "Désélectionner les impressions chargées",
     "bulkSelected": "{count} sélectionnée(s)",

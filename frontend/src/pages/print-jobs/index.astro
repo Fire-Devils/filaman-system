@@ -172,6 +172,20 @@ import Layout from '../../layouts/Layout.astro'
     </form>
   </FormDialog>
 
+  <FormDialog id="rename-dialog" titleId="rename-title" titleKey="printJobs.renameTitle" title="Rename print">
+    <Fragment slot="actions">
+      <button type="submit" form="rename-form" id="rename-submit" class="fm-btn fm-btn-primary" data-i18n="common.save">Save</button>
+      <button type="button" data-dialog-close class="fm-btn fm-btn-outline" data-i18n="common.cancel">Cancel</button>
+    </Fragment>
+    <form id="rename-form" class="fm-compact-form">
+      <div>
+        <label for="rename-name" class="fm-label" data-i18n="common.name">Name *</label>
+        <input type="text" id="rename-name" required maxlength="255" class="fm-input" />
+      </div>
+      <div id="rename-error" class="fm-alert-error hidden" role="alert"></div>
+    </form>
+  </FormDialog>
+
   <FormDialog id="project-dialog" handbook="printProject" titleId="project-dialog-title" titleKey="printJobs.newProject" title="New project">
     <Fragment slot="actions">
       <button type="submit" form="project-form" id="project-submit" class="fm-btn fm-btn-primary" data-i18n="common.save">Save</button>
@@ -284,10 +298,13 @@ import Layout from '../../layouts/Layout.astro'
       }
       tbody.innerHTML = jobs.map(job => {
         const when = job.started_at || job.created_at
-        const actions = job.status === 'pending'
+        const renameBtn = canUpdateJobs
+          ? `<button class="fm-btn fm-btn-outline" type="button" data-action="rename-job" data-id="${job.id}">${t('printJobs.rename')}</button>`
+          : ''
+        const actions = renameBtn + (job.status === 'pending'
           ? `<button class="fm-btn fm-btn-primary" type="button" data-action="complete" data-id="${job.id}">${t('printJobs.complete')}</button>
              <button class="fm-btn fm-btn-outline" type="button" data-action="discard" data-id="${job.id}">${t('printJobs.discard')}</button>`
-          : ''
+          : '')
         const selected = selectedJobIds.has(job.id)
         return `<tr class="${selected ? 'bulk-selected' : ''}">
           <td style="text-align: center;"><input type="checkbox" class="fm-checkbox bulk-checkbox" data-job-id="${job.id}" aria-label="${escapeHtml(job.name)}" ${selected ? 'checked' : ''} /></td>
@@ -476,6 +493,7 @@ import Layout from '../../layouts/Layout.astro'
       if (!button) return
       const job = jobs.find(item => item.id === Number(button.dataset.id))
       if (!job) return
+      if (button.dataset.action === 'rename-job') openRename(job)
       if (button.dataset.action === 'complete') openComplete(job)
       if (button.dataset.action === 'discard') {
         if (!await dialogs.__fmConfirm(t('printJobs.discardConfirm', { name: job.name }), { isDanger: true, okLabel: t('printJobs.discard') })) return
@@ -677,6 +695,35 @@ import Layout from '../../layouts/Layout.astro'
       $<HTMLInputElement>('project-archived').checked = project?.is_archived ?? false
       projectDialog.open()
     }
+
+    const renameDialog = bindFormDialog($<HTMLDialogElement>('rename-dialog'))
+    let renaming: { id: number; name: string } | null = null
+    function openRename(job: { id: number; name: string }) {
+      renaming = job
+      $('rename-error').classList.add('hidden')
+      $<HTMLInputElement>('rename-name').value = job.name
+      renameDialog.open()
+    }
+    $('rename-form').addEventListener('submit', async (event) => {
+      event.preventDefault()
+      const name = $<HTMLInputElement>('rename-name').value.trim()
+      if (!name || !renaming) return
+      const submit = $<HTMLButtonElement>('rename-submit')
+      submit.disabled = true
+      try {
+        await api.patch(`/print-jobs/${renaming.id}`, { name }, { signal: panelSignal })
+        renameDialog.close()
+        await loadJobs()
+      } catch (err) {
+        if (!isAbortError(err)) {
+          const el = $('rename-error')
+          el.textContent = err instanceof Error ? err.message : t('printJobs.failedSave')
+          el.classList.remove('hidden')
+        }
+      } finally {
+        submit.disabled = false
+      }
+    })
 
     $('btn-new-project').addEventListener('click', () => openProjectDialog(null))
 
