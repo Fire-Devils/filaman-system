@@ -2011,6 +2011,17 @@
     "failedLoad": "Spulen-Ereignisse konnten nicht geladen werden"
   },
   "printJobs": {
+    "selectLoaded": "Geladene Drucke auswählen",
+    "deselectLoaded": "Auswahl der geladenen Drucke aufheben",
+    "bulkSelected": "{count} ausgewählt",
+    "bulkAssignProject": "Projekt zuordnen",
+    "bulkComplete": "Abschließen",
+    "bulkDelete": "Löschen",
+    "bulkNothingToComplete": "Alle ausgewählten Drucke sind bereits abgeschlossen oder verworfen.",
+    "bulkCompleteConfirm": "{count} offene Drucke abschließen? Das geplante Filament wird von den Spulen abgebucht.",
+    "bulkDeleteConfirm": "{count} Drucke löschen?",
+    "bulkDeleteBooked": "{count} davon sind abgeschlossen oder fehlgeschlagen. Der gebuchte Spulenverbrauch bleibt bestehen.",
+    "bulkSummary": "{succeeded} erfolgreich, {skipped} übersprungen, {failed} fehlgeschlagen",
     "printCount": "{count} Drucke",
     "title": "Druckjobs",
     "logPrint": "Druck erfassen",

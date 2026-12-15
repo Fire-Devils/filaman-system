@@ -2011,6 +2011,17 @@
     "failedLoad": "Failed to load spool events"
   },
   "printJobs": {
+    "selectLoaded": "Select loaded prints",
+    "deselectLoaded": "Deselect loaded prints",
+    "bulkSelected": "{count} selected",
+    "bulkAssignProject": "Assign to project",
+    "bulkComplete": "Complete",
+    "bulkDelete": "Delete",
+    "bulkNothingToComplete": "All selected prints are already completed or discarded.",
+    "bulkCompleteConfirm": "Complete {count} open prints? The planned filament is deducted from the spools.",
+    "bulkDeleteConfirm": "Delete {count} prints?",
+    "bulkDeleteBooked": "{count} of them are completed or failed. The booked spool consumption stays.",
+    "bulkSummary": "{succeeded} succeeded, {skipped} skipped, {failed} failed",
     "printCount": "{count} prints",
     "title": "Print Jobs",
     "logPrint": "Log print",

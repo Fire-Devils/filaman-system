@@ -2011,6 +2011,17 @@
     "failedLoad": "Échec du chargement des événements de bobine"
   },
   "printJobs": {
+    "selectLoaded": "Sélectionner les impressions chargées",
+    "deselectLoaded": "Désélectionner les impressions chargées",
+    "bulkSelected": "{count} sélectionnée(s)",
+    "bulkAssignProject": "Affecter à un projet",
+    "bulkComplete": "Terminer",
+    "bulkDelete": "Supprimer",
+    "bulkNothingToComplete": "Toutes les impressions sélectionnées sont déjà terminées ou abandonnées.",
+    "bulkCompleteConfirm": "Terminer {count} impressions ouvertes ? Le filament prévu est déduit des bobines.",
+    "bulkDeleteConfirm": "Supprimer {count} impressions ?",
+    "bulkDeleteBooked": "{count} d'entre elles sont terminées ou échouées. La consommation de bobine déjà enregistrée est conservée.",
+    "bulkSummary": "{succeeded} réussie(s), {skipped} ignorée(s), {failed} échouée(s)",
     "printCount": "{count} impressions",
     "title": "Travaux d'impression",
     "logPrint": "Saisir une impression",

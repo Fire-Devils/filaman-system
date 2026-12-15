@@ -2011,6 +2011,17 @@
     "failedLoad": "Не удалось загрузить события катушек"
   },
   "printJobs": {
+    "selectLoaded": "Выбрать загруженные печати",
+    "deselectLoaded": "Снять выбор с загруженных печатей",
+    "bulkSelected": "Выбрано: {count}",
+    "bulkAssignProject": "Назначить проекту",
+    "bulkComplete": "Завершить",
+    "bulkDelete": "Удалить",
+    "bulkNothingToComplete": "Все выбранные печати уже завершены или отклонены.",
+    "bulkCompleteConfirm": "Завершить открытые печати: {count}? Запланированный пластик будет списан с катушек.",
+    "bulkDeleteConfirm": "Удалить печати: {count}?",
+    "bulkDeleteBooked": "Из них завершённых или неудачных: {count}. Уже записанный расход катушек сохраняется.",
+    "bulkSummary": "Успешно: {succeeded}, пропущено: {skipped}, с ошибкой: {failed}",
     "printCount": "{count} печатей",
     "title": "Задания печати",
     "logPrint": "Записать печать",

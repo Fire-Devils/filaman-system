@@ -2011,6 +2011,17 @@
     "failedLoad": "Не вдалося завантажити події котушок"
   },
   "printJobs": {
+    "selectLoaded": "Вибрати завантажені друки",
+    "deselectLoaded": "Зняти вибір із завантажених друків",
+    "bulkSelected": "Вибрано: {count}",
+    "bulkAssignProject": "Призначити проєкту",
+    "bulkComplete": "Завершити",
+    "bulkDelete": "Видалити",
+    "bulkNothingToComplete": "Усі вибрані друки вже завершені або відхилені.",
+    "bulkCompleteConfirm": "Завершити відкриті друки: {count}? Запланований пластик буде списано з котушок.",
+    "bulkDeleteConfirm": "Видалити друки: {count}?",
+    "bulkDeleteBooked": "З них завершених або невдалих: {count}. Уже записане споживання котушок зберігається.",
+    "bulkSummary": "Успішно: {succeeded}, пропущено: {skipped}, з помилкою: {failed}",
     "printCount": "{count} друків",
     "title": "Завдання друку",
     "logPrint": "Записати друк",

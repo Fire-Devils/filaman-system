@@ -44,6 +44,7 @@ import Layout from '../../layouts/Layout.astro'
       <table id="print-jobs-list" class="fm-table fm-admin-table">
         <thead>
           <tr>
+            <th data-column-selection style="width: 40px; text-align: center;"><input type="checkbox" id="bulk-select-all" class="fm-checkbox bulk-checkbox" aria-label="Select loaded prints" data-i18n-aria-label="printJobs.selectLoaded" disabled /></th>
             <th class="col-name" data-i18n="common.name">Name</th>
             <th class="col-project" data-i18n="printJobs.project">Project</th>
             <th class="col-printer" data-i18n="printJobs.printer">Printer</th>
@@ -55,12 +56,35 @@ import Layout from '../../layouts/Layout.astro'
           </tr>
         </thead>
         <tbody id="jobs-table">
-          <tr><td colspan="8" style="text-align: center; color: var(--text-muted);" data-i18n="common.loading">Loading...</td></tr>
+          <tr><td colspan="9" style="text-align: center; color: var(--text-muted);" data-i18n="common.loading">Loading...</td></tr>
         </tbody>
       </table>
     </div>
     <div id="jobs-pagination" style="display: flex; gap: 12px; align-items: center; margin-top: 16px;"></div>
   </section>
+
+  <div id="bulk-action-bar" class="bulk-action-bar">
+    <div class="bulk-count-group">
+      <span class="bulk-count" id="bulk-count"></span>
+      <button type="button" class="fm-btn-icon bulk-clear-btn" id="bulk-btn-clear" aria-label="Clear selection" title="Clear selection" data-i18n-aria-label="common.clearSelection" data-i18n-title="common.clearSelection"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+    </div>
+    <div class="bulk-actions">
+      <button class="fm-btn fm-btn-outline" id="bulk-btn-project" type="button" data-i18n="printJobs.bulkAssignProject">Assign to project</button>
+      <button class="fm-btn fm-btn-outline" id="bulk-btn-complete" type="button" data-i18n="printJobs.bulkComplete">Complete</button>
+      <button class="fm-btn fm-btn-danger bulk-btn-danger" id="bulk-btn-delete" type="button" data-i18n="printJobs.bulkDelete">Delete</button>
+    </div>
+  </div>
+
+  <FormDialog id="bulk-project-dialog" titleId="bulk-project-title" titleKey="printJobs.bulkAssignProject" title="Assign to project">
+    <Fragment slot="actions">
+      <button type="submit" form="bulk-project-form" class="fm-btn fm-btn-primary" data-i18n="common.confirm">Confirm</button>
+      <button type="button" data-dialog-close class="fm-btn fm-btn-outline" data-i18n="common.cancel">Cancel</button>
+    </Fragment>
+    <form id="bulk-project-form" class="fm-compact-form">
+      <label for="bulk-project-select" class="fm-label" data-i18n="printJobs.project">Project</label>
+      <select id="bulk-project-select" class="fm-select"></select>
+    </form>
+  </FormDialog>
 
   <section id="projects-panel" class="hidden">
     <div class="fm-card fm-table-scroll" style="padding: 0;">
@@ -182,6 +206,7 @@ import Layout from '../../layouts/Layout.astro'
     import { escapeHtml } from '../../lib/extra-fields'
     import { formatPrice, getCurrency, initCurrency } from '../../lib/format'
     import { initColumnReorder } from '../../lib/column-reorder'
+    import { getMe, hasPermission } from '../../lib/auth'
     import { mountPanel } from '../../lib/panel-navigation'
     import {
       buildCompletePayload, buildCreatePayload, completePrefill, formatGrams, statusPillStyle, usesMeasured,
@@ -209,6 +234,12 @@ import Layout from '../../layouts/Layout.astro'
     let completing: PrintJob | null = null
     let editingProject: PrintProject | null = null
     let jobRequest = 0
+    const selectedJobIds = new Set<number>()
+    const me = await getMe().catch(() => null)
+    const canUpdateJobs = !!me && hasPermission(me, 'print_jobs:update')
+    const canDeleteJobs = !!me && hasPermission(me, 'print_jobs:delete')
+    const finalStatuses = ['completed', 'failed', 'cancelled']
+    const bulkProjectDialog = bindFormDialog($<HTMLDialogElement>('bulk-project-dialog'))
 
     const jobDialog = bindFormDialog($<HTMLDialogElement>('job-dialog'))
     const completeDialog = bindFormDialog($<HTMLDialogElement>('complete-dialog'))
@@ -247,7 +278,8 @@ import Layout from '../../layouts/Layout.astro'
     function renderJobs() {
       const tbody = $('jobs-table')
       if (jobs.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; color: var(--text-muted);">${t('printJobs.noJobs')}</td></tr>`
+        tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: var(--text-muted);">${t('printJobs.noJobs')}</td></tr>`
+        updateBulkBar()
         return
       }
       tbody.innerHTML = jobs.map(job => {
@@ -256,7 +288,9 @@ import Layout from '../../layouts/Layout.astro'
           ? `<button class="fm-btn fm-btn-primary" type="button" data-action="complete" data-id="${job.id}">${t('printJobs.complete')}</button>
              <button class="fm-btn fm-btn-outline" type="button" data-action="discard" data-id="${job.id}">${t('printJobs.discard')}</button>`
           : ''
-        return `<tr>
+        const selected = selectedJobIds.has(job.id)
+        return `<tr class="${selected ? 'bulk-selected' : ''}">
+          <td style="text-align: center;"><input type="checkbox" class="fm-checkbox bulk-checkbox" data-job-id="${job.id}" aria-label="${escapeHtml(job.name)}" ${selected ? 'checked' : ''} /></td>
           <td class="col-name"><a href="/print-jobs/${job.id}">${escapeHtml(job.name)}</a></td>
           <td class="col-project">${escapeHtml(job.project_name || '–')}</td>
           <td class="col-printer">${escapeHtml(job.printer_name || '–')}</td>
@@ -268,6 +302,7 @@ import Layout from '../../layouts/Layout.astro'
         </tr>`
       }).join('')
       jobOrder.applyOrder()
+      updateBulkBar()
     }
 
     function renderPagination(total: number) {
@@ -297,11 +332,12 @@ import Layout from '../../layouts/Layout.astro'
         const data = await api.get<Paginated<PrintJob>>(`/print-jobs?${params}`, { signal: panelSignal })
         if (panelSignal.aborted || request !== jobRequest) return
         jobs = data.items
+        for (const id of [...selectedJobIds]) if (!jobs.some(job => job.id === id)) selectedJobIds.delete(id)
         renderJobs()
         renderPagination(data.total)
       } catch (error) {
         if (panelSignal.aborted || isAbortError(error) || request !== jobRequest) return
-        $('jobs-table').innerHTML = `<tr><td colspan="8" style="text-align: center; color: var(--error-text);">${t('printJobs.failedLoad')}</td></tr>`
+        $('jobs-table').innerHTML = `<tr><td colspan="9" style="text-align: center; color: var(--error-text);">${t('printJobs.failedLoad')}</td></tr>`
       }
     }
 
@@ -324,6 +360,115 @@ import Layout from '../../layouts/Layout.astro'
       }
       $('filter-status').focus()
       applyFilters()
+    })
+
+    // ---------------------------------------------------------------- bulk selection
+
+    function updateBulkBar() {
+      const count = selectedJobIds.size
+      $('bulk-count').textContent = t('printJobs.bulkSelected', { count })
+      $('bulk-action-bar').classList.toggle('visible', count > 0)
+      $('bulk-btn-project').hidden = !canUpdateJobs
+      $('bulk-btn-complete').hidden = !canUpdateJobs
+      $('bulk-btn-delete').hidden = !canDeleteJobs
+      const all = $<HTMLInputElement>('bulk-select-all')
+      const allChecked = jobs.length > 0 && jobs.every(job => selectedJobIds.has(job.id))
+      all.disabled = jobs.length === 0
+      all.checked = allChecked
+      all.indeterminate = !allChecked && jobs.some(job => selectedJobIds.has(job.id))
+      const label = allChecked ? 'printJobs.deselectLoaded' : 'printJobs.selectLoaded'
+      all.setAttribute('aria-label', t(label))
+    }
+
+    function clearSelection() {
+      selectedJobIds.clear()
+      for (const row of document.querySelectorAll('#jobs-table tr.bulk-selected')) row.classList.remove('bulk-selected')
+      for (const cb of document.querySelectorAll<HTMLInputElement>('#jobs-table input.bulk-checkbox:checked')) cb.checked = false
+      updateBulkBar()
+    }
+
+    $('jobs-table').addEventListener('change', (event) => {
+      const input = event.target
+      if (!(input instanceof HTMLInputElement) || !input.matches('input.bulk-checkbox[data-job-id]')) return
+      const id = Number(input.dataset.jobId)
+      if (input.checked) selectedJobIds.add(id)
+      else selectedJobIds.delete(id)
+      input.closest('tr')?.classList.toggle('bulk-selected', input.checked)
+      updateBulkBar()
+    })
+    $('bulk-select-all').addEventListener('change', (event) => {
+      const checked = (event.target as HTMLInputElement).checked
+      for (const job of jobs) {
+        if (checked) selectedJobIds.add(job.id)
+        else selectedJobIds.delete(job.id)
+      }
+      for (const cb of document.querySelectorAll<HTMLInputElement>('#jobs-table input.bulk-checkbox[data-job-id]')) {
+        cb.checked = checked
+        cb.closest('tr')?.classList.toggle('bulk-selected', checked)
+      }
+      updateBulkBar()
+    })
+    $('bulk-btn-clear').addEventListener('click', clearSelection)
+
+    /** Runs one request per selected job, one after another, then shows a single summary. */
+    async function runBulk(targets: PrintJob[], skipped: number, action: (job: PrintJob) => Promise<void>) {
+      let succeeded = 0
+      let failed = 0
+      const bar = Array.from(document.querySelectorAll<HTMLButtonElement>('#bulk-action-bar button'))
+      for (const b of bar) b.disabled = true
+      try {
+        for (const job of targets) {
+          if (panelSignal.aborted) return
+          try { await action(job); succeeded += 1 } catch (error) {
+            if (isAbortError(error)) return
+            failed += 1
+          }
+        }
+      } finally {
+        for (const b of bar) b.disabled = false
+      }
+      clearSelection()
+      await Promise.all([loadJobs(), loadProjects()])
+      const message = t('printJobs.bulkSummary', { succeeded, skipped, failed })
+      if (failed > 0) await dialogs.__fmAlert(message)
+      else await dialogs.__fmSuccess(message)
+    }
+
+    const selectedJobs = () => jobs.filter(job => selectedJobIds.has(job.id))
+
+    $('bulk-btn-project').addEventListener('click', () => {
+      const select = $<HTMLSelectElement>('bulk-project-select')
+      select.innerHTML = `<option value="">${escapeHtml(t('printJobs.noProject'))}</option>`
+        + projects.filter(p => !p.is_archived).map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('')
+      bulkProjectDialog.open()
+    })
+    $('bulk-project-form').addEventListener('submit', async (event) => {
+      event.preventDefault()
+      const value = $<HTMLSelectElement>('bulk-project-select').value
+      const projectId = value ? Number(value) : null
+      bulkProjectDialog.close()
+      await runBulk(selectedJobs(), 0, job => api.patch(`/print-jobs/${job.id}`, { project_id: projectId }, { signal: panelSignal }))
+    })
+
+    $('bulk-btn-complete').addEventListener('click', async () => {
+      const all = selectedJobs()
+      const targets = all.filter(job => !finalStatuses.includes(job.status))
+      if (targets.length === 0) { await dialogs.__fmAlert(t('printJobs.bulkNothingToComplete')); return }
+      if (!await dialogs.__fmConfirm(t('printJobs.bulkCompleteConfirm', { count: targets.length }), { okLabel: t('printJobs.complete') })) return
+      await runBulk(targets, all.length - targets.length, job => api.post(`/print-jobs/${job.id}/complete`, { success: true, usages: [] }, { signal: panelSignal }))
+    })
+
+    $('bulk-btn-delete').addEventListener('click', async () => {
+      const all = selectedJobs()
+      if (all.length === 0) return
+      const booked = all.filter(job => job.status === 'completed' || job.status === 'failed').length
+      const message = t('printJobs.bulkDeleteConfirm', { count: all.length })
+        + (booked > 0 ? `\n\n${t('printJobs.bulkDeleteBooked', { count: booked })}` : '')
+      if (!await dialogs.__fmConfirm(message, { isDanger: true, okLabel: t('common.delete') })) return
+      await runBulk(all, 0, job => {
+        const force = job.status === 'completed' || job.status === 'failed' ? '?force=true' : ''
+        return api.delete(`/print-jobs/${job.id}${force}`, { signal: panelSignal })
+      })
     })
 
     $('jobs-table').addEventListener('click', async (event) => {
