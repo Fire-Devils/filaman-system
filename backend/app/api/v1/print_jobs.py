@@ -13,7 +13,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile, status
 from fastapi.responses import FileResponse
 from PIL import Image, UnidentifiedImageError
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import and_, case, func, select, update
 
 from app.api.deps import DBSession, PrincipalDep, RequirePermission, ensure_any_permission
@@ -45,14 +45,16 @@ _BOOKING_PERMISSION = "spool_events:create_consumption"
 
 # ------------------------------------------------------------------ schemas
 
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
+
 
 class ProjectCreate(BaseModel):
-    name: str = Field(min_length=1, max_length=255)
+    name: Name
     description: str | None = None
 
 
 class ProjectUpdate(BaseModel):
-    name: str | None = Field(None, min_length=1, max_length=255)
+    name: Name | None = None
     description: str | None = None
     is_archived: bool | None = None
 
@@ -92,7 +94,7 @@ class UsageResponse(BaseModel):
 
 
 class JobCreate(BaseModel):
-    name: str = Field(min_length=1, max_length=255)
+    name: Name
     project_id: int | None = Field(None, ge=1)
     printer_id: int | None = Field(None, ge=1)
     source: JobSource = "manual"
@@ -107,7 +109,7 @@ class JobCreate(BaseModel):
 
 
 class JobUpdate(BaseModel):
-    name: str | None = Field(None, min_length=1, max_length=255)
+    name: Name | None = None
     project_id: int | None = Field(None, ge=1)
     printer_id: int | None = Field(None, ge=1)
     started_at: datetime | None = None

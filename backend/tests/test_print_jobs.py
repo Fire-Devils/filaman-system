@@ -641,3 +641,20 @@ async def test_complete_sets_project_validates_and_keeps_when_omitted(auth_clien
     clear = await new_job(project_id=project["id"])
     cleared = await client.post(f"/api/v1/print-jobs/{clear['id']}/complete", json={"project_id": None}, headers=headers)
     assert cleared.status_code == 200 and cleared.json()["project_id"] is None
+
+
+@pytest.mark.asyncio
+async def test_api_whitespace_only_names_rejected_and_trimmed(auth_client):
+    client, csrf = auth_client
+    headers = {"X-CSRF-Token": csrf}
+    assert (await client.post("/api/v1/print-jobs", json={"name": "   ", "usages": []}, headers=headers)).status_code == 422
+    assert (await client.post("/api/v1/print-projects", json={"name": "   "}, headers=headers)).status_code == 422
+    project = (await client.post("/api/v1/print-projects", json={"name": "P"}, headers=headers)).json()
+    job = (await client.post("/api/v1/print-jobs", json={"name": "J", "usages": []}, headers=headers)).json()
+    r = await client.patch(f"/api/v1/print-jobs/{job['id']}", json={"name": "   "}, headers=headers)
+    assert r.status_code == 422
+    r = await client.patch(f"/api/v1/print-projects/{project['id']}", json={"name": "   "}, headers=headers)
+    assert r.status_code == 422
+    r = await client.patch(f"/api/v1/print-jobs/{job['id']}", json={"name": "  Foo  "}, headers=headers)
+    assert r.status_code == 200
+    assert r.json()["name"] == "Foo"
