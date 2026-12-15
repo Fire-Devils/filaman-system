@@ -30,6 +30,21 @@ describe('filament detail presentation', () => {
     expect(formatHeaderId(103)).toBe('103')
   })
 
+  it('omits the manufacturer when the designation already contains it', () => {
+    expect(buildFilamentHeaderName({
+      manufacturer: { name: 'AceAddity' }, material_type: 'PETG', designation: 'AceAddity PETG Trans (52)',
+    })).toBe('AceAddity PETG Trans (52)')
+    expect(buildFilamentHeaderName({
+      manufacturer: { name: 'aceaddity' }, material_type: 'PETG', designation: 'AceAddity PETG Trans (52)',
+    })).toBe('AceAddity PETG Trans (52)')
+  })
+
+  it('still shows the manufacturer first when it is not in the designation', () => {
+    expect(buildFilamentHeaderName({
+      manufacturer: { name: 'Bambu Lab' }, material_type: 'PLA', designation: 'Basic',
+    })).toBe('Bambu Lab PLA Basic')
+  })
+
   it('aligns ordered hex codes below multicolor swatch sections and keeps names beside them', () => {
     const html = renderFilamentHeaderColors({
       manufacturer_color_name: 'Sunset Mix',

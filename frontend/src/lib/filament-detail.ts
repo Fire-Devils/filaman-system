@@ -219,8 +219,9 @@ export function buildFilamentHeaderName(filament: FilamentHeaderData): string {
   const appearsInProduct = (value: string) => normalizedProduct.includes(` ${value.toLowerCase().split(/[\s-]+/).join(' ')} `)
   const materialType = filament.material_type?.trim() || ''
   const variant = filament.material_subgroup?.trim() || ''
+  const manufacturer = filament.manufacturer?.name?.trim() || ''
   return [
-    filament.manufacturer?.name?.trim(),
+    manufacturer && !appearsInProduct(manufacturer) ? manufacturer : '',
     materialType && !appearsInProduct(materialType) ? materialType : '',
     variant && !appearsInProduct(variant) ? variant : '',
     designation,

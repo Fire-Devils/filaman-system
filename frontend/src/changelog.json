@@ -5,10 +5,12 @@
       "date": "",
       "changes": {
         "de": [
-          { "type": "improvement", "text": "Slicer-Link: Exportiert OrcaSlicer über eine Temp-Datei, heißt der Druck jetzt nach dem Objekt auf der Platte statt nach einer Zahl. Zu lange Namen (über 255 Zeichen) kürzt das Skript, statt am Senden zu scheitern. Skript 1.1.0 auf der Slicer-Link-Seite neu herunterladen." }
+          { "type": "improvement", "text": "Slicer-Link: Exportiert OrcaSlicer über eine Temp-Datei, heißt der Druck jetzt nach dem Objekt auf der Platte statt nach einer Zahl. Zu lange Namen (über 255 Zeichen) kürzt das Skript, statt am Senden zu scheitern. Skript 1.1.0 auf der Slicer-Link-Seite neu herunterladen." },
+          { "type": "fix", "text": "Filamente: Steht der Hersteller schon im Produktnamen, erscheint er im Seitentitel nicht mehr doppelt." }
         ],
         "en": [
-          { "type": "improvement", "text": "Slicer-Link: When OrcaSlicer exports via a temporary file, the print is now named after the object on the plate instead of a number. Names over 255 characters are shortened instead of failing to send. Download script 1.1.0 again from the Slicer-Link page." }
+          { "type": "improvement", "text": "Slicer-Link: When OrcaSlicer exports via a temporary file, the print is now named after the object on the plate instead of a number. Names over 255 characters are shortened instead of failing to send. Download script 1.1.0 again from the Slicer-Link page." },
+          { "type": "fix", "text": "Filaments: If the product name already contains the manufacturer, it no longer appears twice in the page title." }
         ]
       }
     },
