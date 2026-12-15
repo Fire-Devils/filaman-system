@@ -14,7 +14,7 @@ from collections.abc import Iterable
 import httpx
 
 from app.core.config import DATA_DIR
-from app.services.firmware_changelog import MAX_CHANGELOG_BYTES, VERSION_RE, _fetch_json, _FetchError, parse_changelog
+from app.services.firmware_changelog import VERSION_RE, _fetch_json, _FetchError, parse_changelog
 from app.services.plugin_service import version_key
 
 logger = logging.getLogger(__name__)
@@ -23,6 +23,9 @@ CHANGELOG_URL = "https://raw.githubusercontent.com/Fire-Devils/filaman-system/ma
 TIMEOUT = 10.0
 TTL_SECONDS = 6 * 3600
 RETRY_SECONDS = 10 * 60
+# The app's changelog.json grows with every release (263 KB at 3.11.3), so it gets more room
+# than the firmware changelog.
+MAX_CHANGELOG_BYTES = 4 * 1024 * 1024
 
 _lock = asyncio.Lock()
 

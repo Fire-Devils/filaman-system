@@ -80,7 +80,7 @@ async def test_unreleased_and_malformed_entries_dropped(monkeypatch):
                 {"version": "4.0.1"},
                 {"version": "4.0.2", "changes": {"de": [{"type": "fix"}, {"type": "fix", "text": "ok", "x": 1}, 5]}},
                 {"version": "bad version", "changes": {"de": [{"type": "fix", "text": "x"}]}},
-                entry("4.0.3", text="x" * 900),
+                entry("4.0.3", text="x" * (fc.MAX_TEXT + 100)),
             ],
         },
         [],

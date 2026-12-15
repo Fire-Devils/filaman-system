@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "fix", "text": "Changelog: Die Änderungen noch nicht installierter Updates werden wieder angezeigt. Die Änderungsliste war über die Ladegrenze gewachsen, und lange Einträge wurden nach 500 Zeichen abgeschnitten." }
+        ],
+        "en": [
+          { "type": "fix", "text": "Changelog: The changes of updates that are not installed yet show again. The changelog had grown past the download limit, and long entries were cut off after 500 characters." }
+        ]
+      }
+    },
+    {
       "version": "3.11.3",
       "date": "",
       "changes": {

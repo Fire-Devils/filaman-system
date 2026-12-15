@@ -54,6 +54,16 @@ async def test_fetch_ok_sorted_and_unreleased_dropped(monkeypatch, tmp_cache):
 
 
 @pytest.mark.asyncio
+async def test_large_changelog_with_long_texts_loads(monkeypatch):
+    # 3.11.3's changelog.json was 263 KB with entries up to 1458 characters: both used to break.
+    long_text = "x" * 1500
+    Net(monkeypatch, {"versions": [entry(f"3.{i}.0", long_text) for i in range(200)]})
+    versions, stale = await sc.get_changelog()
+    assert stale is False and len(versions) == 200
+    assert versions[0]["changes"]["de"][0]["text"] == long_text
+
+
+@pytest.mark.asyncio
 async def test_offline_without_cache(monkeypatch):
     Net(monkeypatch, httpx.ConnectError("down"))
     assert await sc.get_changelog() == ([], True)
