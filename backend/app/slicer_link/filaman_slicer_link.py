@@ -23,7 +23,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime
 
-SCRIPT_VERSION = "1.1.1"
+SCRIPT_VERSION = "1.2.0"
 
 TIMEOUT_S = 10
 LOG_PATH = os.path.join(os.path.expanduser("~"), ".filaman_slicer_link.log")
@@ -123,6 +123,8 @@ def _split_list(value):
 def parse_gcode_lines(lines):
     """Extract slicer, filaments and print time from G-code comment lines."""
     grams, mm, total_g = [], [], []
+    total_mm = []
+    used = []
     cura_mm = []
     info = {}
     time_s = {}
@@ -177,6 +179,15 @@ def parse_gcode_lines(lines):
             numbers = _numbers(value)
             if numbers and numbers[0] is not None:
                 total_g.append(numbers[0])
+        elif key == "total filament length [mm]":
+            numbers = _numbers(value)
+            if numbers and numbers[0] is not None:
+                total_mm.append(numbers[0])
+        elif key == "filament":
+            # Bambu Studio: 1-based list of the project filaments actually used.
+            for number in _numbers(value):
+                if number is not None and 1 <= number <= 64 and int(number) - 1 not in used:
+                    used.append(int(number) - 1)
         elif key == "estimated printing time (normal mode)":
             time_s.setdefault("normal", parse_duration(value))
         elif key == "total estimated time":
@@ -204,27 +215,35 @@ def parse_gcode_lines(lines):
     weights = _add_lists(grams) if grams else []
     lengths = _add_lists(mm) if mm else (_add_lists(cura_mm) if cura_mm else [])
     count = max(len(weights), len(lengths))
-    if count == 0 and total_g:
-        weights, count = [total_g[0]], 1
-
-    filaments = []
     types = info.get("types") or []
     colors = info.get("colors") or []
-    for index in range(count):
-        weight = weights[index] if index < len(weights) else None
-        length = lengths[index] if index < len(lengths) else None
-        if not (weight or 0) > 0 and not (length or 0) > 0:
-            continue
-        entry = {"index": index}
-        if weight and weight > 0:
-            entry["weight_g"] = round(weight, 3)
-        if length and length > 0:
-            entry["length_mm"] = round(length, 1)
-        if index < len(types) and types[index]:
-            entry["material"] = types[index]
-        if index < len(colors) and colors[index]:
-            entry["color_hex"] = colors[index]
-        filaments.append(entry)
+    split = None
+    if count == 0 and total_g and used:
+        # Bambu Studio has no per-filament lines, only totals plus the used-filament list.
+        split = {
+            "used": list(used),
+            "total_g": total_g[0],
+            "total_mm": total_mm[0] if total_mm else None,
+        }
+        # Default (several used, no body scan yet): whole total to the first used index.
+        weights, lengths, count = [], [], 0
+        filaments = [_entry(used[0], total_g[0], total_mm[0] if total_mm else None, types, colors)]
+    elif count == 0 and total_g:
+        weights, count = [total_g[0]], 1
+        filaments = None
+    else:
+        filaments = None
+
+    if filaments is None:
+        filaments = []
+        for index in range(count):
+            weight = weights[index] if index < len(weights) else None
+            length = lengths[index] if index < len(lengths) else None
+            if not (weight or 0) > 0 and not (length or 0) > 0:
+                continue
+            filaments.append(_entry(index, weight, length, types, colors))
+    if split is not None and len(split["used"]) == 1:
+        split = None
 
     print_time = time_s.get("total") or time_s.get("model") or time_s.get("normal") or time_s.get("cura")
     if "slicer" not in info:
@@ -236,11 +255,116 @@ def parse_gcode_lines(lines):
         "slicer_version": info.get("slicer_version"),
         "printer_model": info.get("printer_model"),
         "model_name": name,
+        "split": split,
+        "types": types,
+        "colors": colors,
     }
 
 
+def _entry(index, weight, length, types, colors):
+    entry = {"index": index}
+    if weight and weight > 0:
+        entry["weight_g"] = round(weight, 3)
+    if length and length > 0:
+        entry["length_mm"] = round(length, 1)
+    if index < len(types) and types[index]:
+        entry["material"] = types[index]
+    if index < len(colors) and colors[index]:
+        entry["color_hex"] = colors[index]
+    return entry
+
+
+_TOOL = re.compile(r"^T(\d+)\b")
+_M620 = re.compile(r"^M620\s+S(\d+)A\b")
+_E_WORD = re.compile(r"\bE(-?\d+(?:\.\d+)?)")
+
+
+def scan_extrusion_lines(lines):
+    """Positive extrusion (mm of filament) per tool index from G-code body lines."""
+    sums = {}
+    tool = None
+    relative = False
+    last_e = 0.0
+    for raw in lines:
+        try:
+            line = raw.split(";", 1)[0].strip()
+            if not line:
+                continue
+            m = _M620.match(line) or _TOOL.match(line)
+            if m:
+                number = int(m.group(1))
+                if 0 <= number < 64:
+                    tool = number
+                continue
+            if line.startswith("M82"):
+                relative = False
+                continue
+            if line.startswith("M83"):
+                relative = True
+                continue
+            if line.startswith("G92"):
+                e = _E_WORD.search(line)
+                if e:
+                    last_e = float(e.group(1))
+                continue
+            if line[:2] in ("G0", "G1", "G2", "G3") and (len(line) == 2 or not line[2].isdigit()):
+                e = _E_WORD.search(line)
+                if not e:
+                    continue
+                value = float(e.group(1))
+                if relative:
+                    delta = value
+                else:
+                    delta = value - last_e
+                    last_e = value
+                if delta > 0 and tool is not None:
+                    sums[tool] = sums.get(tool, 0.0) + delta
+        except (ValueError, IndexError):
+            continue
+    return sums
+
+
+def scan_extrusion_file(path):
+    """Stream the whole file; never raises."""
+    try:
+        with open(path, "rb") as handle:
+            return scan_extrusion_lines(
+                chunk.decode("utf-8", errors="replace") for chunk in handle
+            )
+    except Exception:  # noqa: BLE001 - a failed scan must not break the job
+        return {}
+
+
+def apply_extrusion_split(parsed, sums):
+    """Distribute the totals over the used indices proportionally to E sums."""
+    split = parsed.get("split")
+    if not split:
+        return parsed
+    used = split["used"]
+    picked = {i: sums.get(i, 0.0) for i in used if sums.get(i, 0.0) > 0}
+    total = sum(picked.values())
+    if total <= 0:
+        # Nothing usable in the body: the whole total stays with the first used index.
+        return parsed
+    types, colors = parsed.get("types") or [], parsed.get("colors") or []
+    entries = []
+    for index in used:
+        share = picked.get(index)
+        if not share:
+            continue
+        weight = split["total_g"] * share / total
+        length = split["total_mm"] * share / total if split.get("total_mm") else None
+        entries.append(_entry(index, weight, length, types, colors))
+    if entries:
+        parsed["filaments"] = entries
+    return parsed
+
+
 def parse_gcode_file(path):
-    return parse_gcode_lines(_read_comment_lines(path))
+    parsed = parse_gcode_lines(_read_comment_lines(path))
+    if parsed.get("split"):
+        apply_extrusion_split(parsed, scan_extrusion_file(path))
+    return parsed
 
 
 def _is_temp_name(stem):
@@ -259,6 +383,10 @@ def job_name(path, parsed=None, environ=None):
     if model:
         return model
     stem = os.path.splitext(os.path.basename(path or ""))[0].strip()
+    if stem and _is_temp_name(stem):
+        slicer = (parsed or {}).get("slicer")
+        if slicer and slicer != "unknown":
+            return "%s %s" % (slicer, datetime.now().strftime("%Y-%m-%d %H:%M"))
     return stem or "Slicer job"
 
 

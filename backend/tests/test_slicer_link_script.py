@@ -1,3 +1,4 @@
+import re
 import importlib.util
 import os
 import socket
@@ -199,3 +200,75 @@ def test_run_job_truncates_long_job_name(tmp_path, monkeypatch):
     monkeypatch.setenv("SLIC3R_PP_OUTPUT_NAME", "/out/" + "x" * 300 + ".gcode")
     sl.run_job(sl.build_parser().parse_args(["--url", "http://x", "--key", "k", str(path)]))
     assert sent["job_name"] == "x" * 255
+
+
+BAMBU_HEADER = """\
+; HEADER_BLOCK_START
+; BambuStudio 02.09.02.65
+; model printing time: 1h 2m 12s; total estimated time: 1h 9m 28s
+; total layer number: 85
+; total filament length [mm] : 12038.78
+; total filament volume [cm^3] : 28956.67
+; total filament weight [g] : 38.22
+; filament_density: 1.27,1.26,1.32
+; filament: 3
+; HEADER_BLOCK_END
+; filament_colour = #C1C1C1;#000000;#FFFFFF
+; filament_type = PETG;PLA;PLA
+"""
+
+
+def test_bambu_without_per_filament_lines_uses_used_index():
+    parsed = _parse(BAMBU_HEADER)
+    assert parsed["filaments"] == [
+        {"index": 2, "weight_g": 38.22, "length_mm": 12038.8, "material": "PLA", "color_hex": "#FFFFFF"}
+    ]
+
+
+def test_bambu_multi_tool_split_by_body_extrusion():
+    head = BAMBU_HEADER.replace("; filament: 3", "; filament: 1,3").replace("38.22", "30.0").replace(
+        "12038.78", "1000.0"
+    )
+    body = "\n".join(
+        [
+            "M83",
+            "G1 E5 F300",  # before any tool: ignored
+            "T0",
+            "G1 X1 Y1 E10",
+            "G1 E-2",
+            "G1 X2 E10",
+            "M620 S2A",
+            "T1000",
+            "G1 X3 E30",
+            "T255",
+            "G0 E-1",
+        ]
+    )
+    parsed = _parse(head)
+    # pure comment parse: all to first used index
+    assert [f["index"] for f in parsed["filaments"]] == [0]
+    sums = sl.scan_extrusion_lines(body.splitlines())
+    assert sums == {0: 20.0, 2: 30.0}
+    sl.apply_extrusion_split(parsed, sums)
+    by_index = {f["index"]: f for f in parsed["filaments"]}
+    assert by_index[0]["weight_g"] == 12.0 and by_index[2]["weight_g"] == 18.0
+    assert by_index[0]["length_mm"] == 400.0 and by_index[2]["length_mm"] == 600.0
+    assert by_index[2]["color_hex"] == "#FFFFFF"
+
+
+def test_bambu_multi_tool_file_scan_and_absolute_e(tmp_path):
+    path = tmp_path / "a.gcode"
+    path.write_text(
+        BAMBU_HEADER.replace("; filament: 3", "; filament: 1,3")
+        + "M82\nT0\nG92 E0\nG1 E10\nG92 E0\nG1 E10\nT2\nG1 E40\n",
+        encoding="utf-8",
+    )
+    parsed = sl.parse_gcode_file(str(path))
+    weights = {f["index"]: f["weight_g"] for f in parsed["filaments"]}
+    assert weights == {0: 15.288, 2: 22.932}
+
+
+def test_temp_job_name_falls_back_to_slicer_and_date():
+    name = sl.job_name("/tmp/.24104.5.gcode", {"slicer": "BambuStudio"}, {})
+    assert re.match(r"^BambuStudio \d{4}-\d{2}-\d{2} \d{2}:\d{2}$", name)
+    assert sl.job_name("", {}, {}) == "Slicer job"

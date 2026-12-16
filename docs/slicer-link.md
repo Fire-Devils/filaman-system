@@ -4,6 +4,8 @@
 
 Der Slicer-Link ist ein kleines Python-Skript (nur Standardbibliothek, Python 3.8+). Es läuft nach dem Slicen, liest Filamentverbrauch und Druckzeit aus dem G-Code und meldet sie an FilaMan. Dort entsteht ein offener Druckjob (`source = slicer_link`), den du beim Druckende auf der Seite „Druckjobs“ bestätigst. Erst dann wird der Verbrauch von den Spulen abgebucht.
 
+Bambu Studio schreibt keine Verbrauchswerte je Filament in den G-Code, nur Gesamtwerte und die Liste der benutzten Filamente. Das Skript (ab 1.2.0) nimmt bei einem benutzten Filament dieses, bei mehreren verteilt es den Verbrauch anhand der Extrusion je Werkzeug im G-Code.
+
 ### Einrichtung
 
 1. Einstellungen, Slicer-Link: Skript herunterladen und an einem festen Ort ablegen.

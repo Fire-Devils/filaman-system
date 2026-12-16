@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "fix", "text": "Slicer-Link erkennt bei Bambu Studio jetzt das tatsächlich benutzte Filament. Vorher landete der Verbrauch immer beim ersten Filament des Projekts. Jobs ohne Namen heißen jetzt \"<Slicer> <Datum Uhrzeit>\". Lade dafür das Skript 1.2.0 neu herunter." }
+        ],
+        "en": [
+          { "type": "fix", "text": "Slicer Link now detects the filament that was actually used with Bambu Studio. Before, the usage always landed on the first filament of the project. Jobs without a name are now called \"<slicer> <date time>\". Download script 1.2.0 again." }
+        ]
+      }
+    },
+    {
       "version": "3.12.1",
       "date": "",
       "changes": {
