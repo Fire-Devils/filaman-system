@@ -83,7 +83,8 @@ def migrated_env(tmp_path, monkeypatch):
 
     url = f"sqlite:///{tmp_path / 'core.db'}"
     monkeypatch.setattr(settings, "database_url", url)
-    config = Config(str(Path(__file__).parents[1] / "alembic.ini"))
+    config = Config()  # no ini: its logging setup would silence app loggers for later tests
+    config.set_main_option("script_location", str(Path(__file__).parents[1] / "alembic"))
     command.upgrade(config, PREVIOUS)
     engine = sa.create_engine(url)
     yield config, engine
