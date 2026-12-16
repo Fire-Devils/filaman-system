@@ -119,6 +119,7 @@ class SpoolUpdate(BaseModel):
     low_weight_threshold_g: int | None = None
     is_refill: bool | None = None
     resealed: bool | None = None
+    stocked_in_at: datetime | None = None
     opened_at: datetime | None = None
     last_dried_at: datetime | None = None
     custom_fields: dict[str, Any] | None = None

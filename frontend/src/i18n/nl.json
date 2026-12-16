@@ -864,6 +864,7 @@
     "spoolMaterialOther": "Overig",
     "purchasePrice": "Aankoopprijs",
     "purchaseDate": "Aankoopdatum",
+    "stockedInAt": "Ingeslagen op",
     "expirationDate": "Vervaldatum",
     "selectLoaded": "Geladen spoelen selecteren",
     "deselectLoaded": "Selectie geladen spoelen opheffen",

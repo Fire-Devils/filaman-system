@@ -546,3 +546,68 @@ def test_migration_adds_columns_and_backfills_opened_at():
             sa.text("SELECT COUNT(*) FROM spools WHERE last_dried_at IS NOT NULL")
         ).scalar()
         assert count == 0
+
+
+class TestStockedInAt:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("status_key,expect", [("active", True), ("new", False)])
+    async def test_create_sets_stocked_in_at_for_opening_status(
+        self, auth_client, db_session, status_key, expect
+    ):
+        client, csrf = auth_client
+        manufacturer = await _create_manufacturer(db_session, name=f"S-{status_key}")
+        filament = await _create_filament(db_session, manufacturer.id, material_type="PETG")
+        status_obj = await _get_status(db_session, status_key)
+        response = await client.post(
+            "/api/v1/spools",
+            json={"filament_id": filament.id, "status_id": status_obj.id},
+            headers=_h(csrf),
+        )
+        assert response.status_code == 201, response.text
+        assert (response.json()["stocked_in_at"] is not None) is expect
+
+    @pytest.mark.asyncio
+    async def test_change_status_from_new_sets_stocked_in_at(self, db_session):
+        spool = await _spool(db_session, "new")
+        assert spool.stocked_in_at is None
+        service = SpoolService(db_session)
+        loaded = await service.get_spool(spool.id)
+        # change_status is the path used by spool_link_service when linking.
+        await service.change_status(loaded, "opened", datetime.now(timezone.utc))
+        await db_session.refresh(spool)
+        assert spool.stocked_in_at is not None
+
+    @pytest.mark.asyncio
+    async def test_existing_stocked_in_at_is_not_overwritten(self, db_session):
+        original = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        spool = await _spool(db_session, "new", stocked_in_at=original)
+        service = SpoolService(db_session)
+        loaded = await service.get_spool(spool.id)
+        await service.change_status(loaded, "opened", datetime.now(timezone.utc))
+        await db_session.refresh(spool)
+        assert spool.stocked_in_at.replace(tzinfo=timezone.utc) == original
+
+    @pytest.mark.asyncio
+    async def test_patch_status_id_sets_stocked_in_at(self, auth_client, db_session):
+        client, csrf = auth_client
+        spool = await _spool(db_session, "new")
+        active = await _get_status(db_session, "active")
+        response = await client.patch(
+            f"/api/v1/spools/{spool.id}",
+            json={"status_id": active.id},
+            headers=_h(csrf),
+        )
+        assert response.status_code == 200
+        assert response.json()["stocked_in_at"] is not None
+
+    @pytest.mark.asyncio
+    async def test_patch_can_edit_stocked_in_at(self, auth_client, db_session):
+        client, csrf = auth_client
+        spool = await _spool(db_session, "new")
+        response = await client.patch(
+            f"/api/v1/spools/{spool.id}",
+            json={"stocked_in_at": "2026-02-03T00:00:00Z"},
+            headers=_h(csrf),
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["stocked_in_at"].startswith("2026-02-03")

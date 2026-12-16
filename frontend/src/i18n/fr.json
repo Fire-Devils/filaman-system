@@ -864,6 +864,7 @@
     "spoolMaterialOther": "Autre",
     "purchasePrice": "Prix d'achat",
     "purchaseDate": "Date d'achat",
+    "stockedInAt": "Stocké le",
     "expirationDate": "Date de péremption",
     "selectLoaded": "Sélectionner les bobines chargées",
     "deselectLoaded": "Désélectionner les bobines chargées",

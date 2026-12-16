@@ -864,6 +864,7 @@
     "spoolMaterialOther": "Другой",
     "purchasePrice": "Цена покупки",
     "purchaseDate": "Дата покупки",
+    "stockedInAt": "Принято на склад",
     "expirationDate": "Срок годности",
     "selectLoaded": "Выбрать загруженные катушки",
     "deselectLoaded": "Снять выбор с загруженных катушек",

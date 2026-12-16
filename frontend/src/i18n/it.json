@@ -864,6 +864,7 @@
     "spoolMaterialOther": "Altro",
     "purchasePrice": "Prezzo d'acquisto",
     "purchaseDate": "Data d'acquisto",
+    "stockedInAt": "Immagazzinato il",
     "expirationDate": "Data di scadenza",
     "selectLoaded": "Seleziona le bobine caricate",
     "deselectLoaded": "Deseleziona le bobine caricate",

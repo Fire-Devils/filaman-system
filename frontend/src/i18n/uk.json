@@ -864,6 +864,7 @@
     "spoolMaterialOther": "Інший",
     "purchasePrice": "Ціна придбання",
     "purchaseDate": "Дата придбання",
+    "stockedInAt": "Прийнято на склад",
     "expirationDate": "Термін придатності",
     "selectLoaded": "Вибрати завантажені котушки",
     "deselectLoaded": "Зняти виділення із завантажених котушок",

@@ -32,6 +32,7 @@ interface SpoolDetailData {
   low_weight_threshold_g?: number | null
   purchase_price?: number | null
   purchase_date?: string | null
+  stocked_in_at?: string | null
   lot_number?: string | null
   external_id?: string | null
   rfid_uid?: string | null
@@ -90,6 +91,7 @@ export function buildSpoolDetailSections(spool: SpoolDetailData, display: SpoolD
         { key: 'purchase_price', labelKey: 'spools.purchasePrice', value: empty(spool.purchase_price), field: { type: 'number', step: '0.01' } },
         { key: 'remaining_value', labelKey: 'inventoryValue.remaining', value: display.remainingValue ?? '—' },
         { key: 'purchase_date', labelKey: 'spools.purchaseDate', value: empty(spool.purchase_date), field: { type: 'date' } },
+        { key: 'stocked_in_at', labelKey: 'spools.stockedInAt', value: empty(spool.stocked_in_at), field: { type: 'date' } },
         { key: 'lot_number', labelKey: 'spools.lotNumber', value: empty(spool.lot_number), field: { type: 'text' } },
       ],
     },
@@ -147,7 +149,7 @@ export function buildSpoolUpdatePayload(form: Pick<FormData, 'get'>, usesSpoolCo
     const value = String(form.get(key) ?? '').trim()
     payload[key] = value ? Number(value) : null
   }
-  for (const key of ['spool_material', 'lot_number', 'external_id', 'purchase_date', 'rfid_uid', 'rfid_uid_2'] as const) {
+  for (const key of ['spool_material', 'lot_number', 'external_id', 'purchase_date', 'stocked_in_at', 'rfid_uid', 'rfid_uid_2'] as const) {
     if ((key === 'rfid_uid' || key === 'rfid_uid_2') && form.get(key) === null) continue
     const value = String(form.get(key) ?? '').trim()
     payload[key] = value || null

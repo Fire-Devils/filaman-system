@@ -865,6 +865,7 @@
     "spoolMaterialOther": "Sonstiges",
     "purchasePrice": "Kaufpreis",
     "purchaseDate": "Kaufdatum",
+    "stockedInAt": "Eingelagert am",
     "expirationDate": "Ablaufdatum",
     "selectLoaded": "Geladene Spulen auswählen",
     "deselectLoaded": "Geladene Spulen abwählen",

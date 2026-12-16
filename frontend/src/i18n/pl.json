@@ -864,6 +864,7 @@
     "spoolMaterialOther": "Inny",
     "purchasePrice": "Cena zakupu",
     "purchaseDate": "Data zakupu",
+    "stockedInAt": "Zmagazynowano",
     "expirationDate": "Data ważności",
     "selectLoaded": "Zaznacz wczytane szpule",
     "deselectLoaded": "Odznacz wczytane szpule",

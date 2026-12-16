@@ -857,11 +857,17 @@ async def list_spools(
 
 async def _apply_initial_opened_at(db: AsyncSession, spool_data: dict[str, Any]) -> None:
     """Spools created already opened/active/drying start their moisture clock now."""
-    if spool_data.get("opened_at") is not None or spool_data.get("status_id") is None:
+    if spool_data.get("status_id") is None:
+        return
+    if spool_data.get("opened_at") is not None and spool_data.get("stocked_in_at") is not None:
         return
     created_status = await db.get(SpoolStatus, spool_data["status_id"])
     if created_status is not None and created_status.key in OPENING_STATUS_KEYS:
-        spool_data["opened_at"] = datetime.now(timezone.utc)
+        now = datetime.now(timezone.utc)
+        if spool_data.get("opened_at") is None:
+            spool_data["opened_at"] = now
+        if spool_data.get("stocked_in_at") is None:
+            spool_data["stocked_in_at"] = now
 
 
 async def _apply_initial_archived_at(db: AsyncSession, spool_data: dict[str, Any]) -> None:

@@ -828,6 +828,7 @@ const { id } = Astro.params
         ...spool,
         purchase_price: spool.purchase_price == null ? null : formatPrice(spool.purchase_price, getCurrency()),
         purchase_date: formatSpoolDate(spool.purchase_date),
+        stocked_in_at: formatSpoolDate(spool.stocked_in_at),
         archived_at: formatSpoolDate(spool.archived_at),
       }, {
         remainingValue: spool.valuation?.remaining_value == null ? '—' : formatPrice(spool.valuation.remaining_value, getCurrency()),

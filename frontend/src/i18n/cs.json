@@ -864,6 +864,7 @@
     "spoolMaterialOther": "Jiný",
     "purchasePrice": "Nákupní cena",
     "purchaseDate": "Datum nákupu",
+    "stockedInAt": "Naskladněno",
     "expirationDate": "Datum expirace",
     "selectLoaded": "Vybrat načtené cívky",
     "deselectLoaded": "Zrušit výběr načtených cívek",

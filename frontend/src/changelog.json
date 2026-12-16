@@ -5,10 +5,12 @@
       "date": "",
       "changes": {
         "de": [
-          { "type": "fix", "text": "SQLite: IDs endgültig gelöschter Spulen, Filamente, Hersteller und Lagerorte werden nicht mehr neu vergeben." }
+          { "type": "fix", "text": "SQLite: IDs endgültig gelöschter Spulen, Filamente, Hersteller und Lagerorte werden nicht mehr neu vergeben." },
+          { "type": "fix", "text": "\"Eingelagert am\" wird bei der ersten Nutzung einer Spule (Öffnen, Verknüpfen) gesetzt und lässt sich auf der Spulenseite bearbeiten (#351)." }
         ],
         "en": [
-          { "type": "fix", "text": "SQLite: IDs of permanently deleted spools, filaments, manufacturers and locations are no longer reused." }
+          { "type": "fix", "text": "SQLite: IDs of permanently deleted spools, filaments, manufacturers and locations are no longer reused." },
+          { "type": "fix", "text": "\"Stocked in\" is now set on the first use of a spool (opening, linking) and can be edited on the spool page (#351)." }
         ]
       }
     },

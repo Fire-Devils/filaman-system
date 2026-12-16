@@ -864,6 +864,7 @@
     "spoolMaterialOther": "Other",
     "purchasePrice": "Purchase Price",
     "purchaseDate": "Purchase Date",
+    "stockedInAt": "Stocked in",
     "expirationDate": "Expiration Date",
     "selectLoaded": "Select loaded spools",
     "deselectLoaded": "Deselect loaded spools",

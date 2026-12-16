@@ -54,6 +54,7 @@ describe('spool detail', () => {
     values.set('external_id', '')
     values.set('purchase_price', '24.95')
     values.set('purchase_date', '2026-09-28')
+    values.set('stocked_in_at', '2026-09-29')
     values.set('status_id', '4')
     values.set('location_id', '2')
     values.set('remaining_weight_g', '1')
@@ -73,6 +74,7 @@ describe('spool detail', () => {
       external_id: null,
       purchase_price: 24.95,
       purchase_date: '2026-09-28',
+      stocked_in_at: '2026-09-29',
       filament_id: 12,
       rfid_uid: 'aa:bb:cc:dd',
       rfid_uid_2: null,
