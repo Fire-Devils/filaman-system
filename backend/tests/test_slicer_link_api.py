@@ -263,7 +263,7 @@ async def test_no_matching_color_uses_index_rule(client, db_session):
     s3 = await _colored_spool(db_session, "#0000FF")
     printer = await _printer(db_session, assign={3: s3})
     await _login_as_role(client, db_session, "user")
-    m = await _post(client, printer, [{"index": 0, "weight_g": 5, "material": "PLA", "color_hex": "#00FF00"}])
+    m = await _post(client, printer, [{"index": 0, "weight_g": 5, "material": "PETG", "color_hex": "#00FF00"}])
     assert (m[0]["slot_no"], m[0]["matched_by"]) == (1, "index")
 
 
@@ -302,3 +302,32 @@ def test_pick_slot_by_color_accepts_material_variants():
     assert api.pick_slot_by_color("#FF0000", "PLA", candidates, None, set()) == 2
     assert api.pick_slot_by_color("#FF0000", "PLA", candidates, None, {2}) == 3
     assert api.pick_slot_by_color("#FF0000", "ABS", candidates, None, set()) is None
+
+
+@pytest.mark.asyncio
+async def test_unique_material_slot_is_used_when_color_too_far(client, db_session):
+    s1 = await _colored_spool(db_session, "#000000", material="PLA")
+    s2 = await _colored_spool(db_session, "#FFFFF0", material="PLA")
+    s4 = await _colored_spool(db_session, "#C0C0C0", material="PETG")
+    printer = await _printer(db_session, slot_nos=(1, 2, 3, 4), assign={1: s1, 2: s2, 4: s4})
+    await _login_as_role(client, db_session, "user")
+    m = await _post(client, printer, [{"index": 1, "weight_g": 5, "material": "PETG", "color_hex": "#FF00FF"}])
+    assert (m[1]["slot_no"], m[1]["spool_id"], m[1]["matched_by"]) == (4, s4.id, "material")
+
+
+@pytest.mark.asyncio
+async def test_ambiguous_material_keeps_index_rule(client, db_session):
+    s1 = await _colored_spool(db_session, "#000000", material="PLA")
+    s2 = await _colored_spool(db_session, "#FFFFF0", material="PLA")
+    printer = await _printer(db_session, slot_nos=(1, 2, 3), assign={1: s1, 2: s2})
+    await _login_as_role(client, db_session, "user")
+    m = await _post(client, printer, [{"index": 2, "weight_g": 5, "material": "PLA", "color_hex": "#FF00FF"}])
+    assert (m[2]["slot_no"], m[2]["matched_by"]) == (3, "index")
+
+
+def test_pick_slot_by_material_unique_and_unused():
+    cands = [(1, [], "PLA"), (2, [], "PETG"), (4, [], "PLA+")]
+    assert api.pick_slot_by_material("PETG", cands, set()) == 2
+    assert api.pick_slot_by_material("PETG", cands, {2}) is None
+    assert api.pick_slot_by_material("PLA", cands, set()) is None
+    assert api.pick_slot_by_material(None, cands, set()) is None

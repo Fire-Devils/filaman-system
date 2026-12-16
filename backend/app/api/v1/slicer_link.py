@@ -10,7 +10,9 @@ Slot rule, per reported filament index ``i`` (T0, T1, ...):
    reported colour (RGB distance <= COLOR_MATCH_MAX_DISTANCE, material must not
    contradict) wins, closest colour first (``matched_by`` "color"). The index
    is only the position in the slicer project and not the AMS slot.
-3. No match -> the i-th active slot ordered by ``slot_no`` (``matched_by`` "index").
+3. No colour match, but exactly one not yet used slot with a spool whose material
+   is compatible -> that slot (``matched_by`` "material").
+4. Otherwise -> the i-th active slot ordered by ``slot_no`` (``matched_by`` "index").
 """
 
 import json
@@ -122,6 +124,29 @@ def color_distance(a: str | None, b: str | None) -> float | None:
 def normalize_material(value: str | None) -> str:
     """Lower-case and strip spaces, hyphens and underscores for comparison."""
     return re.sub(r"[\s\-_]+", "", value or "").lower()
+
+
+def _materials_compatible(wanted: str, have: str) -> bool:
+    return not (wanted and have) or have.startswith(wanted) or wanted.startswith(have)
+
+
+def pick_slot_by_material(
+    material: str | None,
+    candidates: list[tuple[int, list[str], str | None]],
+    used: set[int],
+) -> int | None:
+    """Return the only unused slot whose spool material fits, or None if zero or several fit."""
+    wanted = normalize_material(material)
+    if not wanted:
+        return None
+    fitting = [
+        slot_no
+        for slot_no, _hexes, spool_material in candidates
+        if slot_no not in used
+        and normalize_material(spool_material)
+        and _materials_compatible(wanted, normalize_material(spool_material))
+    ]
+    return fitting[0] if len(fitting) == 1 else None
 
 
 def pick_slot_by_color(
@@ -256,8 +281,12 @@ async def ingest_job(data: JobIn, db: DBSession, principal=_CREATE):
             if slot_no is not None:
                 matched_by = "color"
             else:
-                slot_no = index_slot
-                matched_by = "index" if slot_no is not None else None
+                slot_no = pick_slot_by_material(item.material, candidates, used_slots)
+                if slot_no is not None:
+                    matched_by = "material"
+                else:
+                    slot_no = index_slot
+                    matched_by = "index" if slot_no is not None else None
         if slot_no is not None and slot_no not in slot_numbers:
             slot_no = None  # explicit slot does not exist on this printer
             matched_by = None
@@ -326,6 +355,16 @@ async def ingest_job(data: JobIn, db: DBSession, principal=_CREATE):
     db.add(job)
     await db.commit()
     _remember_contact(printer.id, data.script_version, "job")
+    logger.info(
+        "slicer_link job %s printer %s filaments: %s",
+        job.id,
+        printer.id,
+        "; ".join(
+            f"#{m['index']} color={m['color_hex']} material={m['material']} slot={m['slot_no']} "
+            f"by={m['matched_by']} reason={m['reason']}"
+            for m in mapping
+        ),
+    )
     return {
         "job_id": job.id,
         "mapping": mapping,

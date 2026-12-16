@@ -23,7 +23,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime
 
-SCRIPT_VERSION = "1.1.0"
+SCRIPT_VERSION = "1.1.1"
 
 TIMEOUT_S = 10
 LOG_PATH = os.path.join(os.path.expanduser("~"), ".filaman_slicer_link.log")
@@ -244,7 +244,7 @@ def parse_gcode_file(path):
 
 
 def _is_temp_name(stem):
-    return bool(re.match(r"^(?:\d+|[0-9a-f]{16,}|tmp\w*|temp\w*)$", stem, re.I))
+    return bool(re.match(r"^(?:\d+|\.[\d.]+|[0-9a-f]{16,}|tmp\w*|temp\w*)$", stem, re.I))
 
 
 def job_name(path, parsed=None, environ=None):

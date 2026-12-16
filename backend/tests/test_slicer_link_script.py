@@ -109,6 +109,12 @@ def test_job_name_sources():
     assert sl.job_name("/tmp/12345678.gcode", {}, {}) == "12345678"
 
 
+def test_bambu_dot_temp_stem_is_temporary():
+    assert sl.job_name("/tmp/.11320.0.gcode", {"model_name": "Hook"}, {}) == "Hook"
+    assert sl._is_temp_name(".11320.0")
+    assert not sl._is_temp_name("v1.2")
+
+
 def test_model_name_comment_is_parsed():
     assert _parse("; model name: Haken\n; filament used [g] = 1\n")["model_name"] == "Haken"
 
