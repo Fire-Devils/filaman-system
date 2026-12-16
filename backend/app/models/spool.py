@@ -31,6 +31,8 @@ class SpoolStatus(Base, TimestampMixin):
 
 class Spool(Base, TimestampMixin):
     __tablename__ = "spools"
+    # SQLite only: never hand the id of a deleted row to a new one.
+    __table_args__ = {"sqlite_autoincrement": True}
     label_field_aliases: Mapped[dict[str, str | dict[str, Any]] | None] = mapped_column(JSON, nullable=True)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)

@@ -648,7 +648,9 @@ async def test_native_initialization_allows_a_recreated_filament_with_reused_id(
     filament_id, printer_id = filament.id, printer.id
     await db_session.delete(filament)
     await db_session.flush()
+    # SQLite no longer reuses ids on its own, so force the reuse (e.g. restored data).
     recreated = Filament(
+        id=filament_id,
         manufacturer_id=manufacturer.id,
         designation="Replacement PLA",
         material_type="PLA",
@@ -658,7 +660,7 @@ async def test_native_initialization_allows_a_recreated_filament_with_reused_id(
     )
     db_session.add(recreated)
     await db_session.commit()
-    assert recreated.id == filament_id  # SQLite reuses a deleted maximum row ID.
+    assert recreated.id == filament_id
 
     # Use a fresh session so initialization state is reloaded from the database.
     async with async_sessionmaker(db_engine, expire_on_commit=False)() as reopened:

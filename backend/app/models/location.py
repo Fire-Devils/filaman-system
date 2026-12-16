@@ -16,6 +16,8 @@ DRIVER_MANAGED_SUFFIX = "_plugin"
 
 class Location(Base, TimestampMixin):
     __tablename__ = "locations"
+    # SQLite only: never hand the id of a deleted row to a new one.
+    __table_args__ = {"sqlite_autoincrement": True}
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False)

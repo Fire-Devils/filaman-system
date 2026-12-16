@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "fix", "text": "SQLite: IDs endgültig gelöschter Spulen, Filamente, Hersteller und Lagerorte werden nicht mehr neu vergeben." }
+        ],
+        "en": [
+          { "type": "fix", "text": "SQLite: IDs of permanently deleted spools, filaments, manufacturers and locations are no longer reused." }
+        ]
+      }
+    },
+    {
       "version": "3.12.2",
       "date": "",
       "changes": {

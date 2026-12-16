@@ -22,6 +22,8 @@ from app.utils.colors import normalize_hex_color_if_valid
 
 class Manufacturer(Base, TimestampMixin):
     __tablename__ = "manufacturers"
+    # SQLite only: never hand the id of a deleted row to a new one.
+    __table_args__ = {"sqlite_autoincrement": True}
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(
@@ -75,6 +77,8 @@ class Color(Base, TimestampMixin):
 
 class Filament(Base, TimestampMixin):
     __tablename__ = "filaments"
+    # SQLite only: never hand the id of a deleted row to a new one.
+    __table_args__ = {"sqlite_autoincrement": True}
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     record_token: Mapped[str] = mapped_column(String(32), nullable=False, default=lambda: uuid4().hex)
