@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "fix", "text": "Spulen lassen sich nicht mehr in einen AMS-Slot-Lagerort verschieben. Die Zuordnung erfolgt stattdessen über den Druckerslot." }
+        ],
+        "en": [
+          { "type": "fix", "text": "Spools can no longer be moved into an AMS slot location; assign them via the printer slot instead." }
+        ]
+      }
+    },
+    {
       "version": "3.12.0",
       "date": "",
       "changes": {

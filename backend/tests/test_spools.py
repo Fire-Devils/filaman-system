@@ -2053,3 +2053,70 @@ class TestDriverManagedLocations:
 
         assert response.status_code == 200
         assert response.json()["location_id"] == location.id
+
+    @pytest.mark.asyncio
+    async def test_move_rejects_driver_managed_location(
+        self, auth_client, db_session
+    ):
+        client, csrf_token = auth_client
+        manufacturer = await _create_manufacturer(db_session)
+        filament = await _create_filament(db_session, manufacturer.id)
+        status = await _get_status(db_session, "new")
+        spool = await _create_spool(db_session, filament.id, status.id)
+        location = await _create_driver_managed_location(db_session)
+
+        response = await client.post(
+            f"/api/v1/spools/{spool.id}/move",
+            json={"location_id": location.id},
+            headers={"X-CSRF-Token": csrf_token},
+        )
+
+        assert response.status_code == 400
+        detail = response.json()["detail"]
+        assert detail["code"] == "driver_managed_location"
+        assert detail["location_id"] == location.id
+
+    @pytest.mark.asyncio
+    async def test_move_to_regular_location_allowed(self, auth_client, db_session):
+        client, csrf_token = auth_client
+        manufacturer = await _create_manufacturer(db_session)
+        filament = await _create_filament(db_session, manufacturer.id)
+        status = await _get_status(db_session, "new")
+        spool = await _create_spool(db_session, filament.id, status.id)
+        location = await _create_location(db_session, name="Shelf B")
+
+        response = await client.post(
+            f"/api/v1/spools/{spool.id}/move",
+            json={"location_id": location.id},
+            headers={"X-CSRF-Token": csrf_token},
+        )
+
+        assert response.status_code in (200, 201)
+
+    @pytest.mark.asyncio
+    async def test_move_out_of_driver_managed_location_allowed(
+        self, auth_client, db_session
+    ):
+        client, csrf_token = auth_client
+        manufacturer = await _create_manufacturer(db_session)
+        filament = await _create_filament(db_session, manufacturer.id)
+        status = await _get_status(db_session, "new")
+        slot = await _create_driver_managed_location(db_session)
+        spool = await _create_spool(
+            db_session, filament.id, status.id, location_id=slot.id
+        )
+        shelf = await _create_location(db_session, name="Shelf C")
+
+        response = await client.post(
+            f"/api/v1/spools/{spool.id}/move",
+            json={"location_id": shelf.id},
+            headers={"X-CSRF-Token": csrf_token},
+        )
+        assert response.status_code in (200, 201)
+
+        response = await client.post(
+            f"/api/v1/spools/{spool.id}/move",
+            json={"location_id": None},
+            headers={"X-CSRF-Token": csrf_token},
+        )
+        assert response.status_code in (200, 201)

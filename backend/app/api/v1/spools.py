@@ -82,7 +82,7 @@ from app.utils.query_params import parse_multi_int, parse_multi_str
 
 
 async def _reject_driver_managed_create_location(
-    db: AsyncSession, spool_data: dict
+    db: AsyncSession, spool_data: dict, *, for_move: bool = False
 ) -> None:
     """Refuse to claim an AMS/slot location while creating or duplicating.
 
@@ -97,15 +97,22 @@ async def _reject_driver_managed_create_location(
     result = await db.execute(select(Location).where(Location.id == loc_id))
     location = result.scalar_one_or_none()
     if location is not None and location.is_driver_managed:
+        if for_move:
+            message = (
+                f"Location {location.name!r} is an AMS slot managed by a printer "
+                "driver. Assign the spool via the printer slot instead."
+            )
+        else:
+            message = (
+                f"Location {location.name!r} is managed by a printer driver "
+                "and is assigned when the driver detects a spool in that "
+                "slot. Create the spool without a location instead."
+            )
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={
                 "code": "driver_managed_location",
-                "message": (
-                    f"Location {location.name!r} is managed by a printer driver "
-                    "and is assigned when the driver detects a spool in that "
-                    "slot. Create the spool without a location instead."
-                ),
+                "message": message,
                 "location_id": location.id,
             },
         )
@@ -1725,6 +1732,12 @@ async def move_location(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "not_found", "message": "Spool not found"},
+        )
+
+    # Plugins call SpoolService.move_location directly; only the API is guarded.
+    if data.location_id != spool.location_id:
+        await _reject_driver_managed_create_location(
+            db, {"location_id": data.location_id}, for_move=True
         )
 
     event_at = data.event_at or datetime.now(timezone.utc)
