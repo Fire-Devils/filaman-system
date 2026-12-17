@@ -1,16 +1,25 @@
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
+from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, TypeAdapter, ValidationError
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    TypeAdapter,
+    ValidationError,
+    model_validator,
+)
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import DBSession, PrincipalDep
 from app.core.csrf import maybe_attach_csrf_cookie
-from app.core.security import hash_password_async, verify_password_async
+from app.core.security import Principal, hash_password_async, verify_password_async
 from app.models import Role, User
 
 router = APIRouter(prefix="/me", tags=["me"])
@@ -90,6 +99,96 @@ class SidebarPreferencesResponse(BaseModel):
 class SidebarPreferencesUpdate(SidebarPreferencesResponse):
     expected_sidebar: SidebarPreferences | None = None
     import_legacy: bool = False
+
+
+LayoutId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_/-]{1,135}$")]
+GroupLabel = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+SIDEBAR_LAYOUT_LIMIT = 768
+
+
+class SidebarLayoutMember(BaseModel):
+    id: LayoutId
+    shown: bool = True
+    pinned: bool = False
+
+
+class SidebarLayoutLink(BaseModel):
+    kind: Literal["link"]
+    id: LayoutId
+    shown: bool = True
+
+
+class SidebarLayoutDivider(BaseModel):
+    kind: Literal["divider"]
+    id: Annotated[str, StringConstraints(pattern=r"^divider/[A-Za-z0-9_-]{1,120}$")]
+
+
+class SidebarLayoutGroup(BaseModel):
+    kind: Literal["group"]
+    id: Annotated[str, StringConstraints(pattern=r"^(?:plugin-nav|admin-nav|group/[A-Za-z0-9_-]{1,122})$")]
+    label: GroupLabel | None = None
+    shown: bool = True
+    show_header: bool = True
+    caret: bool = False
+    hover: bool = False
+    remember: bool = False
+    links: Annotated[list[SidebarLayoutDivider | SidebarLayoutMember], Field(max_length=SIDEBAR_LAYOUT_LIMIT)] = Field(default_factory=list)
+
+
+SidebarLayoutRow = Annotated[SidebarLayoutLink | SidebarLayoutDivider | SidebarLayoutGroup, Field(discriminator="kind")]
+
+
+class SidebarLayout(BaseModel):
+    rows: Annotated[list[SidebarLayoutRow], Field(max_length=SIDEBAR_LAYOUT_LIMIT)]
+    compact: bool | None = None
+
+    @model_validator(mode="after")
+    def validate_rows(self) -> Self:
+        ids = [row.id for row in self.rows]
+        for row in self.rows:
+            if isinstance(row, SidebarLayoutGroup):
+                if row.id.startswith("group/") and row.label is None:
+                    raise ValueError("Custom sidebar groups require a label")
+                ids.extend(link.id for link in row.links)
+                links = row.links
+            elif isinstance(row, SidebarLayoutLink):
+                links = [row]
+            else:
+                continue
+            for link in links:
+                if isinstance(link, SidebarLayoutDivider):
+                    continue
+                if link.id in {"plugin-nav", "admin-nav"} or link.id.startswith(("group/", "divider/")):
+                    raise ValueError("Sidebar groups and dividers cannot be placed as links")
+        if len(ids) > SIDEBAR_LAYOUT_LIMIT or len(set(ids)) != len(ids):
+            raise ValueError("Sidebar layout exceeds the row limit or contains duplicate entries")
+        return self
+
+
+class SidebarPresetInput(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60, pattern=r"^[^\x00-\x1f\x7f]+$")]
+    layout: SidebarLayout
+
+
+class SidebarPresetWrite(SidebarPresetInput):
+    # Null explicitly creates a copy. An update must match the copy that was loaded.
+    expected_version: str | None
+
+
+class SidebarPreset(SidebarPresetInput):
+    version: str
+
+
+class SidebarLayoutResponse(SidebarPreferencesResponse):
+    layout: SidebarLayout | None = None
+    group_expanded: dict[LayoutId, bool] = Field(default_factory=dict)
+
+
+class SidebarLayoutUpdate(SidebarPreferencesUpdate):
+    layout: SidebarLayout | None = None
+    expected_layout: SidebarLayout | None = None
+    group_expanded: Annotated[dict[LayoutId, bool | None], Field(max_length=SIDEBAR_LAYOUT_LIMIT)] = Field(default_factory=dict)
+    expected_group_expanded: Annotated[dict[LayoutId, bool | None], Field(max_length=SIDEBAR_LAYOUT_LIMIT)] = Field(default_factory=dict)
 
 
 class ChangePasswordRequest(BaseModel):
@@ -270,6 +369,143 @@ def _sidebar_preferences_payload(prefs: object) -> SidebarPreferencesResponse:
     return current
 
 
+def _saved_group_expansion(layout: SidebarLayout | None, expanded: object) -> dict[str, bool]:
+    if not layout or not isinstance(expanded, dict):
+        return {}
+    return {
+        row.id: expanded[row.id] for row in layout.rows
+        if isinstance(row, SidebarLayoutGroup) and row.caret and row.remember
+        and isinstance(expanded.get(row.id), bool)
+    }
+
+
+def _sidebar_layout_payload(prefs: dict, current: SidebarPreferencesResponse) -> SidebarLayoutResponse:
+    saved = prefs.get("sidebar_settings")
+    result = SidebarLayoutResponse(**current.model_dump())
+    if not isinstance(saved, dict):
+        return result
+    try:
+        result.layout = SidebarLayout.model_validate(saved["layout"]) if saved.get("layout") is not None else None
+    except ValidationError:
+        return result
+    result.group_expanded = _saved_group_expansion(result.layout, saved.get("group_expanded"))
+    return result
+
+
+def _sidebar_conflict() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail={"code": "sidebar_changed", "message": "Sidebar settings have changed"},
+    )
+
+
+def _apply_legacy_sidebar(
+    layout: SidebarLayout, sidebar: SidebarPreferences, baseline: SidebarPreferences | None,
+) -> None:
+    """An older editor sends its entire form. Only project edits it actually made."""
+    def indexed(items: list[SidebarItemPreference], prefix: str = "") -> dict[str, SidebarItemPreference]:
+        result: dict[str, SidebarItemPreference] = {}
+        for item in items:
+            result.setdefault(prefix + item.id, item)
+        return result
+
+    navigation = indexed(sidebar.navigation)
+    plugins = indexed(sidebar.plugins, "plugin/")
+    old_navigation = indexed(baseline.navigation) if baseline else {}
+    old_plugins = indexed(baseline.plugins, "plugin/") if baseline else {}
+    navigation_order = {} if list(navigation) == list(old_navigation) else {key: i for i, key in enumerate(navigation)}
+    plugin_order = {} if list(plugins) == list(old_plugins) else {key: i for i, key in enumerate(plugins)}
+    fields = sidebar.model_fields_set
+    if baseline:
+        fields = {field for field in fields if getattr(sidebar, field) != getattr(baseline, field)}
+    if "compact" in fields:
+        layout.compact = sidebar.compact
+
+    def update_link(link: SidebarLayoutLink | SidebarLayoutMember) -> None:
+        preference = plugins.get(link.id) or navigation.get(link.id)
+        if preference is not None:
+            old = old_plugins.get(link.id) or old_navigation.get(link.id)
+            if old is None or old.shown != preference.shown:
+                link.shown = preference.shown
+            if isinstance(link, SidebarLayoutMember) and link.id in plugins and (old is None or old.pinned != preference.pinned):
+                link.pinned = preference.pinned is not False
+        elif link.id == "sidebar-color-mode" and "showColorMode" in fields:
+            link.shown = sidebar.showColorMode
+
+    def update_order(rows: list, positions: dict[str, int]) -> None:
+        slots = [index for index, row in enumerate(rows)
+                 if not isinstance(row, (SidebarLayoutGroup, SidebarLayoutDivider)) and row.id in positions]
+        ordered = sorted((rows[index] for index in slots), key=lambda row: positions[row.id])
+        for index, row in zip(slots, ordered, strict=True):
+            rows[index] = row
+
+    for row in layout.rows:
+        if isinstance(row, SidebarLayoutLink):
+            update_link(row)
+        elif isinstance(row, SidebarLayoutGroup):
+            header_id = {"plugin-nav": "sidebar-plugins-header", "admin-nav": "sidebar-admin-header"}.get(row.id)
+            if header_id in navigation and navigation[header_id] != old_navigation.get(header_id):
+                row.show_header = navigation[header_id].shown
+            if row.id == "plugin-nav":
+                if "hover" in fields:
+                    row.hover = sidebar.hover
+                if "remember" in fields:
+                    row.remember = sidebar.remember
+            for member in row.links:
+                if isinstance(member, SidebarLayoutMember):
+                    update_link(member)
+            update_order(row.links, navigation_order)
+            update_order(row.links, plugin_order)
+    update_order(layout.rows, navigation_order)
+
+
+def _sidebar_presets(user: User) -> list[SidebarPreset]:
+    return [SidebarPreset.model_validate(item) for item in (user.ui_preferences or {}).get("sidebar_presets", [])]
+
+
+async def _store_sidebar_presets(db: AsyncSession, user: User, presets: list[SidebarPreset]) -> None:
+    user.ui_preferences = {**(user.ui_preferences or {}), "sidebar_presets": [p.model_dump() for p in presets]}
+    await db.commit()
+
+
+@router.get("/preferences/sidebar-presets")
+async def get_sidebar_presets(principal: PrincipalDep, db: DBSession, account_id: int) -> list[SidebarPreset]:
+    _check_sidebar_account(principal.user_id, account_id)
+    return _sidebar_presets(await _preferences_user(db, principal.user_id))
+
+
+@router.put("/preferences/sidebar-presets")
+async def save_sidebar_preset(
+    data: SidebarPresetWrite, principal: PrincipalDep, db: DBSession, account_id: int,
+) -> SidebarPreset:
+    _check_sidebar_account(principal.user_id, account_id)
+    user = await _preferences_user(db, principal.user_id, lock=True)
+    presets = _sidebar_presets(user)
+    existing = next((p for p in presets if p.name.casefold() == data.name.casefold()), None)
+    if (existing.version if existing else None) != data.expected_version:
+        raise _sidebar_conflict()
+    saved = SidebarPreset(name=data.name, layout=data.layout, version=uuid4().hex)
+    if existing:
+        presets[presets.index(existing)] = saved
+    else:
+        if len(presets) >= 100:
+            raise HTTPException(status_code=422, detail={"code": "sidebar_preset_limit"})
+        presets.append(saved)
+    await _store_sidebar_presets(db, user, presets)
+    return saved
+
+
+@router.delete("/preferences/sidebar-presets/{version}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_sidebar_preset(version: str, principal: PrincipalDep, db: DBSession, account_id: int) -> None:
+    _check_sidebar_account(principal.user_id, account_id)
+    user = await _preferences_user(db, principal.user_id, lock=True)
+    presets = _sidebar_presets(user)
+    remaining = [preset for preset in presets if preset.version != version]
+    if len(remaining) == len(presets):
+        raise _sidebar_conflict()
+    await _store_sidebar_presets(db, user, remaining)
+
+
 @router.get("/preferences/sidebar", response_model=SidebarPreferencesResponse)
 async def get_sidebar_preferences(principal: PrincipalDep, db: DBSession, account_id: int | None = None):
     _check_sidebar_account(principal.user_id, account_id)
@@ -281,26 +517,76 @@ async def get_sidebar_preferences(principal: PrincipalDep, db: DBSession, accoun
 async def update_sidebar_preferences(
     data: SidebarPreferencesUpdate, principal: PrincipalDep, db: DBSession, account_id: int | None = None
 ):
+    return await _update_sidebar(data, principal, db, account_id)
+
+
+@router.get("/preferences/sidebar-layout", response_model=SidebarLayoutResponse)
+async def get_sidebar_layout(principal: PrincipalDep, db: DBSession, account_id: int | None = None):
+    _check_sidebar_account(principal.user_id, account_id)
+    user = await _preferences_user(db, principal.user_id)
+    prefs = user.ui_preferences or {}
+    return _sidebar_layout_payload(prefs if isinstance(prefs, dict) else {}, _sidebar_preferences_payload(prefs))
+
+
+@router.patch("/preferences/sidebar-layout", response_model=SidebarLayoutResponse)
+async def update_sidebar_layout(
+    data: SidebarLayoutUpdate, principal: PrincipalDep, db: DBSession, account_id: int | None = None
+):
+    return await _update_sidebar(data, principal, db, account_id)
+
+
+async def _update_sidebar(
+    data: SidebarPreferencesUpdate, principal: Principal, db: AsyncSession, account_id: int | None
+) -> SidebarPreferencesResponse:
     _check_sidebar_account(principal.user_id, account_id)
     user = await _preferences_user(db, principal.user_id, lock=True)
     prefs = dict(user.ui_preferences) if isinstance(user.ui_preferences, dict) else {}
     current = _sidebar_preferences_payload(prefs)
     if "expected_sidebar" in data.model_fields_set and data.expected_sidebar != current.sidebar:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={"code": "sidebar_changed", "message": "Sidebar settings have changed"},
-        )
+        raise _sidebar_conflict()
     importing_sidebar = data.import_legacy and current.sidebar is None
-    if data.sidebar is not None and (not data.import_legacy or importing_sidebar):
+    legacy_write = not data.import_legacy or importing_sidebar
+    layout_state = _sidebar_layout_payload(prefs, current)
+    if isinstance(data, SidebarLayoutUpdate):
+        if "expected_layout" in data.model_fields_set and data.expected_layout != layout_state.layout:
+            raise _sidebar_conflict()
+        if any(layout_state.group_expanded.get(key) != value for key, value in data.expected_group_expanded.items()):
+            raise _sidebar_conflict()
+    if data.sidebar is not None and legacy_write:
         current.sidebar = data.sidebar
     if data.theme is not None and (not data.import_legacy or current.theme is None):
         current.theme = data.theme
     if current.sidebar and current.sidebar.remember:
-        if data.expanded is not None and (not data.import_legacy or importing_sidebar):
+        if data.expanded is not None and legacy_write:
             current.expanded = data.expanded
     else:
         current.expanded = None
-    prefs["sidebar_settings"] = current.model_dump()
+    saved = prefs.get("sidebar_settings")
+    sidebar_settings = {**(saved if isinstance(saved, dict) else {}), **current.model_dump()}
+    if isinstance(data, SidebarLayoutUpdate):
+        layout = data.layout if "layout" in data.model_fields_set else layout_state.layout
+        expanded = {**layout_state.group_expanded, **data.group_expanded}
+        if layout and layout_state.layout is None and current.expanded is not None:
+            expanded.setdefault("plugin-nav", current.expanded)
+        sidebar_settings["layout"] = layout.model_dump() if layout else None
+        sidebar_settings["group_expanded"] = _saved_group_expansion(layout, expanded)
+        current = SidebarLayoutResponse(**current.model_dump(), layout=layout, group_expanded=sidebar_settings["group_expanded"])
+    elif not data.import_legacy and layout_state.layout is not None and (data.sidebar is not None or data.expanded is not None):
+        if data.sidebar is not None:
+            baseline = data.expected_sidebar
+            if baseline is None and "expected_sidebar" in data.model_fields_set:
+                # The old editor sends every default row on first save. Its original order is unknown.
+                baseline = SidebarPreferences(
+                    navigation=[SidebarItemPreference(id=item.id) for item in data.sidebar.navigation],
+                    plugins=[SidebarItemPreference(id=item.id, pinned=True) for item in data.sidebar.plugins],
+                    compact=None,
+                )
+            _apply_legacy_sidebar(layout_state.layout, data.sidebar, baseline)
+        if data.expanded is not None and current.expanded is not None:
+            layout_state.group_expanded["plugin-nav"] = current.expanded
+        sidebar_settings["layout"] = layout_state.layout.model_dump()
+        sidebar_settings["group_expanded"] = _saved_group_expansion(layout_state.layout, layout_state.group_expanded)
+    prefs["sidebar_settings"] = sidebar_settings
     user.ui_preferences = prefs
     await db.commit()
     return current
