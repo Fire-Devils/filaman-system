@@ -54,7 +54,7 @@ try {
     const req = route.request()
     const url = new URL(req.url())
     const path = url.pathname
-    if (path.endsWith('/me/preferences/sidebar')) {
+    if (path.endsWith('/me/preferences/sidebar-layout')) {
       if (req.method() === 'PATCH') accountTheme = req.postDataJSON().theme ?? accountTheme
       return route.fulfill({ json: { sidebar: null, theme: accountTheme, expanded: false } })
     }
