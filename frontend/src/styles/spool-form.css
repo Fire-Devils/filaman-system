@@ -24,8 +24,6 @@ select.spool-edit-input { padding-right: 2.2rem; text-align: left; }
 #spool-custom-fields-editor { padding-inline: 16px; }
 .spool-profile-card { overflow: visible; }
 .spool-profile-card > .filament-spec-title { border-top-left-radius: inherit; border-top-right-radius: inherit; }
-.spool-profile-lookup { margin-inline: -16px; padding: 12px 16px; border-block: 1px solid var(--border); background: color-mix(in srgb, var(--bg-soft) 65%, transparent); }
-.spool-profile-lookup .fdb-lookup-dropdown { position: static; max-height: 18rem; border-top: 1px solid var(--border); border-radius: 0 0 var(--radius-sm) var(--radius-sm); box-shadow: none; }
 .spool-detail-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 28px 0 12px; }
 .spool-detail-heading h2 { margin: 0; font-size: 1.05rem; }
 .spool-detail-heading > a { display: inline-flex; align-items: center; gap: var(--inline-gap); white-space: nowrap; }

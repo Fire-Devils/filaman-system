@@ -163,7 +163,7 @@ it('spool mode fills spool fields, adjusts the start weight, links nothing and f
   form.querySelector<HTMLInputElement>('.fdb-lookup-input')!.dispatchEvent(new FocusEvent('focus'))
   await vi.waitFor(() => expect(form.querySelector('.fdb-lookup-item')).not.toBeNull())
   expect(String(fetchMock.mock.calls[0][0])).toContain('manufacturer_id=12')
-  form.querySelector<HTMLButtonElement>('.spool-profile-filter-toggle')!.click()
+  form.querySelector<HTMLButtonElement>('.spool-profile-filter-toggle[data-scope="all"]')!.click()
   form.querySelector<HTMLInputElement>('.fdb-lookup-input')!.dispatchEvent(new FocusEvent('focus'))
   await vi.waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(1))
   expect(String(fetchMock.mock.calls.at(-1)![0])).not.toContain('manufacturer_id')

@@ -42,6 +42,9 @@ export function matchSpoolProfile(values: ReelValues, profiles: SpoolProfile[]):
   }))
 }
 
+/** Neutral reel icon shown behind the photo; visible when a profile has no (or a broken) image. */
+const SPOOL_PLACEHOLDER_SVG = '<svg class="spool-profile-thumb-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3v6M12 15v6M3 12h6M15 12h6" stroke-linecap="round" opacity=".5"/></svg>'
+
 export function createSpoolProfilePicker(form: HTMLFormElement, onChange: (id: number | null, image: string | null) => void, options: SpoolProfilePickerOptions = {}) {
   ensureFdbTooltip()
   const spoolMode = options.mode === 'spool'
@@ -63,21 +66,36 @@ export function createSpoolProfilePicker(form: HTMLFormElement, onChange: (id: n
   let pendingMatch = false
   let loadRequest = 0
   let filterActive = true
+  const summary = host.querySelector<HTMLElement>('.spool-profile-summary')
+  // Segmented scope switch: shows the current state ("Only <maker>" | "All makers") instead of a toggle button.
   const filterRow = document.createElement('div')
   filterRow.className = 'spool-profile-filter'
+  filterRow.setAttribute('role', 'group')
+  filterRow.setAttribute('aria-label', t('filamentdbLookup.spoolScopeLabel'))
   filterRow.hidden = true
-  const filterToggle = document.createElement('button')
-  filterToggle.type = 'button'
-  filterToggle.className = 'fm-btn fm-btn-outline spool-profile-filter-toggle'
-  filterRow.append(filterToggle)
+  const scopeOnly = document.createElement('button')
+  const scopeAll = document.createElement('button')
+  for (const [button, scope] of [[scopeOnly, 'manufacturer'], [scopeAll, 'all']] as const) {
+    button.type = 'button'
+    button.className = 'spool-profile-filter-toggle'
+    button.dataset.scope = scope
+  }
+  scopeAll.textContent = t('filamentdbLookup.spoolScopeAll')
+  filterRow.append(scopeOnly, scopeAll)
   lookupHost.before(filterRow)
 
   function render(message?: string) {
     const selected = profiles.find(profile => profile.id === selectedId)
-    status.textContent = message ?? selected?.name ?? (selectedId ? `${t('filamentdbLookup.spoolType')} #${selectedId}` : t('filamentdbLookup.noSpoolType'))
-    if (!message && !pinned && selected) status.textContent += ` · ${t('filamentdbLookup.matchedSpoolType')}`
+    if (spoolMode) {
+      // Spool forms only copy values; nothing is linked, so show just what was taken over.
+      status.textContent = message ?? (selected ? t('filamentdbLookup.spoolApplied', { name: selected.name }) : '')
+    } else {
+      status.textContent = message ?? selected?.name ?? (selectedId ? `${t('filamentdbLookup.spoolType')} #${selectedId}` : t('filamentdbLookup.noSpoolType'))
+      if (!message && !pinned && selected) status.textContent += ` · ${t('filamentdbLookup.matchedSpoolType')}`
+    }
     preview.innerHTML = renderFilamentSpoolImage(selectedImage, t('filamentdbLookup.spoolImage'))
     clear.hidden = spoolMode || (selectedId == null && !selectedImage)
+    if (summary) summary.hidden = !status.textContent
   }
   function select(profile: SpoolProfile) {
     selectedId = profile.id
@@ -114,7 +132,12 @@ export function createSpoolProfilePicker(form: HTMLFormElement, onChange: (id: n
     lookupHost.innerHTML = ''
     const filter = currentFilter()
     filterRow.hidden = !filter
-    if (filter) filterToggle.textContent = filterActive ? t('filamentdbLookup.spoolFilterShowAll', { name: filter.name }) : t('filamentdbLookup.spoolFilterOnlyManufacturer', { name: filter.name })
+    if (filter) {
+      scopeOnly.textContent = t('filamentdbLookup.spoolScopeManufacturer', { name: filter.name })
+      scopeOnly.title = filter.name
+      scopeOnly.setAttribute('aria-pressed', String(filterActive))
+      scopeAll.setAttribute('aria-pressed', String(!filterActive))
+    }
     const scoped = !!filter && filterActive
     lookup = createFilamentDbLookup<SpoolProfile>({
       container: lookupHost, endpoint: '/filamentdb/spool-profiles',
@@ -124,8 +147,9 @@ export function createSpoolProfilePicker(form: HTMLFormElement, onChange: (id: n
       renderItem(profile) {
         const url = spoolProfileImageUrl(profile.image_file)
         const image = url ? `<img src="${url}" alt="" loading="lazy" onerror="this.remove()">` : ''
+        const thumb = `<span class="spool-profile-thumb">${image}${SPOOL_PLACEHOLDER_SVG}</span>`
         const details = [profile.empty_weight_g == null ? '' : `${profile.empty_weight_g} g`, profile.spool_material, profile.outer_diameter_mm == null ? '' : `${profile.outer_diameter_mm} × ${profile.width_mm ?? '—'} mm`].filter(Boolean).join(' · ')
-        return `<div class="spool-profile-choice">${image}<span><strong>${escapeHtml(profile.name)}</strong><br>${escapeHtml(details)}</span></div>`
+        return `<div class="spool-profile-choice">${thumb}<span class="spool-profile-text"><strong>${escapeHtml(profile.name)}</strong><small>${escapeHtml(details)}</small></span></div>`
       },
       onSelect(profile) {
         pinned = true
@@ -153,10 +177,13 @@ export function createSpoolProfilePicker(form: HTMLFormElement, onChange: (id: n
     if (!lookup) filterActive = true
     buildLookup()
   }
-  function toggleFilter() {
-    filterActive = !filterActive
+  function setScope(active: boolean) {
+    if (filterActive === active) return
+    filterActive = active
     buildLookup()
   }
+  const showOnly = () => setScope(true)
+  const showAll = () => setScope(false)
   function clearProfile() {
     pinned = false
     selectedId = null
@@ -167,7 +194,8 @@ export function createSpoolProfilePicker(form: HTMLFormElement, onChange: (id: n
   }
   choose.addEventListener('click', chooseProfile)
   clear.addEventListener('click', clearProfile)
-  filterToggle.addEventListener('click', toggleFilter)
+  scopeOnly.addEventListener('click', showOnly)
+  scopeAll.addEventListener('click', showAll)
   return {
     async load() {
       const current = ++loadRequest
@@ -213,7 +241,8 @@ export function createSpoolProfilePicker(form: HTMLFormElement, onChange: (id: n
       lookup?.destroy()
       choose.removeEventListener('click', chooseProfile)
       clear.removeEventListener('click', clearProfile)
-      filterToggle.removeEventListener('click', toggleFilter)
+      scopeOnly.removeEventListener('click', showOnly)
+      scopeAll.removeEventListener('click', showAll)
       filterRow.remove()
     },
   }
@@ -222,7 +251,7 @@ export function createSpoolProfilePicker(form: HTMLFormElement, onChange: (id: n
 /** Markup of the spool-form picker host; shared by "new spool" (static) and "edit spool" (rendered). */
 export function spoolProfileHostHtml(): string {
   return `<div id="spool-profile-picker" class="filament-spool-profile" hidden>
-    <div class="spool-profile-heading"><span class="fm-label">${escapeHtml(t('filamentdbLookup.spoolType'))}</span><button type="button" class="fm-btn fm-btn-fdb spool-profile-choose" aria-expanded="false" aria-controls="spool-profile-picker-lookup" title="${escapeHtml(t('filamentdbLookup.chooseSpoolTypeTooltip'))}">${escapeHtml(t('filamentdbLookup.chooseSpoolType'))}</button></div>
+    <div class="spool-profile-heading"><div class="spool-profile-heading-text"><span class="fm-label spool-profile-title">${escapeHtml(t('filamentdbLookup.spoolType'))}</span><p class="spool-profile-hint">${escapeHtml(t('filamentdbLookup.spoolTypeHint'))}</p></div><button type="button" class="fm-btn fm-btn-fdb spool-profile-choose" aria-expanded="false" aria-controls="spool-profile-picker-lookup" title="${escapeHtml(t('filamentdbLookup.chooseSpoolTypeTooltip'))}">${escapeHtml(t('filamentdbLookup.chooseSpoolType'))}</button></div>
     <div class="spool-profile-summary"><span role="status" aria-live="polite"></span><span class="spool-profile-preview"></span><button type="button" class="fm-btn fm-btn-fdb spool-profile-clear" hidden></button></div>
     <div id="spool-profile-picker-lookup" class="spool-profile-lookup" hidden></div>
   </div>`
