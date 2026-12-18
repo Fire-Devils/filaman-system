@@ -11,13 +11,18 @@ from sqlalchemy.orm import joinedload
 
 from app.api.deps import DBSession, PrincipalDep
 from app.models import Filament, PrintJob, PrintJobUsage, Spool, SpoolEvent
+from app.services.consumption import (
+    CONSUMPTION_EVENT_TYPES as ALL_CONSUMPTION_EVENT_TYPES,
+    consumed_grams,
+)
 from app.services.print_job_service import price_per_gram
 from app.services.spool_deletion import SPOOL_DELETED_EVENT
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
 
-# Only these events are real consumption. Measurements and manual adjustments
-# are corrections of the stored weight, not material that was used.
+# Print jobs only (SQL sums over delta_weight_g, e.g. archive statistics).
+# Statistics use app.services.consumption, which also counts weight decreases
+# from measurements and manual adjustments.
 CONSUMPTION_EVENT_TYPES = ("print_consumption",)
 OTHER_LABEL = "other"
 TOP_MANUFACTURERS = 10
@@ -154,8 +159,7 @@ async def get_analytics_summary(
             await db.execute(
                 select(SpoolEvent)
                 .where(
-                    SpoolEvent.event_type.in_(CONSUMPTION_EVENT_TYPES),
-                    SpoolEvent.delta_weight_g.is_not(None),
+                    SpoolEvent.event_type.in_(ALL_CONSUMPTION_EVENT_TYPES),
                     SpoolEvent.event_at >= lo,
                     SpoolEvent.event_at < hi,
                 )
@@ -192,8 +196,8 @@ async def get_analytics_summary(
     first_data: date | None = None
 
     for event in events:
-        grams = abs(event.delta_weight_g or 0.0)
-        if grams <= 0:
+        grams = consumed_grams(event.event_type, event.delta_weight_g, event.meta)
+        if not grams:
             continue
         cost = snapshot.get(event.id)
         if cost is None:

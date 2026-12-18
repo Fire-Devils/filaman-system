@@ -291,3 +291,35 @@ async def test_print_jobs_and_top_projects(auth_client, db_session):
     assert [p["name"] for p in data["top_projects"]] == ["Shelf", "Vase"]
     assert data["top_projects"][1]["job_count"] == 2
     assert data["top_projects"][1]["cost"] == pytest.approx(6.0)
+
+
+def _changed(spool, old, new, when, event_type="measurement", **meta):
+    return _event(
+        spool, None, when, event_type=event_type,
+        meta={"changes": {"remaining_weight_g": [old, new]}, **meta},
+    )
+
+
+@pytest.mark.asyncio
+async def test_weight_decreases_count_as_consumption(auth_client, db_session):
+    client, _ = auth_client
+    spool = await _spool(db_session, filament_price=30.0)  # 0.03 per g
+    db_session.add_all(
+        [
+            _changed(spool, 800.0, 700.0, _dt(2026, 1)),  # measurement decrease: 100 g
+            _changed(spool, 700.0, 750.0, _dt(2026, 1, 16)),  # increase: ignored
+            _changed(  # relative adjustment, negative delta: 30 g
+                spool, 750.0, 720.0, _dt(2026, 1, 17), "manual_adjust", adjustment_type="relative"
+            ),
+            _event(spool, -50.0, _dt(2026, 1, 18)),  # print job: 50 g
+            _changed(spool, 670.0, 650.0, _dt(2026, 1, 19)),  # after the job: 20 g, no double count
+            _changed(  # tara change keeps the gross weight: ignored
+                spool, 650.0, 600.0, _dt(2026, 1, 20), "manual_adjust", adjustment_type="tara_change"
+            ),
+        ]
+    )
+    await db_session.commit()
+
+    data = (await client.get(URL, params={"from": "2026-01-01", "to": "2026-01-31"})).json()
+    assert data["totals"]["weight_g"] == 200.0
+    assert data["totals"]["cost"] == pytest.approx(6.0)

@@ -281,3 +281,66 @@ async def test_printer_slots(auth_client, db_session):
     assert slots[0]["remaining_weight_g"] == 640.0
     for slot in slots[1:]:
         assert slot["spool_id"] is None and slot["colors"] == [] and slot["remaining_weight_g"] is None
+
+
+def _weigh(spool_id, days_ago, old, new, event_type="measurement", **meta):
+    return SpoolEvent(
+        spool_id=spool_id,
+        event_type=event_type,
+        event_at=_ago(days_ago),
+        meta={"changes": {"remaining_weight_g": [old, new]}, **meta},
+    )
+
+
+@pytest.mark.asyncio
+async def test_weight_events_count_as_consumption(auth_client, db_session):
+    client, _ = auth_client
+    maker = await _maker(db_session)
+    pla = await _filament(db_session, maker, "PLA", "PLA")
+    spool = await _spool(db_session, pla, remaining=500.0)
+    db_session.add_all(
+        [
+            # Measurement with a decrease counts: 100 g.
+            _weigh(spool.id, 10, 800.0, 700.0),
+            # Measurement with an increase is a correction: ignored.
+            _weigh(spool.id, 9, 700.0, 750.0),
+            # Relative manual adjustment with negative delta: 30 g.
+            _weigh(spool.id, 8, 750.0, 720.0, "manual_adjust", adjustment_type="relative"),
+            # Print job 50 g, then a measurement from the reduced weight: 20 g, no double count.
+            _use(spool.id, 6, 50),
+            _weigh(spool.id, 5, 670.0, 650.0),
+            # Event without a recognisable change and tara changes do not count.
+            SpoolEvent(
+                spool_id=spool.id, event_type="manual_adjust", event_at=_ago(4),
+                delta_weight_g=-999.0, meta={"tara_missing": True, "changes": {}},
+            ),
+            _weigh(spool.id, 3, 650.0, 600.0, "manual_adjust", adjustment_type="tara_change"),
+        ]
+    )
+    await db_session.commit()
+
+    top = (await client.get(f"{BASE}/top-consumers")).json()
+    assert [(i["filament_designation"], i["consumed_g"]) for i in top["items"]] == [("PLA", 200.0)]
+    rng = (await client.get(f"{BASE}/stock-range")).json()
+    assert rng["items"][0]["consumed_g"] == 200.0
+    assert rng["items"][0]["days_left"] is not None
+
+
+@pytest.mark.asyncio
+async def test_stale_spools_measurement_decrease_counts_as_use(auth_client, db_session):
+    client, _ = auth_client
+    maker = await _maker(db_session)
+    pla = await _filament(db_session, maker)
+    stale = await _spool(db_session, pla, created_at=_ago(400))
+    weighed = await _spool(db_session, pla, created_at=_ago(400))
+    increased = await _spool(db_session, pla, created_at=_ago(400))
+    db_session.add_all(
+        [
+            _weigh(weighed.id, 2, 500.0, 480.0),
+            _weigh(increased.id, 2, 480.0, 500.0),
+        ]
+    )
+    await db_session.commit()
+    ids = {i["spool_id"] for i in (await client.get(f"{BASE}/stale-spools")).json()["items"]}
+    assert stale.id in ids and increased.id in ids
+    assert weighed.id not in ids

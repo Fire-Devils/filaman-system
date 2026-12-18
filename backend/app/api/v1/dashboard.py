@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import and_, case, func, literal_column, or_, select
 
 from app.api.deps import DBSession, PrincipalDep
-from app.api.v1.analytics import _add_months, _month_key, _month_start, get_analytics_summary
+from app.api.v1.analytics import _add_months, _aware, _month_key, _month_start, get_analytics_summary
 from app.api.v1.schemas import InventoryValuation
 from app.models import (
     Color,
@@ -18,9 +18,9 @@ from app.models import (
     PrinterSlot,
     PrinterSlotAssignment,
     Spool,
-    SpoolEvent,
     SpoolStatus,
 )
+from app.services.consumption import load_consumption
 from app.services.inventory_snapshots import current_inventory
 from app.services.material_presets import load_presets, match_preset
 from app.services.spool_metrics import (
@@ -630,7 +630,6 @@ async def get_dashboard_history(
 
 # --- Extra dashboard cards: stale spools, top consumers, stock range, printer slots ---
 
-CONSUMPTION_EVENT_TYPE = "print_consumption"
 STALE_LIST_LIMIT = 100
 
 
@@ -693,23 +692,21 @@ async def get_stale_spools(
 ):
     """Spools in stock that were not used for `months` months.
 
-    "Not used" = newest print_consumption event is older than the cutoff; spools that
+    "Not used" = newest consumption event (print job or weight decrease) is older than the cutoff; spools that
     never were used count from purchase_date, else stocked_in_at, else created_at.
     """
     dialect = db.get_bind().dialect.name
     cutoff = _months_ago(datetime.now(timezone.utc), months)
-    last_use = (
-        select(SpoolEvent.spool_id.label("spool_id"), func.max(SpoolEvent.event_at).label("at"))
-        .where(SpoolEvent.event_type == CONSUMPTION_EVENT_TYPE, SpoolEvent.spool_id.is_not(None))
-        .group_by(SpoolEvent.spool_id)
-        .subquery()
-    )
+    last_use: dict[int, datetime] = {}
+    for event in await load_consumption(db):
+        if event.spool_id is not None:
+            at = _aware(event.event_at)
+            if event.spool_id not in last_use or at > last_use[event.spool_id]:
+                last_use[event.spool_id] = at
     weight = _weight_expression(dialect).label("weight")
     value = remaining_value_expression(dialect, known_only=True).label("value")
-    reference = func.coalesce(
-        last_use.c.at, Spool.purchase_date, Spool.stocked_in_at, Spool.created_at
-    )
-    rows = (
+    fallback = func.coalesce(Spool.purchase_date, Spool.stocked_in_at, Spool.created_at)
+    candidates = (
         await db.execute(
             select(
                 Spool.id,
@@ -720,18 +717,22 @@ async def get_stale_spools(
                 Manufacturer.name,
                 weight,
                 value,
-                last_use.c.at,
-                reference.label("reference"),
+                fallback.label("fallback"),
             )
             .select_from(Spool)
             .join(Filament, Spool.filament_id == Filament.id)
             .join(Manufacturer, Filament.manufacturer_id == Manufacturer.id)
             .join(SpoolStatus, Spool.status_id == SpoolStatus.id)
-            .outerjoin(last_use, last_use.c.spool_id == Spool.id)
-            .where(SpoolStatus.key != "archived", weight > 0, reference < cutoff)
-            .order_by(reference, Spool.id)
+            .where(SpoolStatus.key != "archived", weight > 0)
         )
     ).all()
+    rows = []
+    for row in candidates:
+        used_at = last_use.get(row[0])
+        reference = used_at or _aware(row[8])
+        if reference < cutoff:
+            rows.append((*row[:8], used_at, reference))
+    rows.sort(key=lambda row: (row[9], row[0]))
     shown = rows[:STALE_LIST_LIMIT]
     colors = await _color_hexes(db, {row[1] for row in shown})
     known = [float(row[7]) for row in rows if row[7] is not None]
@@ -760,13 +761,12 @@ async def get_stale_spools(
     )
 
 
-def _consumption_since(days: int):
-    since = datetime.now(timezone.utc) - timedelta(days=days)
-    return (
-        SpoolEvent.event_type == CONSUMPTION_EVENT_TYPE,
-        SpoolEvent.delta_weight_g.is_not(None),
-        SpoolEvent.event_at >= since,
-    )
+def _consumed_by_filament(events) -> dict[int, float]:
+    totals: dict[int, float] = {}
+    for event in events:
+        if event.filament_id is not None:
+            totals[event.filament_id] = totals.get(event.filament_id, 0.0) + event.grams
+    return totals
 
 
 class TopConsumer(BaseModel):
@@ -796,20 +796,9 @@ async def get_top_consumers(
 
     Events of permanently deleted spools still count through SpoolEvent.filament_id.
     """
-    filament_id = func.coalesce(Spool.filament_id, SpoolEvent.filament_id)
-    consumed = func.sum(func.abs(SpoolEvent.delta_weight_g))
-    top = (
-        await db.execute(
-            select(filament_id.label("fid"), consumed.label("consumed"))
-            .select_from(SpoolEvent)
-            .outerjoin(Spool, SpoolEvent.spool_id == Spool.id)
-            .where(*_consumption_since(days))
-            .group_by(filament_id)
-            .having(filament_id.is_not(None))
-            .order_by(consumed.desc(), filament_id)
-            .limit(limit)
-        )
-    ).all()
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+    totals = _consumed_by_filament(await load_consumption(db, since=since))
+    top = sorted(totals.items(), key=lambda item: (-item[1], item[0]))[:limit]
     ids = {row[0] for row in top}
     if not ids:
         return TopConsumersResponse(days=days, items=[])
@@ -901,19 +890,20 @@ async def get_stock_range(
             )
         ).all()
     )
-    filament_id = func.coalesce(Spool.filament_id, SpoolEvent.filament_id)
-    used = dict(
-        (
-            await db.execute(
-                select(Filament.material_type, func.sum(func.abs(SpoolEvent.delta_weight_g)))
-                .select_from(SpoolEvent)
-                .outerjoin(Spool, SpoolEvent.spool_id == Spool.id)
-                .join(Filament, Filament.id == filament_id)
-                .where(*_consumption_since(days))
-                .group_by(Filament.material_type)
-            )
-        ).all()
-    )
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+    totals = _consumed_by_filament(await load_consumption(db, since=since))
+    used: dict[str, float] = {}
+    if totals:
+        materials = dict(
+            (
+                await db.execute(
+                    select(Filament.id, Filament.material_type).where(Filament.id.in_(totals))
+                )
+            ).all()
+        )
+        for fid, grams in totals.items():
+            if fid in materials:
+                used[materials[fid]] = used.get(materials[fid], 0.0) + grams
     items = []
     for material in set(stock) | set(used):
         remaining = float(stock.get(material) or 0)
