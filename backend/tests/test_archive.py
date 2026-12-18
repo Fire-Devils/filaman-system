@@ -444,3 +444,22 @@ async def test_color_filter_and_options_cover_the_archive_before_pagination(auth
     assert [row["id"] for row in names.json()["items"]] == [older.id]
     empty = await client.get(URL, params={"color_unassigned": True})
     assert [row["id"] for row in empty.json()["items"]] == [unassigned.id]
+
+
+@pytest.mark.asyncio
+async def test_measurements_only_count_as_consumption(auth_client, db_session):
+    client, _ = auth_client
+    f = await _filament(db_session)
+    s = await _spool(db_session, f, archived_at=_dt(2026, 2, 3))
+    for old, new in [(500.0, 400.0), (400.0, 398.0), (398.0, 450.0)]:
+        db_session.add(
+            SpoolEvent(
+                spool_id=s.id,
+                event_type="measurement",
+                event_at=_dt(2026, 1, 1),
+                meta={"changes": {"remaining_weight_g": [old, new]}},
+            )
+        )
+    await db_session.commit()
+    item = (await _get(client))["items"][0]
+    assert item["consumed_weight_g"] == 100.0 and item["consumed_unknown"] is False

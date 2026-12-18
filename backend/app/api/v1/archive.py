@@ -9,7 +9,6 @@ from pydantic import BaseModel, Field
 from sqlalchemy import and_, case, false, func, or_, select
 
 from app.api.deps import DBSession, PrincipalDep
-from app.api.v1.analytics import CONSUMPTION_EVENT_TYPES
 from app.api.v1.schemas_filament import ColorFilterStop
 from app.models import (
     Color,
@@ -20,6 +19,7 @@ from app.models import (
     SpoolEvent,
     SpoolStatus,
 )
+from app.services.consumption import CONSUMPTION_EVENT_TYPES, consumed_grams_sql
 from app.services.color_search import filament_color_filter, filament_has_named_color
 from app.services.spool_event_filters import (
     spool_event_filter_conditions,
@@ -159,11 +159,12 @@ def _year_bounds(year: int) -> tuple[datetime, datetime]:
 
 def _consumption_subquery():
     """Lifetime consumption per archived spool, aggregated in SQL."""
+    grams = consumed_grams_sql()
     return (
         select(
             SpoolEvent.spool_id.label("spool_id"),
-            func.coalesce(func.sum(func.abs(SpoolEvent.delta_weight_g)), 0.0).label("consumed"),
-            func.count(SpoolEvent.id).label("events"),
+            func.coalesce(func.sum(grams), 0.0).label("consumed"),
+            func.count(grams).label("events"),  # COUNT skips NULL = non-counting events
         )
         .join(Spool, Spool.id == SpoolEvent.spool_id)
         .join(SpoolStatus, SpoolStatus.id == Spool.status_id)
@@ -172,6 +173,8 @@ def _consumption_subquery():
             SpoolEvent.event_type.in_(CONSUMPTION_EVENT_TYPES),
         )
         .group_by(SpoolEvent.spool_id)
+        # portable (no FILTER clause, MySQL lacks it); spools without a counting event get no row, so they stay "consumption unknown"
+        .having(func.count(grams) > 0)
         .subquery()
     )
 

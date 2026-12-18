@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.spool import Spool, SpoolEvent
@@ -50,6 +50,32 @@ def consumed_grams(event_type: str, delta_weight_g: float | None, meta: dict[str
     if event_type == "measurement" and grams < MEASUREMENT_NOISE_G:
         return None
     return grams
+
+
+def consumed_grams_sql():
+    """SQL twin of ``consumed_grams``: grams per SpoolEvent row, NULL when it does not count."""
+    changes = SpoolEvent.meta[CHANGES_KEY]["remaining_weight_g"]
+    old = changes[0].as_float()
+    new = changes[1].as_float()
+    diff = old - new
+    adjustment = SpoolEvent.meta["adjustment_type"].as_string()
+    weight_ok = and_(old.is_not(None), new.is_not(None), diff > 0)
+    return case(
+        (
+            SpoolEvent.event_type == PRINT_EVENT_TYPE,
+            case((func.abs(SpoolEvent.delta_weight_g) > 0, func.abs(SpoolEvent.delta_weight_g)), else_=None),
+        ),
+        (
+            and_(
+                SpoolEvent.event_type.in_(WEIGHT_EVENT_TYPES),
+                or_(adjustment.is_(None), adjustment != "tara_change"),
+                weight_ok,
+                or_(SpoolEvent.event_type != "measurement", diff >= MEASUREMENT_NOISE_G),
+            ),
+            diff,
+        ),
+        else_=None,
+    )
 
 
 @dataclass(frozen=True)
