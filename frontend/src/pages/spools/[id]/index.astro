@@ -824,7 +824,7 @@ const { id } = Astro.params
         <div class="filament-spec-rows">${section.rows.filter(row => (row.key !== 'is_refill' || editing || spool.is_refill) && (row.key !== 'resealed' || editing || spool.resealed)).map((row) => {
           const core = editing && row.key === 'spool_core_weight_g'
           const tag = core ? 'div' : 'label'
-          return `${editing && section.key === 'spool' && row.key === 'spool_material' ? spoolProfileLookupHtml : ''}<${tag} class="filament-spec-row${core ? ' spool-core-row' : ''}"><span class="filament-spec-label">${t(row.labelKey)}</span>${renderSpoolField(row)}</${tag}>`
+          return `${editing && section.key === 'spool' && row.key === 'empty_spool_weight_g' ? spoolProfileLookupHtml : ''}<${tag} class="filament-spec-row${core ? ' spool-core-row' : ''}"><span class="filament-spec-label">${t(row.labelKey)}</span>${renderSpoolField(row)}</${tag}>`
         }).join('')}</div>
       </section>`).join('')
       const filamentSections = buildFilamentDetailSections(spool.filament || {}, {
