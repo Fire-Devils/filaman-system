@@ -1,7 +1,20 @@
+// Number format (decimal/thousands separators) follows the currency's home
+// country, so USD always shows 1,234.50. EUR and unknown codes follow the UI language.
+const CURRENCY_LOCALES: Record<string, string> = {
+  USD: 'en-US', GBP: 'en-GB', CAD: 'en-CA', AUD: 'en-AU', JPY: 'ja-JP', CHF: 'de-CH',
+  SEK: 'sv-SE', NOK: 'nb-NO', DKK: 'da-DK', PLN: 'pl-PL', CZK: 'cs-CZ', BRL: 'pt-BR', UAH: 'uk-UA',
+}
+
+export function priceLocale(currency: string): string {
+  const fixed = CURRENCY_LOCALES[currency?.toUpperCase()]
+  if (fixed) return fixed
+  const lang = localStorage.getItem('lang') || 'en';
+  return lang === 'de' ? 'de-DE' : 'en-US';
+}
+
 export function formatPrice(value: number | null | undefined, currency: string, exact = false): string {
   if (value == null) return '–';
-  const lang = localStorage.getItem('lang') || 'en';
-  const locale = lang === 'de' ? 'de-DE' : 'en-US';
+  const locale = priceLocale(currency);
   const formatter = new Intl.NumberFormat(locale, { style: 'currency', currency });
   if (!exact || Number(value.toFixed(formatter.resolvedOptions().maximumFractionDigits)) === value) return formatter.format(value);
   return new Intl.NumberFormat(locale, {
