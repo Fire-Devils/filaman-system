@@ -249,13 +249,17 @@ export function createFilamentFormController(options: {
   const lookupContainer = byId<HTMLDivElement>('fil-lookup-container')
   const lookupToast = byId<HTMLDivElement>('fil-lookup-toast')
   const lookupHint = byId<HTMLElement>('fil-lookup-hint')
+  const appliedBox = byId<HTMLElement>('fil-applied')
+  const appliedName = byId<HTMLElement>('fil-applied-name')
+  const appliedMeta = byId<HTMLElement>('fil-applied-meta')
+  const appliedChange = byId<HTMLButtonElement>('fil-applied-change')
+  const searchArea = byId<HTMLElement>('fil-search-area')
   const lookupScope = byId<HTMLElement>('fil-search-scope')
   const lookupSearchAll = byId<HTMLInputElement>('fil-search-all-manufacturers')
   const customFieldsContainer = byId<HTMLDivElement>('custom-fields-container')
   const colorModeRadios = Array.from(form.querySelectorAll<HTMLInputElement>('input[name="color_mode"]'))
   const hero = byId<HTMLElement>('filament-editor-hero')
   const heroTitle = byId<HTMLElement>('filament-editor-title')
-  const heroType = byId<HTMLElement>('filament-editor-type')
   const heroColorSwatch = byId<HTMLElement>('filament-editor-color-swatch')
   const heroColorName = byId<HTMLElement>('filament-editor-color-name')
   const colorDialog = byId<HTMLDialogElement>('filament-color-dialog')
@@ -367,14 +371,9 @@ export function createFilamentFormController(options: {
       colors: colors.map((color) => ({ color: { hex_code: color.hex_code } })),
       multi_color_style: select('multi_color_style').value,
     }
-    const materialType = typeSelect.value === CUSTOM_TYPE_VALUE
-      ? customTypeInput.value.trim().toUpperCase()
-      : typeSelect.value
     heroTitle.textContent = mode === 'create'
       ? t('filaments.newFilament')
       : input('designation').value.trim() || t('filaments.editFilament')
-    heroType.textContent = materialType
-    heroType.hidden = !materialType
     heroColorName.textContent = colors.map((color) => color.name).join(' · ')
       || t('filaments.chooseColors')
     heroColorSwatch.style.cssText = buildFilamentSwatchStyle(preview)
@@ -834,6 +833,62 @@ export function createFilamentFormController(options: {
     lookupToast.style.display = ''
   }
 
+  function currentMaterialType(): string {
+    return typeSelect.value === CUSTOM_TYPE_VALUE
+      ? customTypeInput.value.trim().toUpperCase()
+      : typeSelect.value
+  }
+
+  /** Confirms an imported FilaMan-DB filament and shows what it set, so the result is traceable to the choice. */
+  function showApplied(item: CatalogFilament): void {
+    const maker = item.manufacturer?.name || selectedManufacturerName()
+    const name = item.name || item.designation || ''
+    appliedName.textContent = t('filamentdbLookup.spoolApplied', {
+      name: maker && !name.toLowerCase().startsWith(maker.toLowerCase()) ? `${maker} ${name}` : name,
+    })
+    appliedMeta.replaceChildren()
+    // Only a material that really came from the import: the select itself preselects its first entry (ABS).
+    const material = explicitMaterial ? currentMaterialType() : ''
+    if (material) {
+      const chip = document.createElement('span')
+      chip.className = 'fdb-applied-chip'
+      chip.append(`${t('filaments.type')}:`, Object.assign(document.createElement('b'), { textContent: material }))
+      appliedMeta.appendChild(chip)
+    }
+    const hexes = catalogColors(item)
+    if (hexes.length) {
+      const chip = document.createElement('span')
+      chip.className = 'fdb-applied-chip'
+      for (const color of hexes) {
+        const dot = document.createElement('span')
+        dot.className = 'fdb-applied-dot'
+        dot.style.background = toColorSwatchBackground(color.hex_code)
+        chip.appendChild(dot)
+      }
+      appliedMeta.appendChild(chip)
+    }
+    if (item.nominal_weight_g) {
+      const chip = document.createElement('span')
+      chip.className = 'fdb-applied-chip'
+      chip.textContent = `${item.nominal_weight_g} g`
+      appliedMeta.appendChild(chip)
+    }
+    appliedBox.hidden = false
+    searchArea.hidden = true
+  }
+
+  function hideApplied(): void {
+    appliedBox.hidden = true
+    searchArea.hidden = false
+  }
+
+  appliedChange.addEventListener('click', () => {
+    hideApplied()
+    lookupToast.style.display = 'none'
+    lookupContainer.querySelector<HTMLInputElement>('.fdb-lookup-input')?.focus()
+  })
+  manufacturerSelect.addEventListener('change', hideApplied)
+
   function selectedManufacturerName(): string {
     return allManufacturers.find(({ id }) => id === Number(manufacturerSelect.value))?.name || ''
   }
@@ -975,10 +1030,10 @@ export function createFilamentFormController(options: {
               delete catalogData.multi_color_style
             }
             applyInitialData(catalogData, 'catalog')
-            const messages = result.colors_created > 0
-              ? [`${t('filamentdbLookup.colorsCreated').replace('{count}', String(result.colors_created))}`, t('filamentdbLookup.prefillSuccess')]
-              : [t('filamentdbLookup.prefillSuccess')]
-            showLookupToast(messages.join(' · '))
+            showApplied(item)
+            // The confirmation box above already says what was applied; only side effects need a note.
+            if (result.colors_created > 0) showLookupToast(t('filamentdbLookup.colorsCreated').replace('{count}', String(result.colors_created)))
+            else lookupToast.style.display = 'none'
           } catch (error) {
             if (!isCurrent() || isAbortError(error)) return
             showLookupToast(error instanceof Error ? error.message : t('filamentdbLookup.prefillError'), 'error')
@@ -1461,6 +1516,7 @@ export function createFilamentFormController(options: {
       form.reset()
       explicitMaterial = false
       explicitDiameter = false
+      hideApplied()
       colorListToggle.checked = listView
       spoolImageFile = undefined
       spoolProfileId = undefined

@@ -19,26 +19,43 @@ type InputAttributes = HTMLAttributes<'input'>
             <h1 id="filament-editor-title" data-i18n={mode === 'create' ? 'filaments.newFilament' : 'filaments.editFilament'}>
               {mode === 'create' ? 'Create New Filament' : 'Edit Filament'}
             </h1>
-            <div class="filament-editor-manufacturer">
+            <div class="filament-step filament-step-manufacturer" data-step-mode={mode}>
+              <label for="manufacturer_id" class="filament-step-label">
+                <span class="filament-step-num" aria-hidden="true">1</span>
+                <span data-i18n="filaments.manufacturer">Manufacturer</span>
+                <span class="filament-required" aria-hidden="true">*</span>
+              </label>
               <div class="filament-manufacturer-field" data-dirty-key="manufacturer_id">
-                <label for="manufacturer_id" class="filament-sr-only" data-i18n="filaments.manufacturer">Manufacturer *</label>
-                <select id="manufacturer_id" name="manufacturer_id" required class="fm-select filament-manufacturer-select" aria-label="Manufacturer" data-i18n-aria-label="filaments.manufacturer">
+                <select id="manufacturer_id" name="manufacturer_id" required class="fm-select filament-manufacturer-select">
                   <option value="" data-i18n="filaments.selectManufacturer">Select manufacturer...</option>
                 </select>
               </div>
-              <span id="filament-editor-type" class="filament-pill" hidden></span>
             </div>
-            <div id="fil-fdb-section" class="fdb-panel filament-fdb-panel" style="display: none;">
+            <div id="fil-fdb-section" class="fdb-panel filament-fdb-panel" data-step-mode={mode} style="display: none;">
               <div class="fdb-panel-heading">
-                <span id="fil-lookup-heading" class="fdb-panel-title"></span>
+                <div class="filament-step-label fdb-panel-titlerow">
+                  <span class="filament-step-num" aria-hidden="true">2</span>
+                  <span id="fil-lookup-heading" class="fdb-panel-title"></span>
+                  <span class="fdb-panel-optional" data-i18n="filamentdbLookup.optional">optional</span>
+                </div>
                 <p id="fil-lookup-hint" class="fdb-panel-hint"></p>
               </div>
-              <div id="fil-search-scope" class="fdb-panel-scope" role="group" aria-label="Narrow the list" data-i18n-aria-label="filamentdbLookup.spoolScopeLabel">
-                <button type="button" class="fdb-panel-scope-toggle" data-scope="manufacturer"></button>
-                <button type="button" class="fdb-panel-scope-toggle" data-scope="all" data-i18n="filamentdbLookup.spoolScopeAll">All manufacturers</button>
+              <div id="fil-applied" class="fdb-applied" role="status" aria-live="polite" hidden>
+                <span class="fdb-applied-icon" aria-hidden="true">✓</span>
+                <div class="fdb-applied-text">
+                  <strong id="fil-applied-name" class="fdb-applied-name"></strong>
+                  <span id="fil-applied-meta" class="fdb-applied-meta"></span>
+                </div>
+                <button type="button" id="fil-applied-change" class="fm-btn fm-btn-fdb fdb-applied-change" data-i18n="filamentdbLookup.changeSelection">Choose another</button>
               </div>
-              <input id="fil-search-all-manufacturers" type="checkbox" hidden tabindex="-1" aria-hidden="true" />
-              <div id="fil-lookup-container" class="fdb-panel-lookup"></div>
+              <div id="fil-search-area" class="fdb-panel-search">
+                <div id="fil-search-scope" class="fdb-panel-scope" role="group" aria-label="Narrow the list" data-i18n-aria-label="filamentdbLookup.spoolScopeLabel">
+                  <button type="button" class="fdb-panel-scope-toggle" data-scope="manufacturer"></button>
+                  <button type="button" class="fdb-panel-scope-toggle" data-scope="all" data-i18n="filamentdbLookup.spoolScopeAll">All manufacturers</button>
+                </div>
+                <input id="fil-search-all-manufacturers" type="checkbox" hidden tabindex="-1" aria-hidden="true" />
+                <div id="fil-lookup-container" class="fdb-panel-lookup"></div>
+              </div>
               <div id="fil-lookup-toast" class="fdb-toast" style="display: none;"></div>
               <p class="fdb-panel-foot"><span data-i18n="filamentdbLookup.contributeHint">Filament missing or data wrong? You can submit and edit filaments yourself:</span> <a href="https://db.filaman.app" target="_blank" rel="noopener noreferrer" data-i18n="filamentdbLookup.contributeLink">db.filaman.app</a></p>
             </div>
@@ -216,26 +233,68 @@ type InputAttributes = HTMLAttributes<'input'>
   .filament-editor-hero { margin-bottom: 0; overflow: visible; }
   .filament-editor-hero::before { border-radius: inherit; }
   .filament-editor-heading { min-width: 0; }
-  .filament-sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
+  /* Guided start: 1 manufacturer, 2 optional FilaMan-DB import, then the fields */
+  .filament-step {
+    width: min(46rem, 100%);
+    margin: 14px 0 12px;
+    padding: 14px 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-elevated);
+    --step-color: var(--accent);
+    transition: border-color 160ms ease-out, box-shadow 160ms ease-out;
   }
-  .filament-editor-manufacturer {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 10px;
-    margin: 5px 0 12px;
+  /* the entry point is emphasised until a manufacturer is chosen, then it calms down */
+  .filament-step-manufacturer[data-step-mode="create"]:not(:has(select:valid)) {
+    border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
   }
-  .filament-manufacturer-field { flex: 0 1 22rem; min-width: min(12rem, 100%); }
-  .filament-manufacturer-select { width: 100%; }
+  .filament-step-label { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: .95rem; font-weight: 600; color: var(--text); }
+  .filament-step-num {
+    display: inline-grid; place-items: center; flex: 0 0 auto;
+    width: 22px; height: 22px; border-radius: 50%;
+    background: color-mix(in srgb, var(--step-color) 16%, transparent);
+    color: var(--step-color); font-size: .75rem; font-weight: 700; font-variant-numeric: tabular-nums;
+  }
+  .filament-step[data-step-mode="edit"] .filament-step-num,
+  .filament-fdb-panel[data-step-mode="edit"] .filament-step-num { display: none; }
+  .filament-fdb-panel .filament-step-num { --step-color: var(--fdb, #a78bfa); }
+  .filament-manufacturer-field { width: 100%; }
+  .filament-manufacturer-select { width: 100%; min-height: 44px; font-size: 1rem; }
   .filament-fdb-panel { width: min(46rem, 100%); margin: 0 0 12px; }
+  .filament-fdb-panel .fdb-panel-titlerow { margin-bottom: 0; }
+  .fdb-panel-optional {
+    margin-left: auto; padding: 1px 8px; border: 1px solid var(--border); border-radius: 999px;
+    color: var(--text-muted); font-size: .72rem; font-weight: 500;
+  }
+  .fdb-panel-search { margin-top: 0; }
+
+  /* confirmation after a FilaMan-DB filament was imported */
+  .fdb-applied {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    margin-top: 12px; padding: 10px 12px;
+    border: 1px solid color-mix(in srgb, var(--fdb, #a78bfa) 45%, var(--border));
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--fdb, #a78bfa) 10%, var(--bg-elevated));
+    animation: fdb-applied-in 180ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .fdb-applied-icon {
+    display: inline-grid; place-items: center; flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%;
+    background: var(--fdb, #a78bfa); color: #fff; font-size: .8rem; font-weight: 700;
+  }
+  .fdb-applied-text { flex: 1 1 14rem; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .fdb-applied-name { font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+  :global(.fdb-applied-meta) { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; color: var(--text-muted); font-size: .8rem; }
+  :global(.fdb-applied-chip) { display: inline-flex; align-items: center; gap: 5px; }
+  :global(.fdb-applied-chip b) { color: var(--text); font-weight: 600; }
+  :global(.fdb-applied-dot) { width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--border); display: inline-block; }
+  .fdb-applied-change { flex: 0 0 auto; padding: 6px 12px; font-size: .8rem; transition: background-color 160ms ease-out, transform 160ms ease-out; }
+  .fdb-applied-change:active { transform: scale(0.97); }
+  @keyframes fdb-applied-in { from { opacity: 0; transform: translateY(-4px); } }
+  @media (prefers-reduced-motion: reduce) {
+    .filament-step, .fdb-applied-change { transition: none; }
+    .fdb-applied { animation: none; }
+  }
 
   .filament-color-editor-button {
     display: inline-grid;

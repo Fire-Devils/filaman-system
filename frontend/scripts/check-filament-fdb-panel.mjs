@@ -31,13 +31,14 @@ try {
       if (path.endsWith('/events/stream')) return route.fulfill({ status: 204 })
       if (path.endsWith('/spool-profile-image')) return route.fulfill({ contentType: 'image/svg+xml', body: photo })
       if (path.endsWith('/me/preferences/sidebar')) return route.fulfill({ json: { sidebar: null, theme, expanded: true } })
+      if (path.endsWith('/filamentdb/prepare-filament')) return route.fulfill({ json: { manufacturer_id: 7, colors_created: 0, prefilled: { designation: 'PLA+ Signal Red', material_type: 'PLA', diameter_mm: 1.75, color_ids: [11], colors: [{ color_id: 11, position: 1 }] } } })
       if (route.request().method() !== 'GET') return route.fulfill({ status: 422, json: { detail: { message: 'Fixture intercepted' } } })
       let json = []
       if (path.endsWith('/me')) json = { id: 1, email: 'fixture@example.invalid', language: lang, is_superadmin: true, permissions: [], roles: [] }
       else if (path.endsWith('/public-info')) json = { currency: 'EUR', filament_lookup_source: 'filamandb' }
       else if (path === '/api/v1/filamentdb/status') json = { active: true }
       else if (path.endsWith('/manufacturers')) json = { items: manufacturers, total: 2 }
-      else if (path.endsWith('/types')) json = ['PLA', 'PETG']
+      else if (path.endsWith('/types')) json = ['ABS', 'PLA', 'PETG']
       else if (path.endsWith('/colors')) json = { items: colors, total: 2 }
       else if (path.endsWith('/filamentdb/filaments')) {
         const q = (url.searchParams.get('search') || url.searchParams.get('q') || '').toLowerCase()
@@ -58,7 +59,8 @@ try {
     const panel = page.locator('#fil-fdb-section')
     await panel.locator('.fdb-lookup-input').waitFor()
     assert.equal(await page.locator('#fil-search-scope').isVisible(), false, 'no manufacturer: no scope switch')
-    assert.equal(await page.locator('#filament-editor-type').isVisible(), false, 'empty material pill is hidden')
+    assert.equal(await page.locator('#filament-editor-type').count(), 0, 'the loose material pill is gone')
+    assert.equal(await page.locator('#fil-applied').isVisible(), false, 'nothing applied yet')
     await shot('new-no-maker', page.locator('#filament-editor-hero'))
     await panel.locator('.fdb-lookup-input').fill('pla')
     await page.locator('.fdb-lookup-item').first().waitFor()
@@ -76,6 +78,20 @@ try {
     await page.waitForFunction(() => document.querySelectorAll('.fdb-lookup-item').length === 3)
     await page.locator('.fdb-lookup-item').nth(1).hover()
     await shot('new-maker-all')
+    // --- adopt a PLA filament: the confirmation must name PLA (the select preselects ABS, which must not show up)
+    assert.equal(await page.locator('#type').inputValue(), 'ABS', 'fixture: the select preselects its first entry')
+    await page.locator('.fdb-lookup-item', { hasText: 'Signal Red' }).click()
+    await page.locator('#fil-applied').waitFor({ state: 'visible' })
+    assert.equal(await page.locator('#type').inputValue(), 'PLA')
+    const appliedText = await page.locator('#fil-applied').innerText()
+    assert.match(appliedText, /PLA\+ Signal Red/)
+    assert.match(appliedText, /PLA/)
+    assert.doesNotMatch(appliedText, /ABS/, 'the preselected default is not shown as imported material')
+    assert.equal(await page.locator('#fil-search-area').isVisible(), false, 'search is tucked away after import')
+    await shot('new-applied', page.locator('#filament-editor-hero'))
+    await page.locator('#fil-applied-change').click()
+    assert.equal(await page.locator('#fil-applied').isVisible(), false)
+    assert.equal(await page.locator('.fdb-lookup-input').isVisible(), true)
     // --- spool section
     const spool = page.locator('#filament-spool-profile')
     await spool.waitFor({ state: 'visible' })
@@ -96,7 +112,7 @@ try {
       else if (path.endsWith('/public-info')) json = { currency: 'EUR', filament_lookup_source: 'filamandb' }
       else if (path === '/api/v1/filamentdb/status') json = { active: true }
       else if (path.endsWith('/manufacturers')) json = { items: manufacturers, total: 2 }
-      else if (path.endsWith('/types')) json = ['PLA', 'PETG']
+      else if (path.endsWith('/types')) json = ['ABS', 'PLA', 'PETG']
       else if (path.endsWith('/colors')) json = { items: colors, total: 2 }
       else if (path.endsWith('/filamentdb/filaments')) json = { items: catalog, total: 3 }
       else if (path.endsWith('/spool-profiles')) json = { items: profiles, total: 1 }
@@ -107,6 +123,7 @@ try {
     await edit.waitForFunction(() => document.querySelector('#designation')?.value === 'PLA Basic')
     await edit.locator('#fil-fdb-section .fdb-lookup-input').waitFor()
     await edit.waitForTimeout(400)
+    assert.equal(await edit.locator('.filament-step-num').first().isVisible(), false, 'edit: no step numbers')
     await edit.screenshot({ path: `${outDir}/filament-fdb-${theme}-edit.png` })
     await edit.close()
   }

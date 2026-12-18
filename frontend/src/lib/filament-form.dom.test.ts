@@ -712,7 +712,7 @@ describe('shared filament form controller', () => {
 
     expect(document.querySelector('#filament-editor-title')?.textContent).toBe('Duo Orange Blue')
     expect(document.querySelector<HTMLSelectElement>('#manufacturer_id')!.selectedOptions[0].textContent).toBe('Example Brand')
-    expect(document.querySelector('#filament-editor-type')?.textContent).toBe('PLA')
+    expect(document.querySelector<HTMLSelectElement>('#type')!.value).toBe('PLA')
     expect(document.querySelector('#filament-editor-color-name')?.textContent).toBe('Amber · Blue')
     expect(document.querySelector<HTMLElement>('#filament-editor-color-swatch')?.style.backgroundImage).toContain('linear-gradient')
     expect(document.querySelector<HTMLElement>('#filament-editor-hero')?.getAttribute('style')).toContain('rgba')
@@ -1361,6 +1361,65 @@ describe('shared filament form controller', () => {
     expect(searchAll.checked).toBe(false)
     expect(document.querySelector<HTMLElement>('#fil-search-scope')!.hidden).toBe(false)
     expect(document.querySelector('#fil-search-scope [data-scope="manufacturer"]')?.getAttribute('aria-pressed')).toBe('true')
+    controller.destroy()
+  })
+
+  it('does not present the preselected first material as part of an import', async () => {
+    const { controller } = await createLoadedController()
+    const fallbackFetch = vi.mocked(fetch).getMockImplementation()!
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.includes('/api/v1/filamentdb/filaments?')) return jsonResponse({ items: [{ id: 'x', name: 'Mystery', manufacturer: { name: 'Example Brand' }, colors: [] }] })
+      if (url.endsWith('/api/v1/filamentdb/prepare-filament')) return jsonResponse({ manufacturer_id: 7, colors_created: 0, prefilled: { designation: 'Mystery', color_ids: [] } })
+      return fallbackFetch(input, init)
+    })
+    const search = document.querySelector<HTMLInputElement>('.fdb-lookup-input')!
+    search.value = 'mystery'
+    search.dispatchEvent(new Event('input', { bubbles: true }))
+    await vi.waitFor(() => expect(document.querySelector('.fdb-lookup-item')).not.toBeNull())
+    document.querySelector<HTMLElement>('.fdb-lookup-item')!.click()
+    await vi.waitFor(() => expect(document.querySelector<HTMLElement>('#fil-applied')!.hidden).toBe(false))
+    // the select shows PLA (first entry; ABS in production), but the import did not set it
+    expect(document.querySelector<HTMLSelectElement>('#type')!.value).toBe('PLA')
+    expect(document.querySelector('#fil-applied-meta')?.textContent).not.toContain('PLA')
+    expect(document.querySelector('#filament-editor-type')).toBeNull()
+    controller.destroy()
+  })
+
+  it('confirms an imported FilaMan-DB filament with the material that came from it', async () => {
+    const { controller } = await createLoadedController()
+    document.querySelector<HTMLSelectElement>('#manufacturer_id')!.value = '7'
+    document.querySelector<HTMLSelectElement>('#manufacturer_id')!.dispatchEvent(new Event('change', { bubbles: true }))
+    const fallbackFetch = vi.mocked(fetch).getMockImplementation()!
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.includes('/api/v1/filamentdb/filaments?')) {
+        return jsonResponse({ items: [{ id: 'x', name: 'Silk Gold', manufacturer: { name: 'Example Brand' }, material: { key: 'PETG' }, colors: [{ hex_code: '#D4AF37' }], nominal_weight_g: 750 }] })
+      }
+      if (url.endsWith('/api/v1/filamentdb/prepare-filament')) {
+        return jsonResponse({ manufacturer_id: 7, colors_created: 0, prefilled: { designation: 'Silk Gold', material_type: 'PETG', diameter_mm: 1.75, color_ids: [] } })
+      }
+      return fallbackFetch(input, init)
+    })
+    const applied = document.querySelector<HTMLElement>('#fil-applied')!
+    expect(applied.hidden).toBe(true)
+
+    const search = document.querySelector<HTMLInputElement>('.fdb-lookup-input')!
+    search.value = 'silk'
+    search.dispatchEvent(new Event('input', { bubbles: true }))
+    await vi.waitFor(() => expect(document.querySelector('.fdb-lookup-item')).not.toBeNull())
+    document.querySelector<HTMLElement>('.fdb-lookup-item')!.click()
+
+    await vi.waitFor(() => expect(applied.hidden).toBe(false))
+    expect(document.querySelector('#fil-applied-name')?.textContent).toBe('Applied: Example Brand Silk Gold')
+    expect(document.querySelector('#fil-applied-meta')?.textContent).toContain('PETG')
+    expect(document.querySelector('#fil-applied-meta')?.textContent).toContain('750 g')
+    expect(document.querySelector<HTMLSelectElement>('#type')!.value).toBe('PETG')
+    expect(document.querySelector<HTMLElement>('#fil-search-area')!.hidden).toBe(true)
+
+    document.querySelector<HTMLButtonElement>('#fil-applied-change')!.click()
+    expect(applied.hidden).toBe(true)
+    expect(document.querySelector<HTMLElement>('#fil-search-area')!.hidden).toBe(false)
     controller.destroy()
   })
 
