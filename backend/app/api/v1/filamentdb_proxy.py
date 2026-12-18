@@ -556,11 +556,14 @@ async def search_filaments(
 async def search_spool_profiles(
     _principal: PrincipalDep,
     search: str | None = Query(None, min_length=1),
+    manufacturer_id: int | None = Query(None, ge=1),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
 ):
     """Search spool profiles in the FilamentDB community database."""
     params: dict[str, Any] = {"page": page, "page_size": page_size}
+    if manufacturer_id is not None:
+        params["manufacturer_id"] = manufacturer_id
     if search:
         params["search"] = search
     return await _search_with_fuzzy_fallback(

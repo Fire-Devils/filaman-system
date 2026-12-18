@@ -2551,6 +2551,8 @@
     "noSpoolType": "Žádný propojený typ cívky",
     "ambiguousSpoolType": "Odpovídá více typů cívek – vyber jeden",
     "spoolTypesUnavailable": "Typy cívek jsou dočasně nedostupné",
+    "spoolFilterShowAll": "Odebrat filtr „{name}“ – zobrazit všechny typy cívek",
+    "spoolFilterOnlyManufacturer": "Zobrazit jen typy cívek „{name}“",
     "spoolImage": "Obrázek z FilaManDB",
     "manufacturerCreated": "Výrobce „{name}“ byl automaticky vytvořen",
     "colorsCreated": "Automaticky vytvořené barvy: {count}",

@@ -27,6 +27,7 @@ import * as reel from './spool-reel'
 import * as moisture from './moisture'
 import * as spoolDetail from './spool-detail'
 import * as lookup from './filamentdb-lookup'
+import * as spoolProfile from './filament-spool-profile'
 import * as labelFields from './label-extra-fields'
 import * as spoolLabel from './spool-label-data'
 import { clearUser } from './auth'
@@ -92,6 +93,7 @@ const dependencies = {
   ...moisture,
   ...spoolDetail,
   ...lookup,
+  ...spoolProfile,
   ...labelFields,
   ...spoolLabel,
   escapeExtraFieldHtml: extraFields.escapeHtml,
@@ -278,7 +280,7 @@ export async function pageFixture(entity: 'filament' | 'spool', edit = false) {
   const returns =
     entity === 'filament'
       ? `return {initialize:loadFilament,get controller(){return filamentFormController},get printers(){return printerSetup},get data(){return currentFilament},enter:()=>setFilamentEditing(true),cancel:()=>setFilamentEditing(false),dispose:()=>{filamentFormController?.destroy();printerSetup?.dispose()}}`
-      : `return {initialize:loadData,get printers(){return printerSetup},get data(){return spool},enter:()=>document.getElementById('btn-edit-spool').click(),cancel:()=>document.getElementById('btn-cancel-edit')?.click(),dispose:()=>{spoolDraftObserver?.disconnect();spoolProfileLookup?.destroy();printerSetup?.dispose();window.dispatchEvent(new Event('pagehide'))}}`
+      : `return {initialize:loadData,get printers(){return printerSetup},get data(){return spool},enter:()=>document.getElementById('btn-edit-spool').click(),cancel:()=>document.getElementById('btn-cancel-edit')?.click(),dispose:()=>{spoolDraftObserver?.disconnect();spoolProfilePicker?.destroy();printerSetup?.dispose();window.dispatchEvent(new Event('pagehide'))}}`
   const runtime = await new asyncFunction(
     ...Object.keys(dependencies),
     transpileModule(production, { compilerOptions: { target: ScriptTarget.ES2022 } }).outputText + '\n' + returns,

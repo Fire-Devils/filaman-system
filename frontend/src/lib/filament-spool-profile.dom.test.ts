@@ -145,3 +145,33 @@ it.each(['failed', 'successful'] as const)('ignores an older %s catalog load aft
   expect(change).not.toHaveBeenCalled()
   picker.destroy()
 })
+it('spool mode fills spool fields, adjusts the start weight, links nothing and filters by manufacturer', async () => {
+  document.body.innerHTML = `<form><input name="initial_total_weight_g" value="1186"><input name="empty_spool_weight_g" value="186"><select name="spool_material"><option></option><option>Cardboard</option></select><input name="spool_outer_diameter_mm"><input name="spool_width_mm"><div id="spool-profile-picker" hidden><button class="spool-profile-choose" type="button">Choose</button><span role="status"></span><span class="spool-profile-preview"></span><button class="spool-profile-clear" type="button"></button><div class="spool-profile-lookup" hidden></div></div></form>`
+  const fetchMock = vi.fn(async (_url: string) => new Response(JSON.stringify({ items: [{ ...profile, empty_weight_g: 164 }], total: 1 }), { status: 200 }))
+  vi.stubGlobal('fetch', fetchMock)
+  const form = document.querySelector('form')!
+  const change = vi.fn()
+  const { adjustInitialWeightForSpool } = await import('./filament-spool-profile')
+  const picker = createSpoolProfilePicker(form, change, {
+    mode: 'spool', hostSelector: '#spool-profile-picker',
+    getFilter: () => ({ manufacturerId: 12, manufacturerName: 'Tinmorry' }),
+    onApply: (p, previous) => adjustInitialWeightForSpool(form.querySelector('[name="initial_total_weight_g"]'), previous.empty_spool_weight_g, p.empty_weight_g),
+  })
+  await picker.load()
+  expect(fetchMock).not.toHaveBeenCalled()
+  form.querySelector<HTMLButtonElement>('.spool-profile-choose')!.click()
+  form.querySelector<HTMLInputElement>('.fdb-lookup-input')!.dispatchEvent(new FocusEvent('focus'))
+  await vi.waitFor(() => expect(form.querySelector('.fdb-lookup-item')).not.toBeNull())
+  expect(String(fetchMock.mock.calls[0][0])).toContain('manufacturer_id=12')
+  form.querySelector<HTMLButtonElement>('.spool-profile-filter-toggle')!.click()
+  form.querySelector<HTMLInputElement>('.fdb-lookup-input')!.dispatchEvent(new FocusEvent('focus'))
+  await vi.waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(1))
+  expect(String(fetchMock.mock.calls.at(-1)![0])).not.toContain('manufacturer_id')
+  await vi.waitFor(() => expect(form.querySelector('.fdb-lookup-item')).not.toBeNull())
+  form.querySelector<HTMLElement>('.fdb-lookup-item')!.click()
+  expect(form.querySelector<HTMLInputElement>('[name="empty_spool_weight_g"]')!.value).toBe('164')
+  expect(form.querySelector<HTMLInputElement>('[name="initial_total_weight_g"]')!.value).toBe('1164')
+  expect(form.querySelector<HTMLSelectElement>('[name="spool_material"]')!.value).toBe('Cardboard')
+  expect(form.querySelector<HTMLInputElement>('[name="spool_width_mm"]')!.value).toBe('68')
+  picker.destroy()
+})

@@ -2551,6 +2551,8 @@
     "noSpoolType": "Нет связанного типа катушки",
     "ambiguousSpoolType": "Найдено несколько подходящих типов катушек — выберите один",
     "spoolTypesUnavailable": "Типы катушек временно недоступны",
+    "spoolFilterShowAll": "Убрать фильтр «{name}» — показать все типы катушек",
+    "spoolFilterOnlyManufacturer": "Показать только типы катушек «{name}»",
     "spoolImage": "Изображение из FilaManDB",
     "manufacturerCreated": "Производитель \"{name}\" был создан автоматически",
     "colorsCreated": "Автоматически создано цветов: {count}",

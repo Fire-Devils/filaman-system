@@ -219,7 +219,8 @@ const { id } = Astro.params
     import { buildSpoolDetailSections, buildSpoolUpdatePayload, formatSpoolDate, renderSpoolFieldInput, type SpoolDetailRow } from '../../../lib/spool-detail'
     import { formatGrams, statusPillStyle, type PrintJob } from '../../../lib/print-jobs'
     import { formatPrice, formatRfidUid, getCurrency, initCurrency, initRfidDisplayFormat } from '../../../lib/format'
-    import { createFilamentDbLookup, type LookupInstance, checkFilamentDbActive } from '../../../lib/filamentdb-lookup'
+    import { checkFilamentDbActive } from '../../../lib/filamentdb-lookup'
+    import { createSpoolProfilePicker, spoolProfileHostHtml, spoolProfileFilterFor, SPOOL_PROFILE_PICKER_SELECTOR } from '../../../lib/filament-spool-profile'
     import { changedNativeFields, createDetailEditSession, setFormFieldValue } from '../../../lib/detail-edit'
     import { captureDetailEditPosition } from '../../../lib/detail-edit-position'
     import { initPrinterSetup } from '../../../lib/printer-setup'
@@ -264,7 +265,7 @@ const { id } = Astro.params
     let editing = new URLSearchParams(window.location.search).get('edit') === '1' && !extraFieldsDialogRequested
     let extraFieldsDialog: ReturnType<typeof createEntityExtraFieldsDialog> | null = null
     let detailActionHandlersBound = false
-    let spoolProfileLookup: LookupInstance | null = null
+    let spoolProfilePicker: ReturnType<typeof createSpoolProfilePicker> | null = null
     let spoolDraftObserver: MutationObserver | null = null
 
     let printerSetup: ReturnType<typeof initPrinterSetup> | null = null
@@ -670,39 +671,19 @@ const { id } = Astro.params
         }
       })
 
-      const lookupButton = document.getElementById('btn-spool-profile-lookup') as HTMLButtonElement | null
-      if (!lookupButton || !(await checkFilamentDbActive())) {
-        lookupButton?.remove()
+      const pickerHost = document.querySelector(SPOOL_PROFILE_PICKER_SELECTOR)
+      if (!pickerHost || !(await checkFilamentDbActive())) {
+        pickerHost?.remove()
         return
       }
-      lookupButton.addEventListener('click', () => {
-        const section = document.getElementById('spool-profile-lookup-section')!
-        section.classList.toggle('hidden')
-        if (section.classList.contains('hidden') || spoolProfileLookup) return
-        spoolProfileLookup = createFilamentDbLookup({
-          container: document.getElementById('spool-profile-lookup-container')!,
-          endpoint: '/filamentdb/spool-profiles',
-          placeholder: t('filamentdbLookup.searchSpoolProfile'),
-          minChars: 0,
-          pageSize: 100,
-          renderItem: (item: any) => {
-            const details = [item.empty_weight_g != null ? `${item.empty_weight_g}g` : '', item.spool_material || '', item.outer_diameter_mm != null ? `${item.outer_diameter_mm}mm` : ''].filter(Boolean).join(' · ')
-            const image = item.image_file ? `<img class="fdb-lookup-item-image" src="/api/v1/filamentdb/spool-profile-image?image_file=${encodeURIComponent(item.image_file)}" alt="" loading="lazy" onerror="this.style.display='none'">` : '<span class="fdb-lookup-item-image-placeholder">📦</span>'
-            return `<div class="fdb-lookup-item-with-image">${image}<div class="fdb-lookup-item-text"><div class="fdb-lookup-item-name">${escapeExtraFieldHtml(item.name || '?')}</div><div class="fdb-lookup-item-sub">${escapeExtraFieldHtml(details)}</div></div></div>`
-          },
-          onSelect: (item: any) => {
-            for (const [name, value] of Object.entries({ empty_spool_weight_g: item.empty_weight_g, spool_material: item.spool_material, spool_outer_diameter_mm: item.outer_diameter_mm, spool_width_mm: item.width_mm })) {
-              const input = form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | null
-              if (input && value != null) setFormFieldValue(input, value)
-            }
-            updateSaveState()
-            const toast = document.getElementById('spool-profile-lookup-toast')!
-            toast.className = 'fdb-toast fdb-toast-success'
-            toast.textContent = t('filamentdbLookup.spoolProfileLoaded')
-            toast.style.display = ''
-          },
-        })
+      spoolProfilePicker?.destroy()
+      spoolProfilePicker = createSpoolProfilePicker(form, () => {}, {
+        mode: 'spool',
+        hostSelector: SPOOL_PROFILE_PICKER_SELECTOR,
+        getFilter: () => spoolProfileFilterFor(spool?.filament),
+        onApply: () => updateSaveState(),
       })
+      void spoolProfilePicker.load()
     }
     
     function renderRemainingSummary() {
@@ -813,8 +794,8 @@ const { id } = Astro.params
     function renderSpool() {
       updateResealButton()
       spoolDraftObserver?.disconnect()
-      spoolProfileLookup?.destroy()
-      spoolProfileLookup = null
+      spoolProfilePicker?.destroy()
+      spoolProfilePicker = null
       if (spoolMissing && (!editing || !spool)) {
         document.getElementById('spool-content')!.innerHTML = `<div role="alert" style="color: var(--error-text);">${t('spools.notFound')}</div>`
         document.querySelector('.detail-page-toolbar .detail-page-actions, #spool-page-actions')?.replaceChildren()
@@ -837,9 +818,9 @@ const { id } = Astro.params
         yes: t('common.yes'),
         no: t('common.no'),
       })
-      const spoolProfileLookupHtml = editing ? `<div id="spool-profile-lookup-section" class="spool-profile-lookup hidden"><div id="spool-profile-lookup-container"></div><div id="spool-profile-lookup-toast" class="fdb-toast" style="display: none;"></div></div>` : ''
+      const spoolProfileLookupHtml = editing ? spoolProfileHostHtml() : ''
       const spoolSectionsHtml = spoolSections.map((section) => `<section class="fm-card filament-spec-card${section.key === 'spool' ? ' spool-profile-card' : ''}">
-        <h2 class="filament-spec-title spool-section-heading"><span>${t(section.titleKey)}</span>${editing && section.key === 'spool' ? `<button id="btn-spool-profile-lookup" type="button" class="fm-btn fm-btn-fdb" style="font-size: .72rem; padding: 3px 8px;">${t('filamentdbLookup.loadFromDb')}</button>` : ''}</h2>
+        <h2 class="filament-spec-title spool-section-heading"><span>${t(section.titleKey)}</span></h2>
         <div class="filament-spec-rows">${section.rows.filter(row => (row.key !== 'is_refill' || editing || spool.is_refill) && (row.key !== 'resealed' || editing || spool.resealed)).map((row) => {
           const core = editing && row.key === 'spool_core_weight_g'
           const tag = core ? 'div' : 'label'

@@ -21,10 +21,10 @@ const build = new Function('runtime', `
  const getAbortSignal=()=>undefined,isAbortError=()=>false,getCsrfToken=()=>'',assignableLocations=items=>items;
  const CACHE_KEYS={LOCATIONS:'locations',FILAMENTS:'filaments'},cachedFetchAllPages=async key=>({items:key==='filaments'?runtime.filaments:[],total:0});
  const invalidateCachePrefix=()=>{},renderDetailExtraFieldRows=()=>'',updateScrollIdentity=()=>{},queueOverviewReload=()=>{},updateSpoolPrintData=()=>{},loadEvents=()=>{},loadPrintJobs=()=>{},printLabel=()=>{};
- const captureDetailEditPosition=()=>()=>{},checkFilamentDbActive=async()=>false;
+ const captureDetailEditPosition=()=>()=>{},checkFilamentDbActive=async()=>false,createSpoolProfilePicker=()=>({load(){},destroy(){}}),spoolProfileHostHtml=()=>"",spoolProfileFilterFor=()=>null,SPOOL_PROFILE_PICKER_SELECTOR="#spool-profile-picker";
  const createEntityExtraFieldEditor=()=>({setSystemFieldKeys(){},setData(){},getSnapshot(){return ''}}),collectExtraFieldPayload=()=>({customFields:{},customFieldDefinitions:{}});
  const initPrinterSetup=()=>({isSaving:()=>false,isDirty:()=>!!runtime.afterNativeSave,setEditing:async()=>{},refresh:async()=>{},save:async fn=>{await fn();await runtime.afterNativeSave?.();},setFilament:runtime.setFilament || (async()=>{})});
- let pendingSpoolActions=0, remainingRequest=0, changingSpoolEdit=false, spoolEditGeneration=0;let currentRfidSpoolId=null;let spoolMissing=false;let spool=null,statuses=[],locations=[],activeDevices=[],spoolSystemFieldMap={},filamentSystemFieldMap={},editing=new URLSearchParams(window.location.search).get('edit') === '1',extraFieldsDialogRequested=false,printerSetup=null,spoolNeedsRefresh=false,spoolDraftObserver=null,spoolProfileLookup=null,updatePrinterSaveState=()=>{},detailActionHandlersBound=false;
+ let pendingSpoolActions=0, remainingRequest=0, changingSpoolEdit=false, spoolEditGeneration=0;let currentRfidSpoolId=null;let spoolMissing=false;let spool=null,statuses=[],locations=[],activeDevices=[],spoolSystemFieldMap={},filamentSystemFieldMap={},editing=new URLSearchParams(window.location.search).get('edit') === '1',extraFieldsDialogRequested=false,printerSetup=null,spoolNeedsRefresh=false,spoolDraftObserver=null,spoolProfilePicker=null,updatePrinterSaveState=()=>{},detailActionHandlersBound=false;
  ${transpileModule(production, { compilerOptions: { target: ScriptTarget.ES2022 } }).outputText}
  return {loadData,refreshRemainingWeight,handleImportTrayToSpool,handleImportTrayToSpoolAndFilament,editing:()=>editing};
 `);

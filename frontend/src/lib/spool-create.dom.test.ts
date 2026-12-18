@@ -12,6 +12,7 @@ import * as abort from './abort'
 import * as colors from './colors'
 import * as format from './format'
 import * as i18n from './i18n'
+import * as spoolProfile from './filament-spool-profile'
 
 const filament = { id: 3, designation: 'Fixture PLA', material_type: 'PLA', raw_material_weight_g: 1000, default_spool_weight_g: 200, spool_material: 'Cardboard', price: 19, manufacturer: { name: 'Maker' }, colors: [] }
 const otherFilament = { ...filament, id: 4, designation: 'Fixture PETG', material_type: 'PETG', raw_material_weight_g: 750, default_spool_weight_g: 100, price: 29 }
@@ -42,7 +43,7 @@ async function boot() {
   const container = await AstroContainer.create()
   document.body.innerHTML = page.match(/<Layout[^>]*>([\s\S]*?)<script>/)![1].replace('<SpoolForm />', await container.renderToString(SpoolForm))
   const dependencies = {
-    ...extra, ...entity, ...cache, ...locations, ...abort, ...colors, ...format, ...i18n,
+    ...extra, ...entity, ...cache, ...locations, ...abort, ...colors, ...format, ...i18n, ...spoolProfile, checkFilamentDbActive: async () => false,
     initI18n: async () => {}, initCurrency: async () => 'EUR',
     cachedFetchAllPages: async (_key: string, url: string) => ({ items: url.includes('/filaments') ? [filament, otherFilament] : [{ id: 4, name: 'Shelf' }, { id: 5, name: 'AMS', custom_fields: { managed_by: 'driver_plugin' } }] }),
   }

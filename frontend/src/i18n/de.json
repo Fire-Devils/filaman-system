@@ -2551,6 +2551,8 @@
     "noSpoolType": "Kein Spulentyp verknüpft",
     "ambiguousSpoolType": "Mehrere Spulentypen passen — bitte auswählen",
     "spoolTypesUnavailable": "Spulentypen sind vorübergehend nicht verfügbar",
+    "spoolFilterShowAll": "Filter „{name}“ entfernen – alle Spulentypen zeigen",
+    "spoolFilterOnlyManufacturer": "Nur Spulentypen von „{name}“ zeigen",
     "spoolImage": "FilaManDB-Bild",
     "manufacturerCreated": "Hersteller \"{name}\" wurde automatisch erstellt",
     "colorsCreated": "{count} Farbe(n) wurden automatisch erstellt",

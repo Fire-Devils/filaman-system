@@ -2551,6 +2551,8 @@
     "noSpoolType": "No linked spool type",
     "ambiguousSpoolType": "Several spool types match — choose one",
     "spoolTypesUnavailable": "Spool types are temporarily unavailable",
+    "spoolFilterShowAll": "Remove “{name}” filter – show all spool types",
+    "spoolFilterOnlyManufacturer": "Show only spool types of “{name}”",
     "spoolImage": "FilaManDB image",
     "manufacturerCreated": "Manufacturer \"{name}\" was automatically created",
     "colorsCreated": "{count} color(s) were automatically created",

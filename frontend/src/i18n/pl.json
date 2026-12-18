@@ -2551,6 +2551,8 @@
     "noSpoolType": "Brak powiązanego typu szpuli",
     "ambiguousSpoolType": "Pasuje kilka typów szpul — wybierz jeden",
     "spoolTypesUnavailable": "Typy szpul są chwilowo niedostępne",
+    "spoolFilterShowAll": "Usuń filtr „{name}” – pokaż wszystkie typy szpul",
+    "spoolFilterOnlyManufacturer": "Pokaż tylko typy szpul „{name}”",
     "spoolImage": "Obraz z FilaManDB",
     "manufacturerCreated": "Producent „{name}” został utworzony automatycznie",
     "colorsCreated": "Automatycznie utworzone kolory: {count}",

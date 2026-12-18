@@ -2551,6 +2551,8 @@
     "noSpoolType": "Aucun type de bobine associé",
     "ambiguousSpoolType": "Plusieurs types correspondent — choisissez-en un",
     "spoolTypesUnavailable": "Types de bobines temporairement indisponibles",
+    "spoolFilterShowAll": "Retirer le filtre « {name} » : afficher tous les types de bobines",
+    "spoolFilterOnlyManufacturer": "Afficher uniquement les types de bobines de « {name} »",
     "spoolImage": "Image FilaManDB",
     "manufacturerCreated": "Le fabricant « {name} » a été créé automatiquement",
     "colorsCreated": "{count} couleur(s) ont été créées automatiquement",

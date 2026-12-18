@@ -2551,6 +2551,8 @@
     "noSpoolType": "Немає пов'язаного типу котушки",
     "ambiguousSpoolType": "Знайдено кілька відповідних типів котушок — виберіть один",
     "spoolTypesUnavailable": "Типи котушок тимчасово недоступні",
+    "spoolFilterShowAll": "Прибрати фільтр «{name}» — показати всі типи котушок",
+    "spoolFilterOnlyManufacturer": "Показати лише типи котушок «{name}»",
     "spoolImage": "Зображення з FilaManDB",
     "manufacturerCreated": "Виробника \"{name}\" створено автоматично",
     "colorsCreated": "Автоматично створено кольорів: {count}",

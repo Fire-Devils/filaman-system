@@ -28,6 +28,11 @@ const label = (key: string) => en.spools[key.replace('spools.', '') as keyof typ
           <h2 class="filament-spec-title spool-section-heading"><span data-i18n={section.titleKey}>{label(section.titleKey)}</span></h2>
           <div class="filament-spec-rows">
             {section.key === 'spool' && <label class="filament-spec-row" for="spool_quantity"><span class="filament-spec-label" data-i18n="spools.quantity">Quantity</span><input type="number" id="spool_quantity" name="spool_quantity" value="1" min="1" step="1" class="fm-input spool-edit-input" /></label>}
+            {section.key === 'spool' && <div id="spool-profile-picker" class="filament-spool-profile" hidden>
+              <div class="spool-profile-heading"><span class="fm-label" data-i18n="filamentdbLookup.spoolType">Spool type</span><button type="button" class="fm-btn fm-btn-fdb spool-profile-choose" aria-expanded="false" aria-controls="spool-profile-picker-lookup" data-i18n="filamentdbLookup.chooseSpoolType" data-i18n-tooltip="filamentdbLookup.chooseSpoolTypeTooltip">Choose spool type</button></div>
+              <div class="spool-profile-summary"><span role="status" aria-live="polite"></span><span class="spool-profile-preview"></span><button type="button" class="fm-btn fm-btn-fdb spool-profile-clear" hidden></button></div>
+              <div id="spool-profile-picker-lookup" class="spool-profile-lookup" hidden></div>
+            </div>}
             {section.rows.filter(row => row.field && row.key !== 'filament_id').map(row => row.key === 'spool_core_weight_g' ?
               <div class="filament-spec-row spool-core-row">
                 <span class="filament-spec-label" data-i18n={row.labelKey}>{label(row.labelKey)}</span>

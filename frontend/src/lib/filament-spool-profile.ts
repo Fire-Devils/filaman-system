@@ -17,12 +17,20 @@ export interface SpoolProfile {
 }
 
 type ReelValues = Record<string, unknown>
-const properties = [
-  ['default_spool_weight_g', 'empty_weight_g'],
-  ['spool_material', 'spool_material'],
-  ['spool_outer_diameter_mm', 'outer_diameter_mm'],
-  ['spool_width_mm', 'width_mm'],
-] as const
+const filamentFields = ['default_spool_weight_g', 'spool_material', 'spool_outer_diameter_mm', 'spool_width_mm'] as const
+const spoolFields = ['empty_spool_weight_g', 'spool_material', 'spool_outer_diameter_mm', 'spool_width_mm'] as const
+const catalogKeys = ['empty_weight_g', 'spool_material', 'outer_diameter_mm', 'width_mm'] as const
+const properties = filamentFields.map((field, i) => [field, catalogKeys[i]] as const)
+
+export interface SpoolProfilePickerOptions {
+  /** Spool forms only fill fields: no profile link, no auto-match. */
+  mode?: 'filament' | 'spool'
+  hostSelector?: string
+  /** Optional manufacturer prefilter; the user can switch it off. */
+  getFilter?: () => { manufacturerId?: number | null; manufacturerName?: string | null } | null
+  /** Called after an explicit selection applied its values to the form. */
+  onApply?: (profile: SpoolProfile, previous: Record<string, string>) => void
+}
 
 export function matchSpoolProfile(values: ReelValues, profiles: SpoolProfile[]): SpoolProfile[] {
   return profiles.filter(profile => properties.every(([field, catalog]) => {
@@ -34,9 +42,12 @@ export function matchSpoolProfile(values: ReelValues, profiles: SpoolProfile[]):
   }))
 }
 
-export function createSpoolProfilePicker(form: HTMLFormElement, onChange: (id: number | null, image: string | null) => void) {
+export function createSpoolProfilePicker(form: HTMLFormElement, onChange: (id: number | null, image: string | null) => void, options: SpoolProfilePickerOptions = {}) {
   ensureFdbTooltip()
-  const host = form.querySelector<HTMLElement>('#filament-spool-profile')!
+  const spoolMode = options.mode === 'spool'
+  const fieldNames = spoolMode ? spoolFields : filamentFields
+  const properties = fieldNames.map((field, i) => [field, catalogKeys[i]] as const)
+  const host = form.querySelector<HTMLElement>(options.hostSelector ?? '#filament-spool-profile')!
   const status = host.querySelector<HTMLElement>('[role="status"]')!
   const preview = host.querySelector<HTMLElement>('.spool-profile-preview')!
   const lookupHost = host.querySelector<HTMLElement>('.spool-profile-lookup')!
@@ -51,13 +62,22 @@ export function createSpoolProfilePicker(form: HTMLFormElement, onChange: (id: n
   let loaded = false
   let pendingMatch = false
   let loadRequest = 0
+  let filterActive = true
+  const filterRow = document.createElement('div')
+  filterRow.className = 'spool-profile-filter'
+  filterRow.hidden = true
+  const filterToggle = document.createElement('button')
+  filterToggle.type = 'button'
+  filterToggle.className = 'fm-btn fm-btn-outline spool-profile-filter-toggle'
+  filterRow.append(filterToggle)
+  lookupHost.before(filterRow)
 
   function render(message?: string) {
     const selected = profiles.find(profile => profile.id === selectedId)
     status.textContent = message ?? selected?.name ?? (selectedId ? `${t('filamentdbLookup.spoolType')} #${selectedId}` : t('filamentdbLookup.noSpoolType'))
     if (!message && !pinned && selected) status.textContent += ` · ${t('filamentdbLookup.matchedSpoolType')}`
     preview.innerHTML = renderFilamentSpoolImage(selectedImage, t('filamentdbLookup.spoolImage'))
-    clear.hidden = selectedId == null && !selectedImage
+    clear.hidden = spoolMode || (selectedId == null && !selectedImage)
   }
   function select(profile: SpoolProfile) {
     selectedId = profile.id
@@ -66,7 +86,7 @@ export function createSpoolProfilePicker(form: HTMLFormElement, onChange: (id: n
     onChange(selectedId, selectedImage)
   }
   function match() {
-    if (pinned) return
+    if (pinned || spoolMode) return
     if (!loaded) { pendingMatch = true; return }
     const values: ReelValues = {}
     for (const [key] of properties) {
@@ -82,13 +102,25 @@ export function createSpoolProfilePicker(form: HTMLFormElement, onChange: (id: n
       onChange(null, null)
     }
   }
-  function chooseProfile() {
-    lookupHost.hidden = !lookupHost.hidden
-    choose.setAttribute('aria-expanded', String(!lookupHost.hidden))
-    if (lookup || lookupHost.hidden) return
+  function currentFilter() {
+    const filter = options.getFilter?.()
+    const manufacturerId = Number(filter?.manufacturerId)
+    const name = filter?.manufacturerName?.trim() || ''
+    if (Number.isFinite(manufacturerId) && manufacturerId > 0) return { manufacturerId, name }
+    return name ? { manufacturerId: null, name } : null
+  }
+  function buildLookup() {
+    lookup?.destroy()
+    lookupHost.innerHTML = ''
+    const filter = currentFilter()
+    filterRow.hidden = !filter
+    if (filter) filterToggle.textContent = filterActive ? t('filamentdbLookup.spoolFilterShowAll', { name: filter.name }) : t('filamentdbLookup.spoolFilterOnlyManufacturer', { name: filter.name })
+    const scoped = !!filter && filterActive
     lookup = createFilamentDbLookup<SpoolProfile>({
       container: lookupHost, endpoint: '/filamentdb/spool-profiles',
       placeholder: t('filamentdbLookup.searchSpoolProfile'), minChars: 0, pageSize: 100,
+      ...(scoped && filter!.manufacturerId ? { extraParams: { manufacturer_id: filter!.manufacturerId } } : {}),
+      ...(scoped && !filter!.manufacturerId ? { initialQuery: filter!.name } : {}),
       renderItem(profile) {
         const url = spoolProfileImageUrl(profile.image_file)
         const image = url ? `<img src="${url}" alt="" loading="lazy" onerror="this.remove()">` : ''
@@ -98,16 +130,32 @@ export function createSpoolProfilePicker(form: HTMLFormElement, onChange: (id: n
       onSelect(profile) {
         pinned = true
         // Explicit selection applies catalog defaults; later measured edits retain the selected reel.
+        const previous: Record<string, string> = {}
         for (const [field, catalog] of properties) {
           const input = form.elements.namedItem(field) as HTMLInputElement | HTMLSelectElement
+          previous[field] = input.value
           if (profile[catalog] != null) setFormFieldValue(input, profile[catalog])
         }
         profiles = [...profiles.filter(item => item.id !== profile.id), profile]
         select(profile)
+        options.onApply?.(profile, previous)
         lookupHost.hidden = true
+        filterRow.hidden = true
         choose.setAttribute('aria-expanded', 'false')
       },
     })
+  }
+  function chooseProfile() {
+    lookupHost.hidden = !lookupHost.hidden
+    choose.setAttribute('aria-expanded', String(!lookupHost.hidden))
+    filterRow.hidden = lookupHost.hidden || !currentFilter()
+    if (lookupHost.hidden) return
+    if (!lookup) filterActive = true
+    buildLookup()
+  }
+  function toggleFilter() {
+    filterActive = !filterActive
+    buildLookup()
   }
   function clearProfile() {
     pinned = false
@@ -119,10 +167,12 @@ export function createSpoolProfilePicker(form: HTMLFormElement, onChange: (id: n
   }
   choose.addEventListener('click', chooseProfile)
   clear.addEventListener('click', clearProfile)
+  filterToggle.addEventListener('click', toggleFilter)
   return {
     async load() {
       const current = ++loadRequest
       host.hidden = false
+      if (spoolMode) { loaded = true; render(); return }
       try {
         const all: SpoolProfile[] = []
         let page = 1
@@ -163,6 +213,34 @@ export function createSpoolProfilePicker(form: HTMLFormElement, onChange: (id: n
       lookup?.destroy()
       choose.removeEventListener('click', chooseProfile)
       clear.removeEventListener('click', clearProfile)
+      filterToggle.removeEventListener('click', toggleFilter)
+      filterRow.remove()
     },
   }
+}
+
+/** Markup of the spool-form picker host; shared by "new spool" (static) and "edit spool" (rendered). */
+export function spoolProfileHostHtml(): string {
+  return `<div id="spool-profile-picker" class="filament-spool-profile" hidden>
+    <div class="spool-profile-heading"><span class="fm-label">${escapeHtml(t('filamentdbLookup.spoolType'))}</span><button type="button" class="fm-btn fm-btn-fdb spool-profile-choose" aria-expanded="false" aria-controls="spool-profile-picker-lookup" title="${escapeHtml(t('filamentdbLookup.chooseSpoolTypeTooltip'))}">${escapeHtml(t('filamentdbLookup.chooseSpoolType'))}</button></div>
+    <div class="spool-profile-summary"><span role="status" aria-live="polite"></span><span class="spool-profile-preview"></span><button type="button" class="fm-btn fm-btn-fdb spool-profile-clear" hidden></button></div>
+    <div id="spool-profile-picker-lookup" class="spool-profile-lookup" hidden></div>
+  </div>`
+}
+
+export const SPOOL_PROFILE_PICKER_SELECTOR = '#spool-profile-picker'
+
+/** Manufacturer prefilter for a filament record as returned by /filaments. */
+export function spoolProfileFilterFor(filament: { manufacturer?: { name?: string | null; custom_fields?: Record<string, unknown> | null } | null } | null | undefined) {
+  const manufacturer = filament?.manufacturer
+  return manufacturer ? { manufacturerId: Number(manufacturer.custom_fields?.filamentdb_id) || null, manufacturerName: manufacturer.name ?? null } : null
+}
+
+/** Keeps "initial total weight" consistent when the empty-spool weight changes: shifts it by the difference. */
+export function adjustInitialWeightForSpool(initialInput: HTMLInputElement | null, previousEmpty: string | undefined, newEmpty: number | null): void {
+  if (!initialInput || newEmpty == null || initialInput.value.trim() === '' || previousEmpty == null || previousEmpty.trim() === '') return
+  const initial = Number(initialInput.value)
+  const previous = Number(previousEmpty)
+  if (!Number.isFinite(initial) || !Number.isFinite(previous)) return
+  setFormFieldValue(initialInput, Math.round((initial + newEmpty - previous) * 100) / 100)
 }

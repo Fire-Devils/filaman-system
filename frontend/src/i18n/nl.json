@@ -2551,6 +2551,8 @@
     "noSpoolType": "Geen gekoppeld spoeltype",
     "ambiguousSpoolType": "Meerdere spoeltypen komen overeen — kies er een",
     "spoolTypesUnavailable": "Spoeltypen zijn tijdelijk niet beschikbaar",
+    "spoolFilterShowAll": "Filter „{name}” verwijderen – alle spoeltypen tonen",
+    "spoolFilterOnlyManufacturer": "Alleen spoeltypen van „{name}” tonen",
     "spoolImage": "FilaManDB-afbeelding",
     "manufacturerCreated": "Fabrikant \"{name}\" is automatisch aangemaakt",
     "colorsCreated": "{count} kleur(en) zijn automatisch aangemaakt",
