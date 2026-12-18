@@ -25,23 +25,22 @@ type InputAttributes = HTMLAttributes<'input'>
                 <select id="manufacturer_id" name="manufacturer_id" required class="filament-manufacturer-select" aria-label="Manufacturer" data-i18n-aria-label="filaments.manufacturer">
                   <option value="" data-i18n="filaments.selectManufacturer">Select manufacturer...</option>
                 </select>
-                <div class="filament-search-scope-control">
-                  <span id="fil-search-scope-hint"></span>
-                  <label>
-                    <span data-i18n="filamentdbLookup.searchAction">search</span>
-                    <input id="fil-search-all-manufacturers" type="checkbox" aria-label="Search all manufacturers" data-i18n-aria-label="filamentdbLookup.searchAllManufacturers" />
-                  </label>
-                </div>
               </div>
-              <div id="fil-fdb-section" style="display: none;">
-                <div id="fil-lookup-heading" class="filament-lookup-heading"></div>
-                <div id="fil-lookup-container"></div>
-                <p class="fm-field-hint fm-db-hint"><span data-i18n="filamentdbLookup.contributeHint">Filament missing or data wrong? You can submit and edit filaments yourself:</span> <a href="https://db.filaman.app" target="_blank" rel="noopener noreferrer" data-i18n="filamentdbLookup.contributeLink">db.filaman.app</a></p>
-                <div id="fil-lookup-toast" class="fdb-toast" style="display: none;"></div>
-              </div>
+              <span id="filament-editor-type" class="filament-pill" hidden></span>
             </div>
-            <div class="filament-hero-meta">
-              <span id="filament-editor-type" class="filament-pill">—</span>
+            <div id="fil-fdb-section" class="fdb-panel filament-fdb-panel" style="display: none;">
+              <div class="fdb-panel-heading">
+                <span id="fil-lookup-heading" class="fdb-panel-title"></span>
+                <p id="fil-lookup-hint" class="fdb-panel-hint"></p>
+              </div>
+              <div id="fil-search-scope" class="fdb-panel-scope" role="group" aria-label="Narrow the list" data-i18n-aria-label="filamentdbLookup.spoolScopeLabel">
+                <button type="button" class="fdb-panel-scope-toggle" data-scope="manufacturer"></button>
+                <button type="button" class="fdb-panel-scope-toggle" data-scope="all" data-i18n="filamentdbLookup.spoolScopeAll">All manufacturers</button>
+              </div>
+              <input id="fil-search-all-manufacturers" type="checkbox" hidden tabindex="-1" aria-hidden="true" />
+              <div id="fil-lookup-container" class="fdb-panel-lookup"></div>
+              <div id="fil-lookup-toast" class="fdb-toast" style="display: none;"></div>
+              <p class="fdb-panel-foot"><span data-i18n="filamentdbLookup.contributeHint">Filament missing or data wrong? You can submit and edit filaments yourself:</span> <a href="https://db.filaman.app" target="_blank" rel="noopener noreferrer" data-i18n="filamentdbLookup.contributeLink">db.filaman.app</a></p>
             </div>
             <button id="filament-color-launcher" class="filament-color-editor-button" type="button" aria-label="Edit colors" data-i18n-aria-label="filaments.editColors">
               <span id="filament-editor-color-swatch" class="filament-color-dot"></span>
@@ -228,27 +227,13 @@ type InputAttributes = HTMLAttributes<'input'>
     border: 0;
   }
   .filament-editor-manufacturer {
-    position: relative;
-    display: grid;
-    grid-template-columns: minmax(12rem, 22rem) minmax(16rem, 1fr);
-    gap: 12px;
-    align-items: stretch;
-    width: min(55rem, calc(100vw - 10rem));
-    max-width: 100%;
-    margin: 5px 0 10px;
-  }
-  .filament-manufacturer-field { min-width: 0; }
-  .filament-search-scope-control {
     display: flex;
     flex-wrap: wrap;
-    gap: 3px 6px;
     align-items: center;
-    margin: 4px 2px 0;
-    color: var(--text-muted);
-    font-size: .68rem;
+    gap: 8px 10px;
+    margin: 5px 0 12px;
   }
-  .filament-search-scope-control label { display: inline-flex; gap: 4px; align-items: center; font: inherit; color: inherit; cursor: pointer; }
-  .filament-search-scope-control input { width: .8rem; height: .8rem; margin: 0; accent-color: var(--accent); }
+  .filament-manufacturer-field { flex: 0 1 22rem; min-width: min(12rem, 100%); }
   .filament-manufacturer-select {
     width: 100%;
     min-height: 32px;
@@ -262,18 +247,7 @@ type InputAttributes = HTMLAttributes<'input'>
   }
   .filament-manufacturer-select:hover,
   .filament-manufacturer-select:focus { border-color: var(--accent); outline: none; color: var(--text); }
-  #fil-fdb-section {
-    position: absolute;
-    top: 0;
-    left: calc(22rem + 12px);
-    z-index: 2;
-    width: calc(100% - 22rem - 12px);
-    min-width: 0;
-    padding: 10px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-elevated);
-  }
+  .filament-fdb-panel { width: min(46rem, 100%); margin: 0 0 12px; }
 
   .filament-color-editor-button {
     display: inline-grid;
@@ -334,7 +308,8 @@ type InputAttributes = HTMLAttributes<'input'>
     padding: 3px 0;
     border-bottom: 1px solid var(--border);
   }
-  .filament-form-section-body > .filament-spool-profile { display: block; }
+  /* beats the generic row rule above, which would strip the box padding and border */
+  .filament-form-section-body > .filament-spool-profile { display: block; min-height: 0; margin-block: 12px; padding: 14px 16px; border: 1px solid color-mix(in srgb, var(--fdb, #a78bfa) 28%, var(--border)); }
   .filament-form-section-body > [data-dirty-key]:last-child { border-bottom: 0; }
   .filament-form-section-body .fm-label { margin: 0; font-size: .8rem; }
   .filament-required { color: var(--error-text); }
@@ -553,15 +528,12 @@ type InputAttributes = HTMLAttributes<'input'>
     text-transform: uppercase;
   }
   :global(.filament-change-pill.hidden) { display: none; }
-  .filament-lookup-heading { margin-bottom: 6px; color: var(--text); font-size: .8rem; font-weight: 700; }
 
   @container detail-page (max-width: 88rem) {
     .filament-form-sections { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @container detail-page (max-width: 46rem) {
     .filament-form-sections { grid-template-columns: minmax(0, 1fr); }
-    .filament-editor-manufacturer { grid-template-columns: minmax(0, 1fr); width: 100%; }
-    #fil-fdb-section { position: static; width: 100%; }
   }
   @media (max-width: 820px) {
     .filament-form-sections { grid-template-columns: 1fr; }

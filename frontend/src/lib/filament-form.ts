@@ -248,7 +248,8 @@ export function createFilamentFormController(options: {
   const lookupHeading = byId<HTMLDivElement>('fil-lookup-heading')
   const lookupContainer = byId<HTMLDivElement>('fil-lookup-container')
   const lookupToast = byId<HTMLDivElement>('fil-lookup-toast')
-  const lookupScopeHint = byId<HTMLSpanElement>('fil-search-scope-hint')
+  const lookupHint = byId<HTMLElement>('fil-lookup-hint')
+  const lookupScope = byId<HTMLElement>('fil-search-scope')
   const lookupSearchAll = byId<HTMLInputElement>('fil-search-all-manufacturers')
   const customFieldsContainer = byId<HTMLDivElement>('custom-fields-container')
   const colorModeRadios = Array.from(form.querySelectorAll<HTMLInputElement>('input[name="color_mode"]'))
@@ -372,7 +373,8 @@ export function createFilamentFormController(options: {
     heroTitle.textContent = mode === 'create'
       ? t('filaments.newFilament')
       : input('designation').value.trim() || t('filaments.editFilament')
-    heroType.textContent = materialType || '—'
+    heroType.textContent = materialType
+    heroType.hidden = !materialType
     heroColorName.textContent = colors.map((color) => color.name).join(' · ')
       || t('filaments.chooseColors')
     heroColorSwatch.style.cssText = buildFilamentSwatchStyle(preview)
@@ -839,8 +841,8 @@ export function createFilamentFormController(options: {
   function bindCatalogLookup(): void {
     if (lookupBound) return
     lookupBound = true
-    lookupHeading.textContent = t('filamentdbLookup.searchExistingFilament', { database: t('admin.filamentLookupFilaManDB') })
-    lookupScopeHint.textContent = t('filamentdbLookup.selectManufacturerToSearch', { database: t('admin.filamentLookupFilaManDB') })
+    lookupHeading.textContent = t('filamentdbLookup.filamentPanelTitle')
+    lookupHint.textContent = t('filamentdbLookup.filamentPanelHint')
     manufacturerSelect.addEventListener('change', invalidateCatalogRequest)
     lookupSearchAll.addEventListener('change', invalidateCatalogRequest)
     bindFilamentDbLookupToManufacturer(manufacturerSelect, lookupSearchAll, lookupSection, (scopedToManufacturer) => {
@@ -984,6 +986,29 @@ export function createFilamentFormController(options: {
         },
       })
     })
+    // Scope segment mirrors the hidden search-all state; registered after the binding so it sees the refreshed state.
+    const scopeOnly = lookupScope.querySelector<HTMLButtonElement>('[data-scope="manufacturer"]')!
+    const scopeAll = lookupScope.querySelector<HTMLButtonElement>('[data-scope="all"]')!
+    const syncScope = () => {
+      const hasManufacturer = !!manufacturerSelect.value
+      // Without a manufacturer the search is global by itself, so there is nothing to switch.
+      lookupScope.hidden = !hasManufacturer
+      const name = selectedManufacturerName() || Array.from(manufacturerSelect.options).find(({ value }) => value === manufacturerSelect.value)?.textContent || ''
+      scopeOnly.textContent = t('filamentdbLookup.spoolScopeManufacturer', { name })
+      scopeOnly.title = name
+      scopeOnly.setAttribute('aria-pressed', String(hasManufacturer && !lookupSearchAll.checked))
+      scopeAll.setAttribute('aria-pressed', String(!hasManufacturer || lookupSearchAll.checked))
+    }
+    for (const [button, all] of [[scopeOnly, false], [scopeAll, true]] as const) {
+      button.addEventListener('click', () => {
+        if (lookupSearchAll.checked === all) return
+        lookupSearchAll.checked = all
+        lookupSearchAll.dispatchEvent(new Event('change', { bubbles: true }))
+      })
+    }
+    manufacturerSelect.addEventListener('change', syncScope)
+    lookupSearchAll.addEventListener('change', syncScope)
+    syncScope()
   }
 
   async function loadColors(isCurrent = () => !destroyed): Promise<void> {

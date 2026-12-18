@@ -93,6 +93,8 @@ export function createSpoolProfilePicker(form: HTMLFormElement, onChange: (id: n
       status.textContent = message ?? selected?.name ?? (selectedId ? `${t('filamentdbLookup.spoolType')} #${selectedId}` : t('filamentdbLookup.noSpoolType'))
       if (!message && !pinned && selected) status.textContent += ` · ${t('filamentdbLookup.matchedSpoolType')}`
     }
+    status.dataset.state = spoolMode || selectedId ? 'set' : 'empty'
+    if (!selected && !selectedId && !message) status.dataset.state = 'empty'
     preview.innerHTML = renderFilamentSpoolImage(selectedImage, t('filamentdbLookup.spoolImage'))
     clear.hidden = spoolMode || (selectedId == null && !selectedImage)
     if (summary) summary.hidden = !status.textContent

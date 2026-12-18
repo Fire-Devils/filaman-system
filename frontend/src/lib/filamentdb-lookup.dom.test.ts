@@ -50,24 +50,29 @@ describe('manufacturer filament lookup', () => {
     select.dispatchEvent(new Event('change'))
 
     expect(section.style.display).toBe('')
-    expect(searchAll.disabled).toBe(true)
+    expect(searchAll.checked).toBe(false)
     expect(createLookup).toHaveBeenLastCalledWith(true)
+
+    searchAll.checked = true
+    searchAll.dispatchEvent(new Event('change'))
+    expect(createLookup).toHaveBeenLastCalledWith(false)
 
     select.value = '2'
     select.dispatchEvent(new Event('change'))
 
-    expect(destroy).toHaveBeenCalledOnce()
-    expect(createLookup).toHaveBeenCalledTimes(2)
+    expect(destroy).toHaveBeenCalledTimes(3)
+    expect(createLookup).toHaveBeenCalledTimes(4)
 
     select.value = ''
     select.dispatchEvent(new Event('change'))
 
-    expect(section.style.display).toBe('none')
-    expect(searchAll.disabled).toBe(false)
-    expect(destroy).toHaveBeenCalledTimes(2)
+    expect(section.style.display).toBe('')
+    expect(searchAll.checked).toBe(true)
+    expect(createLookup).toHaveBeenLastCalledWith(false)
+    expect(destroy).toHaveBeenCalledTimes(4)
   })
 
-  it('enables an unscoped search before a manufacturer is selected', () => {
+  it('searches all manufacturers by itself before a manufacturer is selected', () => {
     document.body.innerHTML = `
       <select><option value="">Select manufacturer...</option><option value="1">First Brand</option></select>
       <input id="search-all" type="checkbox">
@@ -80,17 +85,14 @@ describe('manufacturer filament lookup', () => {
     const createLookup = vi.fn(() => ({ destroy, reset: vi.fn(), search: vi.fn() }) satisfies LookupInstance)
     filamentLookup.bindFilamentDbLookupToManufacturer(select, searchAll, section, createLookup)
 
-    searchAll.checked = true
-    searchAll.dispatchEvent(new Event('change'))
-
     expect(section.style.display).toBe('')
+    expect(searchAll.checked).toBe(true)
     expect(createLookup).toHaveBeenLastCalledWith(false)
 
     select.value = '1'
     select.dispatchEvent(new Event('change'))
 
     expect(searchAll.checked).toBe(false)
-    expect(searchAll.disabled).toBe(true)
     expect(createLookup).toHaveBeenLastCalledWith(true)
   })
 

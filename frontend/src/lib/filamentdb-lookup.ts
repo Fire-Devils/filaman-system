@@ -118,6 +118,10 @@ export interface LookupInstance {
   search: (query: string) => void
 }
 
+/**
+ * `searchAll` is the scope state: checked = search every manufacturer. With a manufacturer
+ * chosen the search starts scoped to it and can be widened; without one it is always global.
+ */
 export function bindFilamentDbLookupToManufacturer(
   select: HTMLSelectElement,
   searchAll: HTMLInputElement,
@@ -128,12 +132,9 @@ export function bindFilamentDbLookupToManufacturer(
   const refresh = (manufacturerChanged = false) => {
     lookup?.destroy()
     lookup = null
-    if (manufacturerChanged && select.value) searchAll.checked = false
-    searchAll.disabled = !!select.value
-    const scopedToManufacturer = !!select.value
-    const enabled = scopedToManufacturer || searchAll.checked
-    section.style.display = enabled ? '' : 'none'
-    if (enabled) lookup = createLookup(scopedToManufacturer)
+    if (manufacturerChanged || !select.value) searchAll.checked = !select.value
+    section.style.display = ''
+    lookup = createLookup(!!select.value && !searchAll.checked)
   }
   select.addEventListener('change', () => refresh(true))
   searchAll.addEventListener('change', () => refresh())

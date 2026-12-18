@@ -1277,7 +1277,7 @@ describe('shared filament form controller', () => {
     const { controller } = await createLoadedController()
 
     expect(document.querySelector('#fil-lookup-heading')?.textContent)
-      .toBe('Search FilaManDB for existing filament')
+      .toBe('Import a filament from FilaMan-DB')
 
     controller.destroy()
   })
@@ -1337,8 +1337,9 @@ describe('shared filament form controller', () => {
     })
 
     const searchAll = document.querySelector<HTMLInputElement>('#fil-search-all-manufacturers')!
-    searchAll.checked = true
-    searchAll.dispatchEvent(new Event('change', { bubbles: true }))
+    // no manufacturer chosen: the search is global without any switch
+    expect(searchAll.checked).toBe(true)
+    expect(document.querySelector<HTMLElement>('#fil-search-scope')!.hidden).toBe(true)
     const search = document.querySelector<HTMLInputElement>('.fdb-lookup-input')!
     search.value = 'sunset'
     search.dispatchEvent(new Event('input', { bubbles: true }))
@@ -1358,7 +1359,8 @@ describe('shared filament form controller', () => {
     expect(document.querySelector<HTMLInputElement>('#spool_width_mm')!.value).toBe('72')
     expect(document.querySelector<HTMLSelectElement>('#spool_material')!.value).toBe('Cardboard')
     expect(searchAll.checked).toBe(false)
-    expect(searchAll.disabled).toBe(true)
+    expect(document.querySelector<HTMLElement>('#fil-search-scope')!.hidden).toBe(false)
+    expect(document.querySelector('#fil-search-scope [data-scope="manufacturer"]')?.getAttribute('aria-pressed')).toBe('true')
     controller.destroy()
   })
 
