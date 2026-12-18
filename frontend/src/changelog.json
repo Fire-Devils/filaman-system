@@ -9,14 +9,14 @@
           { "type": "fix", "text": "\"Eingelagert am\" wird bei der ersten Nutzung einer Spule (Öffnen, Verknüpfen) gesetzt und lässt sich auf der Spulenseite bearbeiten (#351)." },
           { "type": "fix", "text": "Preise in US-Dollar, Pfund und anderen Währungen nutzen jetzt das Zahlenformat ihres Landes, z. B. $1,234.50 statt $1.234,50. Euro folgt weiter der Sprache der Oberfläche." },
           { "type": "feature", "text": "Filamentliste: neue Spalte \"Mindestbestand\" (in der Spaltenauswahl einblendbar). Die Spalte \"Einreichung\" erscheint nur noch, wenn du an die FilaMan-DB einreichen darfst, und lässt sich dann ausblenden (#352)." },
-          { "type": "feature", "text": "Verbrauchsstatistik und Reichweiten-Prognose berücksichtigen jetzt auch Gewichtsabnahmen aus Messungen und Gewichtsanpassungen, nicht nur Druckjobs (#353)." }
+          { "type": "feature", "text": "Verbrauchsstatistik und Reichweiten-Prognose berücksichtigen jetzt auch Gewichtsabnahmen aus Messungen und Gewichtsanpassungen, nicht nur Druckjobs. Messungen zählen ab 3 g Abnahme, kleinere Schwankungen der Waage werden ignoriert (#353)." }
         ],
         "en": [
           { "type": "fix", "text": "SQLite: IDs of permanently deleted spools, filaments, manufacturers and locations are no longer reused." },
           { "type": "fix", "text": "\"Stocked in\" is now set on the first use of a spool (opening, linking) and can be edited on the spool page (#351)." },
           { "type": "fix", "text": "Prices in US dollars, pounds and other currencies now use the number format of their country, e.g. $1,234.50 instead of $1.234,50. Euro still follows the interface language." },
           { "type": "feature", "text": "Filament list: new \"Min. stock\" column (can be shown in the column picker). The \"Submission\" column only appears if you may submit to FilaMan-DB, and can then be hidden (#352)." },
-          { "type": "feature", "text": "Consumption statistics and the stock range forecast now also count weight decreases from measurements and weight adjustments, not only print jobs (#353)." }
+          { "type": "feature", "text": "Consumption statistics and the stock range forecast now also count weight decreases from measurements and weight adjustments, not only print jobs. Measurements count from a 3 g decrease, smaller scale fluctuations are ignored (#353)." }
         ]
       }
     },

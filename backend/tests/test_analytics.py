@@ -323,3 +323,17 @@ async def test_weight_decreases_count_as_consumption(auth_client, db_session):
     data = (await client.get(URL, params={"from": "2026-01-01", "to": "2026-01-31"})).json()
     assert data["totals"]["weight_g"] == 200.0
     assert data["totals"]["cost"] == pytest.approx(6.0)
+
+
+def test_measurement_noise_threshold_for_consumption():
+    from app.services.consumption import consumed_grams
+    from app.services.spool_event_log import CHANGES_KEY
+
+    def meta(old, new):
+        return {CHANGES_KEY: {"remaining_weight_g": [old, new]}}
+
+    # measurement: drops below 3 g are scale noise, exactly 3 g counts
+    assert consumed_grams("measurement", None, meta(800.0, 798.0)) is None
+    assert consumed_grams("measurement", None, meta(800.0, 797.0)) == 3.0
+    # manual_adjust has no threshold (deliberate manual input)
+    assert consumed_grams("manual_adjust", None, meta(800.0, 798.0)) == 2.0

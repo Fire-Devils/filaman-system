@@ -6,6 +6,8 @@ printer only weigh a spool or adjust its weight by hand: those events
 remaining weight. The amount is old minus new from ``meta["changes"]``. A rise
 is a correction or a weighing error and never counts. A measurement after a
 print job starts from the already reduced weight, so nothing is counted twice.
+Measurements below MEASUREMENT_NOISE_G are scale noise and do not count;
+manual adjustments and print jobs have no threshold.
 """
 
 from __future__ import annotations
@@ -23,6 +25,8 @@ from app.services.spool_event_log import CHANGES_KEY
 PRINT_EVENT_TYPE = "print_consumption"
 WEIGHT_EVENT_TYPES = ("measurement", "manual_adjust")
 CONSUMPTION_EVENT_TYPES = (PRINT_EVENT_TYPE, *WEIGHT_EVENT_TYPES)
+# Typical scale noise of a kitchen/filament scale (±1–2 g); smaller measured drops are ignored.
+MEASUREMENT_NOISE_G = 3.0
 
 
 def consumed_grams(event_type: str, delta_weight_g: float | None, meta: dict[str, Any] | None) -> float | None:
@@ -41,7 +45,11 @@ def consumed_grams(event_type: str, delta_weight_g: float | None, meta: dict[str
     if old is None or new is None:
         return None
     grams = float(old) - float(new)
-    return grams if grams > 0 else None
+    if grams <= 0:
+        return None
+    if event_type == "measurement" and grams < MEASUREMENT_NOISE_G:
+        return None
+    return grams
 
 
 @dataclass(frozen=True)
