@@ -22,7 +22,7 @@ type InputAttributes = HTMLAttributes<'input'>
             <div class="filament-editor-manufacturer">
               <div class="filament-manufacturer-field" data-dirty-key="manufacturer_id">
                 <label for="manufacturer_id" class="filament-sr-only" data-i18n="filaments.manufacturer">Manufacturer *</label>
-                <select id="manufacturer_id" name="manufacturer_id" required class="filament-manufacturer-select" aria-label="Manufacturer" data-i18n-aria-label="filaments.manufacturer">
+                <select id="manufacturer_id" name="manufacturer_id" required class="fm-select filament-manufacturer-select" aria-label="Manufacturer" data-i18n-aria-label="filaments.manufacturer">
                   <option value="" data-i18n="filaments.selectManufacturer">Select manufacturer...</option>
                 </select>
               </div>
@@ -234,19 +234,7 @@ type InputAttributes = HTMLAttributes<'input'>
     margin: 5px 0 12px;
   }
   .filament-manufacturer-field { flex: 0 1 22rem; min-width: min(12rem, 100%); }
-  .filament-manufacturer-select {
-    width: 100%;
-    min-height: 32px;
-    padding: 4px 34px 4px 8px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--input-bg);
-    color: var(--text-muted);
-    font: 600 .82rem/1.2 var(--font-sans);
-    cursor: pointer;
-  }
-  .filament-manufacturer-select:hover,
-  .filament-manufacturer-select:focus { border-color: var(--accent); outline: none; color: var(--text); }
+  .filament-manufacturer-select { width: 100%; }
   .filament-fdb-panel { width: min(46rem, 100%); margin: 0 0 12px; }
 
   .filament-color-editor-button {
