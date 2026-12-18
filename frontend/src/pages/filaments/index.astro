@@ -11,6 +11,7 @@ const { compactPicker = false } = Astro.props
 
 <Layout panel="filaments" title="FilaMan - Filaments" embedded={compactPicker}>
   <style>
+    :global(.fm-table[data-fdb-contrib-off] .col-fdb_contrib) { display: none; }
     :global(body[data-embedded]), :global(body[data-embedded] #fm-page) { background: var(--bg-elevated); }
     :global(#fm-page:has([data-filament-picker])) { grid-template-columns: minmax(0, 1fr); }
     :global(#fm-page:has([data-filament-picker]) > .fm-main) { padding: 0; }
@@ -103,6 +104,7 @@ const { compactPicker = false } = Astro.props
           <th data-i18n="filaments.colSubgroup" data-sort="material_subgroup" class="sortable col-subgroup">Subgroup</th>
           <th data-i18n="filaments.colWeight" data-sort="raw_material_weight_g" class="sortable col-weight">Material Weight</th>
           <th data-i18n="filaments.colDensity" data-sort="density_g_cm3" class="sortable col-density">Density</th>
+          <th data-i18n="filaments.colLowStock" data-sort="low_stock_threshold_g" class="sortable col-low_stock">Min. stock</th>
           <th data-i18n="filaments.manufacturerSku" class="col-sku">Manufacturer SKU</th>
           <th data-i18n="filaments.extruderTemperature" class="col-extruder_temp">Extruder temperature</th>
           <th data-i18n="filaments.bedTemperature" class="col-bed_temp">Bed temperature</th>
@@ -695,6 +697,7 @@ const { compactPicker = false } = Astro.props
           <td class="col-subgroup" style="padding: 12px; color: var(--text-muted);">${escapeHtml(f.material_subgroup || '-')}</td>
           <td class="col-weight" style="padding: 12px; font-family: monospace;">${f.raw_material_weight_g != null ? f.raw_material_weight_g + 'g' : '-'}</td>
           <td class="col-density" style="padding: 12px; font-family: monospace;">${f.density_g_cm3 != null ? f.density_g_cm3 + ' g/cm\u00B3' : '-'}</td>
+          <td class="col-low_stock" style="padding: 12px; font-family: monospace;">${f.low_stock_threshold_g != null ? f.low_stock_threshold_g + ' g' : '–'}</td>
           <td class="col-sku" style="padding: 12px;">${escapeHtml(f.manufacturer_sku || '-')}</td>
           <td class="col-extruder_temp" style="padding: 12px;">${formatNumericRange(f.extruder_temp_range_c) || '-'}${f.extruder_temp_range_c ? ' °C' : ''}</td>
           <td class="col-bed_temp" style="padding: 12px;">${formatNumericRange(f.bed_temp_range_c) || '-'}${f.bed_temp_range_c ? ' °C' : ''}</td>
@@ -979,6 +982,8 @@ const { compactPicker = false } = Astro.props
     const canEditFilament = !!listUser && hasPermission(listUser, 'filaments:update')
     const canDeleteFilament = !!listUser && hasPermission(listUser, 'filaments:delete')
     const actionColumn = showRowActions ? ['actions'] : []
+    // Submission column only exists for users who may contribute; otherwise hide it (it is not in the picker).
+    document.querySelector('.fm-table')?.toggleAttribute('data-fdb-contrib-off', !fdbCanContribute)
     const filColumnGroups: ColumnGroup[] = [
       {
         heading: t('common.columnsStandard'),
@@ -1004,6 +1009,7 @@ const { compactPicker = false } = Astro.props
           { key: 'subgroup', label: t('filaments.colSubgroup') },
           { key: 'weight', label: t('filaments.colWeight') },
           { key: 'density', label: t('filaments.colDensity') },
+          { key: 'low_stock', label: t('filaments.colLowStock') },
           { key: 'sku', label: t('filaments.manufacturerSku') },
           { key: 'extruder_temp', label: t('filaments.extruderTemperature') },
           { key: 'bed_temp', label: t('filaments.bedTemperature') },

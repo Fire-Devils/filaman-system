@@ -654,7 +654,8 @@
     "onlyInStock": "Jen skladem",
     "colDensity": "Hustota",
     "colFdbLink": "FilaMan-DB",
-    "colFdbContrib": "Příspěvek"
+    "colFdbContrib": "Příspěvek",
+    "colLowStock": "Minimální zásoba"
   },
   "spools": {
     "title": "Cívky",

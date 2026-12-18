@@ -654,7 +654,8 @@
     "onlyInStock": "Лише в наявності",
     "colDensity": "Щільність",
     "colFdbLink": "FilaMan-DB",
-    "colFdbContrib": "Надсилання даних"
+    "colFdbContrib": "Надсилання даних",
+    "colLowStock": "Мін. запас"
   },
   "spools": {
     "title": "Котушки",

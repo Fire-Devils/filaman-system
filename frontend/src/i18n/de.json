@@ -654,7 +654,8 @@
     "onlyInStock": "Nur vorrätige",
     "colDensity": "Dichte",
     "colFdbLink": "FilaMan-DB",
-    "colFdbContrib": "Einreichung"
+    "colFdbContrib": "Einreichung",
+    "colLowStock": "Mindestbestand"
   },
   "spools": {
     "title": "Spulen",

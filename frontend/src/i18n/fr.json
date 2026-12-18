@@ -654,7 +654,8 @@
     "onlyInStock": "En stock uniquement",
     "colDensity": "Densité",
     "colFdbLink": "FilaMan-DB",
-    "colFdbContrib": "Soumission"
+    "colFdbContrib": "Soumission",
+    "colLowStock": "Stock minimum"
   },
   "spools": {
     "title": "Bobines",

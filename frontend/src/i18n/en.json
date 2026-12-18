@@ -654,7 +654,8 @@
     "onlyInStock": "Only in stock",
     "colDensity": "Density",
     "colFdbLink": "FilaMan-DB",
-    "colFdbContrib": "Submission"
+    "colFdbContrib": "Submission",
+    "colLowStock": "Min. stock"
   },
   "spools": {
     "title": "Spools",

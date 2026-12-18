@@ -654,7 +654,8 @@
     "onlyInStock": "Alleen op voorraad",
     "colDensity": "Dichtheid",
     "colFdbLink": "FilaMan-DB",
-    "colFdbContrib": "Inzending"
+    "colFdbContrib": "Inzending",
+    "colLowStock": "Minimumvoorraad"
   },
   "spools": {
     "title": "Spoelen",

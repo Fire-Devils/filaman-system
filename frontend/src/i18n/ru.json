@@ -654,7 +654,8 @@
     "onlyInStock": "Только в наличии",
     "colDensity": "Плотность",
     "colFdbLink": "FilaMan-DB",
-    "colFdbContrib": "Отправка данных"
+    "colFdbContrib": "Отправка данных",
+    "colLowStock": "Мин. запас"
   },
   "spools": {
     "title": "Катушки",

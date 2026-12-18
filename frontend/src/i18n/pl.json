@@ -654,7 +654,8 @@
     "onlyInStock": "Tylko w zapasie",
     "colDensity": "Gęstość",
     "colFdbLink": "FilaMan-DB",
-    "colFdbContrib": "Zgłoszenie"
+    "colFdbContrib": "Zgłoszenie",
+    "colLowStock": "Minimalny stan"
   },
   "spools": {
     "title": "Szpule",
