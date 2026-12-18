@@ -7,7 +7,7 @@
     "repository_url": "https://github.com/Fire-Devils/filaman-bambulab-plugin",
     "version": "2.17.1",
     "min_filaman_version": "2.0.3",
-    "zip_path": "bambulab-2.17.1.zip",
+    "github_release_url": "https://github.com/Fire-Devils/filaman-bambulab-plugin/releases/download/bambulab-v2.17.1/bambulab-2.17.1.zip",
     "sha256": "02b6e6dc0b5f4040ec9c7b451f24bf6f34b2ef0b31265714a9c068032516faa4"
   },
   {
