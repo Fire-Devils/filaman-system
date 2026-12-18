@@ -127,7 +127,7 @@ export function bindFilamentDbLookupToManufacturer(
   searchAll: HTMLInputElement,
   section: HTMLElement,
   createLookup: (scopedToManufacturer: boolean) => LookupInstance,
-): void {
+): () => void {
   let lookup: LookupInstance | null = null
   const refresh = (manufacturerChanged = false) => {
     lookup?.destroy()
@@ -139,6 +139,8 @@ export function bindFilamentDbLookupToManufacturer(
   select.addEventListener('change', () => refresh(true))
   searchAll.addEventListener('change', () => refresh())
   refresh()
+  // Callers rebuild the search when something else it depends on changes (e.g. the material).
+  return () => refresh()
 }
 
 export function createFilamentDbLookup<T = unknown>(opts: LookupOptions<T>): LookupInstance {

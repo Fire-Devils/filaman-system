@@ -840,19 +840,19 @@ export function createFilamentFormController(options: {
   }
 
   /** Confirms an imported FilaMan-DB filament and shows what it set, so the result is traceable to the choice. */
-  function showApplied(item: CatalogFilament): void {
+  function showApplied(item: CatalogFilament, previousMaterial = ''): void {
     const maker = item.manufacturer?.name || selectedManufacturerName()
     const name = item.name || item.designation || ''
     appliedName.textContent = t('filamentdbLookup.spoolApplied', {
       name: maker && !name.toLowerCase().startsWith(maker.toLowerCase()) ? `${maker} ${name}` : name,
     })
     appliedMeta.replaceChildren()
-    // Only a material that really came from the import: the select itself preselects its first entry (ABS).
-    const material = explicitMaterial ? currentMaterialType() : ''
+    const material = currentMaterialType()
     if (material) {
       const chip = document.createElement('span')
       chip.className = 'fdb-applied-chip'
       chip.append(`${t('filaments.type')}:`, Object.assign(document.createElement('b'), { textContent: material }))
+      if (previousMaterial && previousMaterial !== material) chip.append(` (${t('filamentdbLookup.materialChanged', { old: previousMaterial })})`)
       appliedMeta.appendChild(chip)
     }
     const hexes = catalogColors(item)
@@ -882,12 +882,30 @@ export function createFilamentFormController(options: {
     searchArea.hidden = false
   }
 
+  const materialStep = form.querySelector<HTMLElement>('.filament-step-material')
+  function flashMaterialStep(): void {
+    if (!materialStep) return
+    materialStep.classList.remove('is-updated')
+    void materialStep.offsetWidth // restart the animation when it is imported twice in a row
+    materialStep.classList.add('is-updated')
+  }
+  materialStep?.addEventListener('animationend', () => materialStep.classList.remove('is-updated'))
+
+  let refreshCatalogLookup: () => void = () => {}
+  let syncCatalogScope: () => void = () => {}
+  let lookupMaterialKey = ''
   appliedChange.addEventListener('click', () => {
     hideApplied()
+    refreshCatalogLookup() // the scope may still carry the material of the previous pick
     lookupToast.style.display = 'none'
     lookupContainer.querySelector<HTMLInputElement>('.fdb-lookup-input')?.focus()
   })
   manufacturerSelect.addEventListener('change', hideApplied)
+
+  /** FilaMan-DB material keys are the lowercase form of the local material (PLA → pla); a custom type has no key to filter by. */
+  function catalogMaterialKey(): string {
+    return typeSelect.value && typeSelect.value !== CUSTOM_TYPE_VALUE ? typeSelect.value.toLowerCase() : ''
+  }
 
   function selectedManufacturerName(): string {
     return allManufacturers.find(({ id }) => id === Number(manufacturerSelect.value))?.name || ''
@@ -900,14 +918,17 @@ export function createFilamentFormController(options: {
     lookupHint.textContent = t('filamentdbLookup.filamentPanelHint')
     manufacturerSelect.addEventListener('change', invalidateCatalogRequest)
     lookupSearchAll.addEventListener('change', invalidateCatalogRequest)
-    bindFilamentDbLookupToManufacturer(manufacturerSelect, lookupSearchAll, lookupSection, (scopedToManufacturer) => {
+    refreshCatalogLookup = bindFilamentDbLookupToManufacturer(manufacturerSelect, lookupSearchAll, lookupSection, (scopedToManufacturer) => {
       catalogRequest++
       lookupToast.style.display = 'none'
+      lookupMaterialKey = catalogMaterialKey()
       return createFilamentDbLookup<CatalogFilament>({
         container: lookupContainer,
         endpoint: '/filamentdb/filaments',
         placeholder: t('filamentdbLookup.searchFilament'),
-        extraParams: scopedToManufacturer ? { manufacturer_name: selectedManufacturerName() } : {},
+        extraParams: scopedToManufacturer
+          ? { manufacturer_name: selectedManufacturerName(), ...(catalogMaterialKey() ? { material_key: catalogMaterialKey() } : {}) }
+          : {},
         renderItem(item) {
           const colors = catalogColors(item)
             .map(color => `<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${toColorSwatchBackground(color.hex_code)};border:1px solid var(--border);vertical-align:middle"></span>`)
@@ -1029,8 +1050,11 @@ export function createFilamentFormController(options: {
               delete catalogData.color_mode
               delete catalogData.multi_color_style
             }
+            const previousMaterial = currentMaterialType()
             applyInitialData(catalogData, 'catalog')
-            showApplied(item)
+            showApplied(item, previousMaterial)
+            syncCatalogScope()
+            if (currentMaterialType() !== previousMaterial) flashMaterialStep()
             // The confirmation box above already says what was applied; only side effects need a note.
             if (result.colors_created > 0) showLookupToast(t('filamentdbLookup.colorsCreated').replace('{count}', String(result.colors_created)))
             else lookupToast.style.display = 'none'
@@ -1049,8 +1073,12 @@ export function createFilamentFormController(options: {
       // Without a manufacturer the search is global by itself, so there is nothing to switch.
       lookupScope.hidden = !hasManufacturer
       const name = selectedManufacturerName() || Array.from(manufacturerSelect.options).find(({ value }) => value === manufacturerSelect.value)?.textContent || ''
-      scopeOnly.textContent = t('filamentdbLookup.spoolScopeManufacturer', { name })
-      scopeOnly.title = name
+      const material = catalogMaterialKey() ? typeSelect.value : ''
+      scopeOnly.textContent = material
+        ? t('filamentdbLookup.filamentScopeMaterial', { name, material })
+        : t('filamentdbLookup.spoolScopeManufacturer', { name })
+      scopeOnly.title = material ? `${name} · ${material}` : name
+      scopeAll.textContent = t(material ? 'filamentdbLookup.filamentScopeAll' : 'filamentdbLookup.spoolScopeAll')
       scopeOnly.setAttribute('aria-pressed', String(hasManufacturer && !lookupSearchAll.checked))
       scopeAll.setAttribute('aria-pressed', String(!hasManufacturer || lookupSearchAll.checked))
     }
@@ -1063,7 +1091,10 @@ export function createFilamentFormController(options: {
     }
     manufacturerSelect.addEventListener('change', syncScope)
     lookupSearchAll.addEventListener('change', syncScope)
+    // A different material narrows the scoped list differently: search again, keep the chosen scope.
+    typeSelect.addEventListener('change', () => { syncScope(); if (!lookupSearchAll.checked) refreshCatalogLookup() })
     syncScope()
+    syncCatalogScope = syncScope
   }
 
   async function loadColors(isCurrent = () => !destroyed): Promise<void> {
@@ -1148,6 +1179,14 @@ export function createFilamentFormController(options: {
     for (const manufacturer of allManufacturers) reconcileManufacturer(manufacturer)
 
     typeSelect.replaceChildren()
+    // A new filament starts without a material: no silent first entry (ABS) that would be saved unnoticed.
+    if (mode === 'create') {
+      const placeholder = document.createElement('option')
+      placeholder.value = ''
+      placeholder.textContent = t('filaments.selectType')
+      placeholder.dataset.i18n = 'filaments.selectType'
+      typeSelect.appendChild(placeholder)
+    }
     for (const type of types) {
       const option = document.createElement('option')
       option.value = type
@@ -1289,6 +1328,9 @@ export function createFilamentFormController(options: {
     } else if (spoolProfileFields.some(hasValue)) {
       spoolProfilePicker?.match()
     }
+    syncCatalogScope()
+    // The search was built for the previous material (edit mode starts on the first entry): follow the loaded one.
+    if (source !== 'catalog' && catalogMaterialKey() !== lookupMaterialKey) refreshCatalogLookup()
     syncHeroPreview()
     updateDirtyState()
   }

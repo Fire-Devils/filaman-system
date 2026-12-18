@@ -5,6 +5,7 @@
       "date": "",
       "changes": {
         "de": [
+          { "type": "fix", "text": "Neues Filament: Das Basismaterial ist jetzt Pflicht-Schritt 2 direkt unter dem Hersteller. Es gibt keine stille ABS-Vorauswahl mehr, ein Filament wird nicht mehr unbemerkt als ABS gespeichert. Die Suche in der FilaMan-DB filtert unter \"Nur <Hersteller>\" nach Hersteller und Material; übernimmt ein Treffer ein anderes Material, springt Schritt 2 sichtbar mit." },
           { "type": "feature", "text": "Neue und bearbeitete Spulen: Spulentyp aus der FilaMan-DB mit Foto wählen, übernimmt Leergewicht, Maße und Spulenmaterial und passt das Startgewicht an (#354)." },
           { "type": "fix", "text": "SQLite: IDs endgültig gelöschter Spulen, Filamente, Hersteller und Lagerorte werden nicht mehr neu vergeben." },
           { "type": "fix", "text": "\"Eingelagert am\" wird bei der ersten Nutzung einer Spule (Öffnen, Verknüpfen) gesetzt und lässt sich auf der Spulenseite bearbeiten (#351)." },
@@ -15,6 +16,7 @@
           { "type": "feature", "text": "Filament anlegen und bearbeiten: Die Suche in der FilaMan-DB ist jetzt ein eigener Bereich mit Umschalter \"Nur <Hersteller> | Alle Hersteller\" statt der kleinen Checkbox. Sie ist auch ohne gewählten Hersteller sofort nutzbar. Neues Filament führt in zwei Schritten (Hersteller, dann optional FilaMan-DB) und bestätigt die Übernahme mit Name und Material." }
         ],
         "en": [
+          { "type": "fix", "text": "New filament: the base material is now required step 2 right below the manufacturer. There is no silent ABS preselection any more, so a filament is no longer saved as ABS unnoticed. The FilaMan-DB search under \"Only <manufacturer>\" filters by manufacturer and material; when an imported filament brings another material, step 2 visibly switches along." },
           { "type": "feature", "text": "New and edited spools: pick a spool type from FilaMan-DB with a photo; it fills empty weight, dimensions and spool material and adjusts the start weight (#354)." },
           { "type": "fix", "text": "SQLite: IDs of permanently deleted spools, filaments, manufacturers and locations are no longer reused." },
           { "type": "fix", "text": "\"Stocked in\" is now set on the first use of a spool (opening, linking) and can be edited on the spool page (#351)." },

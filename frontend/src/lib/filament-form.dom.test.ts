@@ -4,7 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { experimental_AstroContainer as AstroContainer } from 'astro/container'
 import FilamentForm from '../components/FilamentForm.astro'
 import FilamentFormActions from '../components/FilamentFormActions.astro'
-import { setLang } from './i18n'
+import { setLang, t } from './i18n'
 import { getMe } from './auth'
 
 import { createFilamentFormController } from './filament-form'
@@ -127,7 +127,7 @@ describe('shared filament form controller', () => {
 
   it('loads only missing plugin color and manufacturer records before staging a new filament', async () => {
     const { controller, form } = await createLoadedController()
-    controller.applyInitialData({ manufacturer_id: 7, designation: 'Original', default_spool_weight_g: 333, colors: [{ color_id: 11, position: 1 }] })
+    controller.applyInitialData({ manufacturer_id: 7, designation: 'Original', material_type: 'PLA', default_spool_weight_g: 333, colors: [{ color_id: 11, position: 1 }] })
     const draft = controller.readPluginDraft()
     const reads: string[] = []
     vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
@@ -264,6 +264,7 @@ describe('shared filament form controller', () => {
 
   it('reuses palette buttons while selections and text filtering change', async () => {
     const { controller } = await createLoadedController()
+    document.querySelector<HTMLSelectElement>('#type')!.value = 'PLA' // a new filament starts without a material
     document.querySelector<HTMLButtonElement>('#filament-color-launcher')!.click()
     const red = document.querySelector<HTMLButtonElement>('#color-grid [aria-label="Red (#FF0000)"]')!
     red.focus()
@@ -1364,7 +1365,7 @@ describe('shared filament form controller', () => {
     controller.destroy()
   })
 
-  it('does not present the preselected first material as part of an import', async () => {
+  it('starts a new filament without a material and does not invent one during an import', async () => {
     const { controller } = await createLoadedController()
     const fallbackFetch = vi.mocked(fetch).getMockImplementation()!
     vi.mocked(fetch).mockImplementation(async (input, init) => {
@@ -1379,9 +1380,9 @@ describe('shared filament form controller', () => {
     await vi.waitFor(() => expect(document.querySelector('.fdb-lookup-item')).not.toBeNull())
     document.querySelector<HTMLElement>('.fdb-lookup-item')!.click()
     await vi.waitFor(() => expect(document.querySelector<HTMLElement>('#fil-applied')!.hidden).toBe(false))
-    // the select shows PLA (first entry; ABS in production), but the import did not set it
-    expect(document.querySelector<HTMLSelectElement>('#type')!.value).toBe('PLA')
-    expect(document.querySelector('#fil-applied-meta')?.textContent).not.toContain('PLA')
+    // nothing preselects the first entry any more: the material stays empty and the import does not claim one
+    expect(document.querySelector<HTMLSelectElement>('#type')!.value).toBe('')
+    expect(document.querySelector('#fil-applied-meta')?.textContent).not.toContain(t('filaments.type'))
     expect(document.querySelector('#filament-editor-type')).toBeNull()
     controller.destroy()
   })
@@ -1420,6 +1421,101 @@ describe('shared filament form controller', () => {
     document.querySelector<HTMLButtonElement>('#fil-applied-change')!.click()
     expect(applied.hidden).toBe(true)
     expect(document.querySelector<HTMLElement>('#fil-search-area')!.hidden).toBe(false)
+    controller.destroy()
+  })
+
+  it('starts a new filament without a material, keeps the placeholder and rejects saving without one', async () => {
+    const { controller, form, onSubmit } = await createLoadedController()
+    const type = form.querySelector<HTMLSelectElement>('#type')!
+    expect(type.value).toBe('')
+    expect(type.options[0].value).toBe('')
+    expect([...type.options].map(option => option.value)).toContain('PLA')
+    expect(type.required).toBe(true)
+    // the same native required validation as manufacturer and designation
+    expect(type.validity.valueMissing).toBe(true)
+    expect(form.querySelector('.filament-step-material #type')).not.toBeNull()
+    expect(form.querySelectorAll('#type')).toHaveLength(1)
+    expect(() => controller.collectPayload()).toThrow()
+    type.value = 'PLA'
+    expect(type.validity.valid).toBe(true)
+    expect(onSubmit).not.toHaveBeenCalled()
+    controller.destroy()
+  })
+
+  it('searches FilaMan-DB with the manufacturer and the chosen material, and widens to everything on request', async () => {
+    const { controller, form } = await createLoadedController()
+    const fetchStub = vi.mocked(fetch)
+    const lookupUrls = () => fetchStub.mock.calls.map(([input]) => String(input)).filter(url => url.includes('/api/v1/filamentdb/filaments?'))
+    const manufacturer = form.querySelector<HTMLSelectElement>('#manufacturer_id')!
+    manufacturer.value = '7'
+    manufacturer.dispatchEvent(new Event('change', { bubbles: true }))
+    const type = form.querySelector<HTMLSelectElement>('#type')!
+    type.value = 'PLA'
+    type.dispatchEvent(new Event('change', { bubbles: true }))
+    const scopeOnly = form.querySelector('#fil-search-scope [data-scope="manufacturer"]')!
+    expect(scopeOnly.textContent).toBe('Only Example Brand · PLA')
+
+    const search = form.querySelector<HTMLInputElement>('.fdb-lookup-input')!
+    search.value = 'silk'
+    search.dispatchEvent(new Event('input', { bubbles: true }))
+    await vi.waitFor(() => expect(lookupUrls().length).toBeGreaterThan(0))
+    const scoped = new URL(lookupUrls().at(-1)!, 'http://localhost').searchParams
+    expect(scoped.get('manufacturer_name')).toBe('Example Brand')
+    expect(scoped.get('material_key')).toBe('pla')
+
+    form.querySelector<HTMLButtonElement>('#fil-search-scope [data-scope="all"]')!.click()
+    const wide = form.querySelector<HTMLInputElement>('.fdb-lookup-input')!
+    wide.value = 'silk'
+    wide.dispatchEvent(new Event('input', { bubbles: true }))
+    await vi.waitFor(() => expect(lookupUrls().length).toBeGreaterThan(1))
+    const all = new URL(lookupUrls().at(-1)!, 'http://localhost').searchParams
+    expect(all.has('material_key')).toBe(false)
+    expect(all.has('manufacturer_name')).toBe(false)
+    controller.destroy()
+  })
+
+  it('switches step 2 when an imported filament has another material and says so', async () => {
+    const { controller, form } = await createLoadedController()
+    const type = form.querySelector<HTMLSelectElement>('#type')!
+    type.value = 'PLA'
+    type.dispatchEvent(new Event('change', { bubbles: true }))
+    const manufacturer = form.querySelector<HTMLSelectElement>('#manufacturer_id')!
+    manufacturer.value = '7'
+    manufacturer.dispatchEvent(new Event('change', { bubbles: true }))
+    form.querySelector<HTMLButtonElement>('#fil-search-scope [data-scope="all"]')!.click()
+    const fallbackFetch = vi.mocked(fetch).getMockImplementation()!
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.includes('/api/v1/filamentdb/filaments?')) {
+        return jsonResponse({ items: [{ id: 'x', name: 'Silk Gold', manufacturer: { name: 'Example Brand' }, material: { key: 'petg' }, colors: [] }] })
+      }
+      if (url.endsWith('/api/v1/filamentdb/prepare-filament')) {
+        return jsonResponse({ manufacturer_id: 7, colors_created: 0, prefilled: { designation: 'Silk Gold', material_type: 'PETG', color_ids: [] } })
+      }
+      return fallbackFetch(input, init)
+    })
+    await selectCatalogResult(form)
+    await vi.waitFor(() => expect(form.querySelector<HTMLElement>('#fil-applied')!.hidden).toBe(false))
+    expect(type.value).toBe('PETG')
+    expect(form.querySelector('#fil-applied-meta')?.textContent).toContain('PETG')
+    expect(form.querySelector('#fil-applied-meta')?.textContent).toContain('was PLA')
+    expect(form.querySelector('.filament-step-material')!.classList.contains('is-updated')).toBe(true)
+    controller.destroy()
+  })
+
+  it('keeps the saved material untouched in edit mode', async () => {
+    const { controller, form } = await createLoadedController('edit')
+    controller.applyInitialData({
+      manufacturer_id: 7, designation: 'Basic', material_type: 'PETG', diameter_mm: 1.75,
+      color_mode: 'single', colors: [{ color_id: 11, position: 1 }],
+    })
+    controller.captureBaseline()
+    expect(form.querySelector<HTMLSelectElement>('#type')!.value).toBe('PETG')
+    expect(form.querySelector('#type')!.closest('.filament-step')!.getAttribute('data-step-mode')).toBe('edit')
+    expect(controller.collectPayload().scalar.material_type).toBe('PETG')
+    expect(form.querySelector('#type option[value=""]')).toBeNull()
+    // the search scope follows the loaded material, not the first entry of the list
+    expect(form.querySelector('#fil-search-scope [data-scope="manufacturer"]')?.textContent).toBe('Only Example Brand · PETG')
     controller.destroy()
   })
 

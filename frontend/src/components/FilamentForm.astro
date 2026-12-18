@@ -31,10 +31,25 @@ type InputAttributes = HTMLAttributes<'input'>
                 </select>
               </div>
             </div>
+            <div class="filament-step filament-step-material" data-step-mode={mode}>
+              <label for="type" class="filament-step-label">
+                <span class="filament-step-num" aria-hidden="true">2</span>
+                <span data-i18n="filaments.type">Base material</span>
+                <span class="filament-required" aria-hidden="true">*</span>
+              </label>
+              <div class="filament-required-field filament-material-field" data-dirty-key="material_type">
+                <select id="type" name="type" required class="fm-select filament-manufacturer-select"><option value="" data-i18n="filaments.selectType">{t('filaments.selectType')}</option></select>
+                <div id="custom-type-wrapper" class="filament-required-field hidden" style="margin-top: 8px;">
+                  <label for="custom_type" class="fm-label"><span data-i18n="filaments.customTypeLabel">{t('filaments.customTypeLabel')}</span> <span class="filament-required" aria-hidden="true">*</span></label>
+                  <input type="text" id="custom_type" name="custom_type" placeholder={t('filaments.customTypePlaceholder')} data-i18n-placeholder="filaments.customTypePlaceholder" class="fm-input" maxlength="50" style="text-transform: uppercase;" />
+                </div>
+              </div>
+              <p class="filament-step-hint" data-i18n="filaments.materialStepHint">{t('filaments.materialStepHint')}</p>
+            </div>
             <div id="fil-fdb-section" class="fdb-panel filament-fdb-panel" data-step-mode={mode} style="display: none;">
               <div class="fdb-panel-heading">
                 <div class="filament-step-label fdb-panel-titlerow">
-                  <span class="filament-step-num" aria-hidden="true">2</span>
+                  <span class="filament-step-num" aria-hidden="true">3</span>
                   <span id="fil-lookup-heading" class="fdb-panel-title"></span>
                   <span class="fdb-panel-optional" data-i18n="filamentdbLookup.optional">optional</span>
                 </div>
@@ -51,7 +66,7 @@ type InputAttributes = HTMLAttributes<'input'>
               <div id="fil-search-area" class="fdb-panel-search">
                 <div id="fil-search-scope" class="fdb-panel-scope" role="group" aria-label="Narrow the list" data-i18n-aria-label="filamentdbLookup.spoolScopeLabel">
                   <button type="button" class="fdb-panel-scope-toggle" data-scope="manufacturer"></button>
-                  <button type="button" class="fdb-panel-scope-toggle" data-scope="all" data-i18n="filamentdbLookup.spoolScopeAll">All manufacturers</button>
+                  <button type="button" class="fdb-panel-scope-toggle" data-scope="all">All manufacturers</button>
                 </div>
                 <input id="fil-search-all-manufacturers" type="checkbox" hidden tabindex="-1" aria-hidden="true" />
                 <div id="fil-lookup-container" class="fdb-panel-lookup"></div>
@@ -79,7 +94,7 @@ type InputAttributes = HTMLAttributes<'input'>
                 <div id="filament-spool-profile-lookup" class="spool-profile-lookup" hidden></div>
               </div>}
 
-              {section.fields.map(field => {
+              {section.fields.filter(field => field.kind !== 'material').map(field => {
                 const id = field.id ?? field.key
                 const Tag = field.kind === 'checkbox' ? 'label' : 'div'
                 const attributes: InputAttributes = {
@@ -102,15 +117,7 @@ type InputAttributes = HTMLAttributes<'input'>
                           <span data-i18n={field.labelKey}>{t(field.labelKey)}</span>
                           {field.required && <span class="filament-required" aria-hidden="true">*</span>}
                         </label>
-                        {field.kind === 'material' ? (
-                          <>
-                            <select id={id} name={id} required={field.required} class="fm-select"><option value="" data-i18n="filaments.selectType">{t('filaments.selectType')}</option></select>
-                            <div id="custom-type-wrapper" class="filament-required-field hidden" style="margin-top: 8px;">
-                              <label for="custom_type" class="fm-label"><span data-i18n="filaments.customTypeLabel">{t('filaments.customTypeLabel')}</span> <span class="filament-required" aria-hidden="true">*</span></label>
-                              <input type="text" id="custom_type" name="custom_type" placeholder={t('filaments.customTypePlaceholder')} data-i18n-placeholder="filaments.customTypePlaceholder" class="fm-input" maxlength="50" style="text-transform: uppercase;" />
-                            </div>
-                          </>
-                        ) : field.kind === 'select' ? (
+                        {field.kind === 'select' ? (
                           <select id={id} name={id} class="fm-select">
                             <option value="" data-i18n={field.key === 'is_abrasive' ? 'filaments.abrasiveAuto' : undefined}>{field.key === 'is_abrasive' ? t('filaments.abrasiveAuto') : '-'}</option>
                             {field.options?.map(([value, labelKey]) => <option value={value} data-i18n={labelKey}>{t(labelKey)}</option>)}
@@ -249,6 +256,19 @@ type InputAttributes = HTMLAttributes<'input'>
     border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
   }
+  /* step 2 takes over the emphasis once the manufacturer is chosen, until a material is picked */
+  .filament-editor-heading:has(#manufacturer_id:valid) .filament-step-material[data-step-mode="create"]:not(:has(#type:valid)) {
+    border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+  .filament-step-material { margin-top: 0; }
+  .filament-step-hint { margin: 8px 0 0; color: var(--text-muted); font-size: .8rem; line-height: 1.4; }
+  .filament-step[data-step-mode="edit"] .filament-step-hint { display: none; }
+  /* the import changed the material: the card flashes once so the jump is not silent */
+  .filament-step.is-updated { animation: filament-step-updated 700ms cubic-bezier(0.23, 1, 0.32, 1); }
+  @keyframes filament-step-updated {
+    0% { border-color: var(--fdb, #a78bfa); background: color-mix(in srgb, var(--fdb, #a78bfa) 18%, var(--bg-elevated)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--fdb, #a78bfa) 25%, transparent); }
+  }
   .filament-step-label { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: .95rem; font-weight: 600; color: var(--text); }
   .filament-step-num {
     display: inline-grid; place-items: center; flex: 0 0 auto;
@@ -293,6 +313,7 @@ type InputAttributes = HTMLAttributes<'input'>
   @keyframes fdb-applied-in { from { opacity: 0; transform: translateY(-4px); } }
   @media (prefers-reduced-motion: reduce) {
     .filament-step, .fdb-applied-change { transition: none; }
+    .filament-step.is-updated { animation: none; }
     .fdb-applied { animation: none; }
   }
 

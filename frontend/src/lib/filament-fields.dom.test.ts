@@ -21,6 +21,10 @@ describe('filament view/edit field coverage', () => {
       const formLabels = [...section.querySelectorAll('.filament-form-section-body > [data-dirty-key]')]
         .map(row => row.querySelector('label[data-i18n], label [data-i18n], :scope > span[data-i18n]')?.getAttribute('data-i18n'))
         .filter(label => detailLabels.includes(label!))
+      // the material select is step 2 of the header and no longer sits in the section
+      if (sections[index].getAttribute('data-filament-section') === 'material') {
+        formLabels.unshift(document.querySelector('.filament-step-material [data-i18n]')?.getAttribute('data-i18n'))
+      }
       expect(detailLabels).toEqual(formLabels)
     }
   })
@@ -45,7 +49,7 @@ describe('filament view/edit field coverage', () => {
     expect(document.querySelector('#filament-color-dialog')).not.toBeNull()
     expect(document.querySelector('#custom-fields-container')).not.toBeNull()
     expect([...document.querySelectorAll('[data-filament-section] [data-dirty-key]')].map(row => row.getAttribute('data-dirty-key'))).toEqual([
-      'material_type', 'diameter_mm', 'material_subgroup', 'finish_type', 'is_abrasive', 'designation', 'density_g_cm3', 'is_discontinued', 'fdb_protected',
+      'diameter_mm', 'material_subgroup', 'finish_type', 'is_abrasive', 'designation', 'density_g_cm3', 'is_discontinued', 'fdb_protected',
       'filamentdb_spool_profile_id filamentdb_spool_image_file', 'raw_material_weight_g', 'default_spool_weight_g', 'low_stock_threshold_g', 'spool_material', 'spool_outer_diameter_mm', 'spool_width_mm', 'price', 'price_currency',
       'extruder_temp_range_c', 'bed_temp_range_c', 'chamber_temp_c', 'softening_temp_c', 'drying_temp_c', 'drying_time_hours', 'drying_interval_days',
       'cooling_fan_range_percent', 'max_volumetric_speed_mm3_s', 'flow_ratio', 'pressure_advance_k',
