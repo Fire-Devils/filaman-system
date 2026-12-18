@@ -182,7 +182,7 @@ try {
   assert.equal(context.fields.designation, 'Unsaved draft')
   assert.equal(context.fields.material_type, null)
   assert.equal(context.fields.diameter_mm, null)
-  assert.equal(await field('type').inputValue(), 'PLA')
+  assert.equal(await field('type').inputValue(), '', 'new filament starts without a preselected base material')
   assert.equal(await field('diameter_mm').inputValue(), '1.75')
   assert.equal('custom_fields' in context.fields, false)
   assert.equal(await page.getByRole('button', { name: 'External plugin' }).count(), 0)

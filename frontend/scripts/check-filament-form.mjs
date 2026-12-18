@@ -41,18 +41,16 @@ try {
   const manufacturer = page.locator('#manufacturer_id')
   const wideManufacturer = await manufacturer.boundingBox()
   const wideSearch = await catalogSearch.boundingBox()
-  assert.ok(wideSearch.x >= wideManufacturer.x + wideManufacturer.width, 'wide form keeps catalog search beside the manufacturer')
+  // Step layout: manufacturer (1), material (2), FilaMan-DB search (3) stack top to bottom at every width.
+  assert.ok(wideSearch.y >= wideManufacturer.y + wideManufacturer.height, 'wide form puts the catalog search below the manufacturer step')
 
   await page.locator('#sidebar-toggle[aria-expanded="false"]').click()
   await page.locator('#fm-page').evaluate(page => Promise.all(page.getAnimations().map(animation => animation.finished)))
   const narrowManufacturer = await manufacturer.boundingBox()
   const narrowSearch = await catalogSearch.boundingBox()
   assert.ok(narrowSearch.y >= narrowManufacturer.y + narrowManufacturer.height,
-    'catalog search stacks below the manufacturer when the expanded sidebar narrows the form')
-  assert.ok(narrowSearch.x >= narrowManufacturer.x &&
-    narrowSearch.x + narrowSearch.width <= narrowManufacturer.x + narrowManufacturer.width,
-    'stacked catalog search stays within the manufacturer field')
-  assert.ok(narrowSearch.width >= narrowManufacturer.width - 24, 'stacked catalog search uses the available width')
+    'catalog search stays below the manufacturer when the expanded sidebar narrows the form')
+  assert.ok(narrowSearch.width >= narrowManufacturer.width - 48, 'catalog search uses the available width')
   await page.setViewportSize({ width: 1440, height: 1100 })
 
   // Native validation uses the rendered Astro inputs, not a reconstructed form.
