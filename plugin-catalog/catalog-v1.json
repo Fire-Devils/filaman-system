@@ -5,10 +5,10 @@
     "description": "Connects to Bambu Lab printers and manages AMS spool assignments.",
     "publisher": "Fire-Devils",
     "repository_url": "https://github.com/Fire-Devils/filaman-bambulab-plugin",
-    "version": "2.16.0",
+    "version": "2.17.1",
     "min_filaman_version": "2.0.3",
-    "zip_path": "bambulab-2.16.0.zip",
-    "sha256": "8a4f483d140cdbfa9b46669edac4a60282f44ee4a0ba048ee611d7b79279cad1"
+    "zip_path": "bambulab-2.17.1.zip",
+    "sha256": "02b6e6dc0b5f4040ec9c7b451f24bf6f34b2ef0b31265714a9c068032516faa4"
   },
   {
     "plugin_key": "bambuddy",
