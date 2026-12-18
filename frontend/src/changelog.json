@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "fix", "text": "Verbrauchsstatistik: Schwankt das Restgewicht einer Spule, etwa durch den AMS-Gewichtsabgleich, summieren sich die Schwankungen nicht mehr als Verbrauch auf. Steigt das Gewicht wieder, wird das mit späteren Abnahmen verrechnet. Das gilt auch rückwirkend für Dashboard, Statistik und Archiv, die Werte können dadurch sinken (#353)." }
+        ],
+        "en": [
+          { "type": "fix", "text": "Consumption statistics: a fluctuating remaining weight, for example from the AMS weight sync, no longer adds up as consumption. When the weight rises again, this is offset against later decreases. This also applies to past data in the dashboard, statistics and archive, so values may go down (#353)." }
+        ]
+      }
+    },
+    {
       "version": "3.13.0",
       "date": "",
       "changes": {

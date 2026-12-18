@@ -13,7 +13,7 @@ from app.api.deps import DBSession, PrincipalDep
 from app.models import Filament, PrintJob, PrintJobUsage, Spool, SpoolEvent
 from app.services.consumption import (
     CONSUMPTION_EVENT_TYPES as ALL_CONSUMPTION_EVENT_TYPES,
-    consumed_grams,
+    load_consumption,
 )
 from app.services.print_job_service import price_per_gram
 from app.services.spool_deletion import SPOOL_DELETED_EVENT
@@ -21,7 +21,7 @@ from app.services.spool_deletion import SPOOL_DELETED_EVENT
 router = APIRouter(prefix="/analytics", tags=["analytics"])
 
 # Print jobs only (SQL sums over delta_weight_g, e.g. archive statistics).
-# Statistics use app.services.consumption, which also counts weight decreases
+# Statistics use app.services.consumption, which also counts net weight decreases
 # from measurements and manual adjustments.
 CONSUMPTION_EVENT_TYPES = ("print_consumption",)
 OTHER_LABEL = "other"
@@ -154,6 +154,8 @@ async def get_analytics_summary(
     lo, hi = _utc_bounds(start, end)
 
     # --- consumption events (bounded by the period) ---
+    # Grams per event, with the per-spool state built from the spool's full history.
+    counted = {e.event_id: e.grams for e in await load_consumption(db, since=lo, until=hi)}
     events = (
         (
             await db.execute(
@@ -196,7 +198,7 @@ async def get_analytics_summary(
     first_data: date | None = None
 
     for event in events:
-        grams = consumed_grams(event.event_type, event.delta_weight_g, event.meta)
+        grams = counted.get(event.id)
         if not grams:
             continue
         cost = snapshot.get(event.id)

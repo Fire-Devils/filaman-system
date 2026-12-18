@@ -307,7 +307,7 @@ async def test_weight_decreases_count_as_consumption(auth_client, db_session):
     db_session.add_all(
         [
             _changed(spool, 800.0, 700.0, _dt(2026, 1)),  # measurement decrease: 100 g
-            _changed(spool, 700.0, 750.0, _dt(2026, 1, 16)),  # increase: ignored
+            _changed(spool, 700.0, 750.0, _dt(2026, 1, 16)),  # rise: offsets the next drops
             _changed(  # relative adjustment, negative delta: 30 g
                 spool, 750.0, 720.0, _dt(2026, 1, 17), "manual_adjust", adjustment_type="relative"
             ),
@@ -321,8 +321,10 @@ async def test_weight_decreases_count_as_consumption(auth_client, db_session):
     await db_session.commit()
 
     data = (await client.get(URL, params={"from": "2026-01-01", "to": "2026-01-31"})).json()
-    assert data["totals"]["weight_g"] == 200.0
-    assert data["totals"]["cost"] == pytest.approx(6.0)
+    # 100 g drop; rise 50 and drop 30 stay below the 100 g already counted; print 50 g;
+    # the 20 g drop reaches the counted total again -> 150 g
+    assert data["totals"]["weight_g"] == 150.0
+    assert data["totals"]["cost"] == pytest.approx(4.5)
 
 
 def test_measurement_noise_threshold_for_consumption():
@@ -337,3 +339,144 @@ def test_measurement_noise_threshold_for_consumption():
     assert consumed_grams("measurement", None, meta(800.0, 797.0)) == 3.0
     # manual_adjust has no threshold (deliberate manual input)
     assert consumed_grams("manual_adjust", None, meta(800.0, 798.0)) == 2.0
+
+
+async def _total(client, frm="2026-01-01", to="2026-12-31"):
+    return (await client.get(URL, params={"from": frm, "to": to})).json()["totals"]["weight_g"]
+
+
+@pytest.mark.asyncio
+async def test_fluctuating_weight_counts_once(auth_client, db_session):
+    client, _ = auth_client
+    spool = await _spool(db_session)
+    db_session.add_all(
+        [
+            _changed(spool, 900.0, 890.0, _dt(2026, 1, 1), "manual_adjust"),
+            _changed(spool, 890.0, 900.0, _dt(2026, 1, 2), "manual_adjust"),
+            _changed(spool, 900.0, 890.0, _dt(2026, 1, 3), "manual_adjust"),
+        ]
+    )
+    await db_session.commit()
+    assert await _total(client) == 10.0
+
+
+@pytest.mark.asyncio
+async def test_print_then_rise_then_drop(auth_client, db_session):
+    client, _ = auth_client
+    spool = await _spool(db_session)
+    db_session.add_all(
+        [
+            _event(spool, -50.0, _dt(2026, 1, 1)),
+            _changed(spool, 950.0, 1000.0, _dt(2026, 1, 2), "manual_adjust"),
+            _changed(spool, 1000.0, 950.0, _dt(2026, 1, 3), "manual_adjust"),
+        ]
+    )
+    await db_session.commit()
+    assert await _total(client) == 50.0
+
+
+@pytest.mark.asyncio
+async def test_rise_before_usage_gives_no_credit(auth_client, db_session):
+    client, _ = auth_client
+    spool = await _spool(db_session)
+    db_session.add_all(
+        [
+            _changed(spool, 800.0, 1000.0, _dt(2026, 1, 1), "manual_adjust"),
+            _changed(spool, 1000.0, 900.0, _dt(2026, 1, 2), "manual_adjust"),
+        ]
+    )
+    await db_session.commit()
+    assert await _total(client) == 100.0
+
+
+@pytest.mark.asyncio
+async def test_window_uses_full_history(auth_client, db_session):
+    client, _ = auth_client
+    spool = await _spool(db_session)
+    db_session.add_all(
+        [
+            _changed(spool, 900.0, 890.0, _dt(2025, 12, 1), "manual_adjust"),  # before the window
+            _changed(spool, 890.0, 900.0, _dt(2026, 1, 2), "manual_adjust"),
+            _changed(spool, 900.0, 890.0, _dt(2026, 1, 3), "manual_adjust"),  # offset, counts 0
+            _changed(spool, 890.0, 870.0, _dt(2026, 1, 4), "manual_adjust"),  # counts 20
+        ]
+    )
+    await db_session.commit()
+    assert await _total(client, "2026-01-01", "2026-01-31") == 20.0
+    assert await _total(client, "2025-12-01", "2025-12-31") == 10.0
+
+
+@pytest.mark.asyncio
+async def test_backdated_event_follows_write_order(auth_client, db_session):
+    client, _ = auth_client
+    spool = await _spool(db_session)
+    # Written first but dated last: id order decides, not event_at.
+    db_session.add_all(
+        [
+            _changed(spool, 900.0, 890.0, _dt(2026, 1, 9), "manual_adjust"),
+            _changed(spool, 890.0, 900.0, _dt(2026, 1, 1), "manual_adjust"),
+            _changed(spool, 900.0, 890.0, _dt(2026, 1, 2), "manual_adjust"),
+        ]
+    )
+    await db_session.commit()
+    assert await _total(client) == 10.0
+
+
+@pytest.mark.asyncio
+async def test_spool_full_resets_state(auth_client, db_session):
+    client, _ = auth_client
+    spool = await _spool(db_session)
+    db_session.add_all(
+        [
+            _changed(spool, 1000.0, 900.0, _dt(2026, 1, 1), "manual_adjust"),
+            _event(spool, None, _dt(2026, 1, 2), event_type="spool_full"),
+            _changed(spool, 1000.0, 950.0, _dt(2026, 1, 3), "manual_adjust"),  # new segment: counts 50
+        ]
+    )
+    await db_session.commit()
+    assert await _total(client) == 150.0
+
+
+@pytest.mark.asyncio
+async def test_small_measured_rise_is_noise(auth_client, db_session):
+    client, _ = auth_client
+    spool = await _spool(db_session)
+    db_session.add_all(
+        [
+            _changed(spool, 900.0, 800.0, _dt(2026, 1, 1)),
+            _changed(spool, 800.0, 802.0, _dt(2026, 1, 2)),  # +2 g measured: skipped
+            _changed(spool, 802.0, 700.0, _dt(2026, 1, 3)),  # U 100 -> 202, counts 102
+        ]
+    )
+    await db_session.commit()
+    assert await _total(client) == 202.0
+
+
+@pytest.mark.asyncio
+async def test_two_spools_do_not_mix(auth_client, db_session):
+    client, _ = auth_client
+    a = await _spool(db_session)
+    b = await _spool(db_session)
+    db_session.add_all(
+        [
+            _changed(a, 900.0, 800.0, _dt(2026, 1, 1)),
+            _changed(b, 500.0, 600.0, _dt(2026, 1, 2)),  # rise on b must not offset a
+            _changed(a, 800.0, 700.0, _dt(2026, 1, 3)),
+        ]
+    )
+    await db_session.commit()
+    assert await _total(client) == 200.0
+
+
+@pytest.mark.asyncio
+async def test_deleted_spool_events_count_standalone(auth_client, db_session):
+    client, _ = auth_client
+    db_session.add_all(
+        [
+            SpoolEvent(event_type="measurement", event_at=_dt(2026, 1, 1), meta={"changes": {"remaining_weight_g": [900.0, 800.0]}}),
+            SpoolEvent(event_type="measurement", event_at=_dt(2026, 1, 2), meta={"changes": {"remaining_weight_g": [800.0, 900.0]}}),
+            SpoolEvent(event_type="measurement", event_at=_dt(2026, 1, 3), meta={"changes": {"remaining_weight_g": [900.0, 800.0]}}),
+        ]
+    )
+    await db_session.commit()
+    assert await _total(client) == 200.0  # no spool id: nothing to offset

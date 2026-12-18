@@ -302,7 +302,7 @@ async def test_weight_events_count_as_consumption(auth_client, db_session):
         [
             # Measurement with a decrease counts: 100 g.
             _weigh(spool.id, 10, 800.0, 700.0),
-            # Measurement with an increase is a correction: ignored.
+            # Measurement with an increase offsets later drops (50 g credit).
             _weigh(spool.id, 9, 700.0, 750.0),
             # Relative manual adjustment with negative delta: 30 g.
             _weigh(spool.id, 8, 750.0, 720.0, "manual_adjust", adjustment_type="relative"),
@@ -320,9 +320,9 @@ async def test_weight_events_count_as_consumption(auth_client, db_session):
     await db_session.commit()
 
     top = (await client.get(f"{BASE}/top-consumers")).json()
-    assert [(i["filament_designation"], i["consumed_g"]) for i in top["items"]] == [("PLA", 200.0)]
+    assert [(i["filament_designation"], i["consumed_g"]) for i in top["items"]] == [("PLA", 150.0)]
     rng = (await client.get(f"{BASE}/stock-range")).json()
-    assert rng["items"][0]["consumed_g"] == 200.0
+    assert rng["items"][0]["consumed_g"] == 150.0
     assert rng["items"][0]["days_left"] is not None
 
 
