@@ -36,3 +36,22 @@ export function eventTypeLabel(type: string, translate: (key: string) => string)
   const label = translate(key)
   return label && label !== key ? label : type
 }
+
+interface WeightEvent {
+  measured_weight_g: number | null
+  delta_weight_g: number | null
+  meta?: { changes?: Record<string, unknown> } | null
+}
+
+/**
+ * Remaining weight before and after ("890 → 880 g") for events that carry no
+ * weight of their own, e.g. corrections written by the AMS weight sync.
+ */
+export function remainingWeightChange(event: WeightEvent): string {
+  if (event.measured_weight_g != null || event.delta_weight_g != null) return ''
+  const change = event.meta?.changes?.remaining_weight_g
+  if (!Array.isArray(change) || change.length !== 2) return ''
+  const [before, after] = change.map(value =>
+    typeof value === 'number' ? value.toLocaleString(undefined, { maximumFractionDigits: 2 }) : '–')
+  return `${before} → ${after} g`
+}

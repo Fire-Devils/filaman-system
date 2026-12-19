@@ -212,7 +212,7 @@ const { id } = Astro.params
     import { getAbortSignal, isAbortError } from '../../../lib/abort'
     import { getMe, hasPermission } from '../../../lib/auth'
     import { escapeHtml } from '../../../lib/extra-fields'
-    import { eventTypeLabel } from '../../../lib/spool-event-style'
+    import { eventTypeLabel, remainingWeightChange } from '../../../lib/spool-event-style'
     import { createDetailScrollIdentity } from '../../../lib/detail-scroll-identity'
     import { formatSpoolMetrics, renderSpoolReel, spoolRemainingWeight } from '../../../lib/spool-reel'
     import { renderAbrasiveBadge, getFilamentColors, buildFilamentDetailSections, buildFilamentHeaderName, buildFilamentHeroStyle, formatHeaderId, renderFilamentHeaderColors, renderFilamentSpoolImage, renderFilamentDetailRow, safeExternalUrl } from '../../../lib/filament-detail'
@@ -1067,6 +1067,7 @@ const { id } = Astro.params
           <td style="padding: 12px; font-family: monospace; font-size: 0.85rem;">
             ${e.measured_weight_g !== null ? formatEventWeight(e.measured_weight_g) + 'g' : ''}
             ${e.delta_weight_g !== null ? (e.delta_weight_g > 0 ? '+' : '') + formatEventWeight(e.delta_weight_g) + 'g' : ''}
+            ${remainingWeightChange(e)}
           </td>
           <td style="padding: 12px; font-size: 0.85rem; color: var(--text-muted);">
             ${e.note || '-'}${getEventDetail(e)}

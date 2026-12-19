@@ -115,6 +115,22 @@ it('rounds event weights to two decimals', async () => {
   expect(text).toBe(`${(-364.75).toLocaleString()} g`)
 })
 
+it('shows the remaining weight before and after for corrections without a weight of their own', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ total: 1, page: 1, page_size: 50, items: [{
+    id: 4, spool_id: 8, event_type: 'manual_adjust', event_at: '2026-01-01T12:00:00Z',
+    measured_weight_g: null, delta_weight_g: null, note: null, colors: [],
+    meta: { adjustment_type: 'edit', changes: { remaining_weight_g: [890, 880] } },
+  }] })))
+  await boot()
+  await vi.waitFor(() => expect(document.querySelector('#events-table .col-weight')?.textContent?.trim()).toBe('890 → 880 g'))
+  const base = { measured_weight_g: null, delta_weight_g: null }
+  const changes = (value: unknown) => ({ ...base, meta: { changes: { remaining_weight_g: value } } })
+  expect(eventStyle.remainingWeightChange(changes([null, 500]))).toBe('– → 500 g')
+  expect(eventStyle.remainingWeightChange(changes('<img>'))).toBe('')
+  expect(eventStyle.remainingWeightChange(base)).toBe('')
+  expect(eventStyle.remainingWeightChange({ ...changes([890, 880]), delta_weight_g: -10 })).toBe('')
+})
+
 it('shows short translated labels for backend event types and the raw text for unknown ones', () => {
   i18n.setLang('de')
   const label = (type: string) => eventStyle.eventTypeLabel(type, i18n.t)

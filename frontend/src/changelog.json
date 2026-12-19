@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "feature", "text": "Spulenverlauf und Spulen-Protokoll zeigen bei automatischen Korrekturen jetzt das Restgewicht vorher und nachher, z. B. \"890 → 880 g\". Bisher blieb die Spalte Gewicht leer (#353)." }
+        ],
+        "en": [
+          { "type": "feature", "text": "The spool event history and the spool log now show the remaining weight before and after for automatic corrections, e.g. \"890 → 880 g\". The weight column used to stay empty (#353)." }
+        ]
+      }
+    },
+    {
       "version": "3.13.1",
       "date": "",
       "changes": {

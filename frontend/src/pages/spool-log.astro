@@ -63,7 +63,7 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
     import { bindTableFilterControls, initHeaderColumnFilters, isColumnFilterActive, syncHeaderSortButtons, type ColumnFilterValue, type HeaderFilterDefinition } from '../lib/table-column-filters'
     import { initColumnReorder } from '../lib/column-reorder'
     import { mountPanel } from '../lib/panel-navigation'
-    import { eventTypeLabel, getEventTypeStyle } from '../lib/spool-event-style'
+    import { eventTypeLabel, getEventTypeStyle, remainingWeightChange } from '../lib/spool-event-style'
     import { initInventoryScroll, inventoryApiPages } from '../lib/inventory-scroll'
     import { initColumnPicker } from '../lib/column-picker'
 
@@ -76,6 +76,7 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
       filament_name?: string; manufacturer_name: string | null; manufacturer_color_name: string | null
       material_type: string | null; location_name?: string | null; colors: EventColor[]
       measured_weight_g: number | null; delta_weight_g: number | null; note: string | null
+      meta?: { changes?: Record<string, unknown> } | null
     }
 
     let sortKey = 'event_at'
@@ -152,6 +153,7 @@ import InventoryLoadMore from '../components/InventoryLoadMore.astro'
           <td class="col-weight" style="font-variant-numeric: tabular-nums;">
             ${e.measured_weight_g !== null ? formatLogWeight(e.measured_weight_g) + ' g' : ''}
             ${e.delta_weight_g !== null ? (e.delta_weight_g > 0 ? '+' : '') + formatLogWeight(e.delta_weight_g) + ' g' : ''}
+            ${remainingWeightChange(e)}
           </td>
           <td class="col-note" style="color: var(--text-muted);">${escapeHtml(e.note) || '-'}</td>
         </tr>
