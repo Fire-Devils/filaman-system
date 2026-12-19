@@ -10,11 +10,13 @@ export function countOpenOwn(items: { status: string; created_by?: number | null
   return items.filter(item => item.created_by === userId && OPEN_STATUSES.includes(item.status)).length
 }
 
-/** Fills every [data-fdb-open-count] (tab badge, overview card). */
+/** Fills every [data-fdb-open-count] (tab badge). */
 export function setOpenCount(count: number, root: ParentNode = document): void {
   root.querySelectorAll<HTMLElement>('[data-fdb-open-count]').forEach(el => {
     el.hidden = count === 0
-    el.textContent = el.hasAttribute('data-fdb-open-text') ? t('fdbArea.openCount', { count }) : String(count)
+    el.textContent = String(count)
+    el.setAttribute('aria-label', t('fdbArea.openCount', { count }))
+    el.setAttribute('title', t('fdbArea.openCount', { count }))
   })
 }
 

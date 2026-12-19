@@ -1,57 +1,107 @@
 ---
 import Layout from '../../layouts/Layout.astro'
 import FilamentDbTabs from '../../components/FilamentDbTabs.astro'
+import InventoryTableToolbar from '../../components/InventoryTableToolbar.astro'
 ---
 
-<Layout navPath="/filamentdb" title="FilaMan - FilaMan-DB: My submissions">
+<Layout panel="filamentdb-contributions" navPath="/filamentdb" title="FilaMan - FilaMan-DB: My submissions">
   <div class="fm-admin-page">
-  <FilamentDbTabs active="submissions"><button type="button" id="fdb-refresh" class="fm-btn fm-btn-fdb" data-i18n="fdbContrib.list.refresh">Refresh</button></FilamentDbTabs>
-  <p style="color: var(--text-muted); margin-bottom: 24px;" data-i18n="fdbContrib.list.subtitle">Everything you have sent to the FilaMan-DB.</p>
+  <FilamentDbTabs active="submissions">
+    <button type="button" id="fdb-refresh" class="fm-btn fm-btn-fdb" disabled>
+      <svg width="18" height="18" aria-hidden="true"><use href="/icons.svg?v=4#icon-reset" /></svg>
+      <span data-i18n="fdbContrib.list.refresh">Refresh</span>
+    </button>
+  </FilamentDbTabs>
+  <p id="fdb-list-scope" class="fm-admin-message fdb-list-scope" data-i18n="fdbContrib.list.subtitle">Everything you have sent to the FilaMan-DB.</p>
   <div id="fdb-message" role="status"></div>
-  <div class="fm-card fm-section">
-    <div class="fm-section-body" style="overflow-x: auto;">
-      <table class="fm-table" id="fdb-contrib-table">
-        <thead><tr>
-          <th data-i18n="fdbContrib.list.type">Type</th>
-          <th data-i18n="fdbContrib.list.object">Item</th>
-          <th data-i18n="fdbContrib.list.sender" id="fdb-sender-head" hidden>Sent by</th>
-          <th data-i18n="fdbContrib.list.status">Status</th>
-          <th data-i18n="fdbContrib.list.checked">Last checked</th>
-          <th data-i18n="fdbContrib.list.note">Note</th>
-          <th data-i18n="fdbContrib.list.actions" id="fdb-actions-head">Actions</th>
-        </tr></thead>
-        <tbody id="fdb-contrib-body"></tbody>
-      </table>
+  <div class="filter-bar">
+    <div class="fm-filter-search-wrap">
+      <input id="filter-search" type="search" class="fm-input fm-input-search" data-i18n-aria-label="fdbContrib.list.searchItem" data-i18n-placeholder="fdbContrib.list.searchItem" aria-label="Search items" placeholder="Search items" />
+      <button id="filter-search-clear" class="fm-filter-search-clear" type="button" aria-label="Clear search" title="Clear search" data-i18n-aria-label="common.clearSearch" data-i18n-title="common.clearSearch">&times;</button>
     </div>
   </div>
+  <InventoryTableToolbar />
+  <div class="fm-card fm-table-scroll fm-inventory-table fdb-submissions">
+    <table class="fm-table" id="fdb-contrib-table">
+      <thead><tr>
+        <th scope="col" class="col-object" data-i18n="fdbContrib.list.object">Item</th>
+        <th scope="col" class="col-status" data-i18n="fdbContrib.list.status">Status</th>
+        <th scope="col" class="col-type fdb-submission-meta" data-i18n="fdbContrib.list.type">Type</th>
+        <th scope="col" class="col-sender fdb-submission-meta" data-i18n="fdbContrib.list.sender" id="fdb-sender-head" hidden>Sent by</th>
+        <th scope="col" class="col-checked fdb-submission-meta" data-i18n="fdbContrib.list.checked">Last checked</th>
+        <th scope="col" class="col-note fdb-submission-meta" data-i18n="fdbContrib.list.note">Note</th>
+        <th scope="col" data-i18n="fdbContrib.list.actions" class="fdb-submission-actions" data-column-actions>Actions</th>
+      </tr></thead>
+      <tbody id="fdb-contrib-body"></tbody>
+    </table>
   </div>
+  </div>
+  <style is:global>
+    #fdb-refresh { display: inline-flex; align-items: center; gap: 6px; }
+    .fdb-list-scope { color: var(--text-muted); }
+    .fdb-submissions .fm-table th:not(:last-child) { border-inline-end: 1px solid var(--border); }
+    .fdb-submissions .fdb-submission-actions { text-align: end; width: 1%; }
+    .fdb-submissions .fm-table :is(th, td) { vertical-align: top; overflow-wrap: anywhere; }
+    .fdb-submissions .fm-table th { white-space: nowrap; }
+    .fdb-submissions [data-fdb-target] { font-weight: 600; }
+    .fdb-submissions .fdb-status { margin-inline-start: 0; }
+    .fdb-submissions .col-type { white-space: nowrap; }
+    .fdb-submissions th.col-sender { min-inline-size: 7rem; }
+    .fdb-submissions .col-sender .fm-header-filter-heading { white-space: nowrap; }
+    .fdb-submissions .fdb-submission-details { display: none; }
+    .fdb-submissions .fdb-list-empty { padding: 24px; text-align: center; color: var(--text-muted); }
+    @container detail-page (max-width: 52rem) {
+      .fdb-submissions .fm-table :is(th, td) { padding-inline: 8px; }
+      .fdb-submissions .fm-table th.col-status { width: 1%; }
+      .fdb-submissions .fm-table .fdb-submission-actions { width: 4.75rem; white-space: nowrap; }
+      .fdb-submissions .fdb-status { padding: 1px 5px; font-size: .72rem; line-height: 1.25; }
+      .fdb-submissions .fm-table th { font-size: .75rem; }
+      .fdb-submissions .fdb-submission-details { display: block; margin-top: 4px; font-size: .8rem; color: var(--text-muted); }
+      .fdb-submission-details summary { cursor: pointer; width: fit-content; }
+      .fdb-submission-details dt { margin-top: 4px; font-weight: 600; }
+      .fdb-submission-details dd { margin: 0; }
+      .fdb-submissions [data-withdraw] { min-width: 44px; min-height: 44px; }
+    }
+  </style>
   <script>
     import { api } from '../../lib/api'
+    import { mountPanel } from '../../lib/panel-navigation'
+    import { initColumnPicker } from '../../lib/column-picker'
+    import { initColumnReorder } from '../../lib/column-reorder'
+    import { bindTableFilterControls, initHeaderColumnFilters, isColumnFilterActive, matchesColumnFilter, type ColumnFilterValue, type HeaderFilterDefinition } from '../../lib/table-column-filters'
     import { escapeHtml } from '../../lib/extra-fields'
     import { contribErrorMessage, loadContribContext, refreshContributionsIfStale, statusBadge, type ContribRef } from '../../lib/filamentdb-contrib'
     import { initI18n, t } from '../../lib/i18n'
     import { countOpenOwn, initFdbTabs, setOpenCount } from '../../lib/filamentdb-tabs'
 
+    mountPanel('filamentdb-contributions', async (panelSignal) => {
     await initI18n()
     void initFdbTabs()
     const body = document.getElementById('fdb-contrib-body')!
     const message = document.getElementById('fdb-message')!
     const refreshButton = document.getElementById('fdb-refresh') as HTMLButtonElement
     const context = await loadContribContext()
+    if (panelSignal.aborted) return
     refreshButton.disabled = !context.canContribute
 
+    const table = document.querySelector<HTMLTableElement>('#fdb-contrib-table')!
+    const search = document.querySelector<HTMLInputElement>('#filter-search')!
+    const count = document.querySelector<HTMLElement>('[data-inventory-count]')!
+    const scope = document.getElementById('fdb-list-scope')!
     const senderHead = document.getElementById('fdb-sender-head')!
-    interface ContribList { items: ContribRef[]; all_users?: boolean }
+    interface ContribList { items: ContribRef[]; all_users?: boolean; total?: number }
     const fetchList = () => api.get<ContribList>('/filamentdb/contributions')
 
-    let currentItems: ContribRef[] = []
+    let current: ContribList = { items: [] }
+    const columnFilters: Record<string, ColumnFilterValue> = {}
     const WITHDRAWABLE = ['pending', 'waiting', 'changes_requested']
     const dialogWindow = window as unknown as { __fmConfirm: (message: string) => Promise<boolean> }
 
     function withdrawButton(item: ContribRef): string {
       if (!context.canContribute || context.userId === null || item.created_by !== context.userId || !WITHDRAWABLE.includes(item.status)) return ''
       const label = item.label ?? `#${item.local_id}`
-      return `<button type="button" class="fm-btn fm-btn-sm fm-btn-danger" data-withdraw="${item.id}" aria-label="${escapeHtml(t('fdbContrib.list.withdrawLabel', { label }))}">${escapeHtml(t('fdbContrib.list.withdraw'))}</button>`
+      const action = escapeHtml(t('fdbContrib.list.withdraw'))
+      return `<button type="button" class="fm-row-action fm-row-action-danger" data-withdraw="${item.id}" title="${action}" aria-label="${escapeHtml(t('fdbContrib.list.withdrawLabel', { label }))}"><svg width="16" height="16" aria-hidden="true"><use href="/icons.svg?v=6#icon-undo"/></svg></button>`
     }
 
     function targetHref(item: ContribRef): string | null {
@@ -64,29 +114,81 @@ import FilamentDbTabs from '../../components/FilamentDbTabs.astro'
         : `/filaments/${target.id}`
     }
 
+    function itemLabel(item: ContribRef): string { return item.label ?? `#${item.local_id}` }
+
     function itemCell(item: ContribRef): string {
-      const label = escapeHtml(item.label ?? `#${item.local_id}`)
+      const label = escapeHtml(itemLabel(item))
       const href = targetHref(item)
       return href ? `<a href="${href}" data-fdb-target>${label}</a>` : label
     }
 
-    function render({ items, all_users: allUsers }: ContribList) {
-      currentItems = items
-      setOpenCount(countOpenOwn(items, context.userId))
-      senderHead.hidden = !allUsers
-      const columns = allUsers ? 7 : 6
-      if (!items.length) {
-        body.innerHTML = `<tr><td colspan="${columns}" style="text-align: center; color: var(--text-muted); padding: 24px;">${escapeHtml(t('fdbContrib.list.empty'))}</td></tr>`
+    function renderRows() {
+      const { items, all_users: allUsers, total = items.length } = current
+      const query = search.value.trim().toLocaleLowerCase()
+      const visible = items.filter(item => {
+        if (query && !itemLabel(item).toLocaleLowerCase().includes(query)) return false
+        const values = {
+          object: itemLabel(item), status: item.status,
+          type: item.entity_type, sender: item.created_by_name,
+          checked: item.last_checked_at, note: item.last_error,
+        }
+        return Object.entries(columnFilters).every(([key, filter]) =>
+          matchesColumnFilter(values[key as keyof typeof values], filter)
+        )
+      })
+      const filtered = Boolean(query) || Object.keys(columnFilters).length > 0
+      const limited = total > items.length
+      const totalLabel = t(total === 1 ? 'fdbContrib.list.resultCountSingular' : 'fdbContrib.list.resultsCount', { count: total })
+      if (filtered && limited) {
+        count.textContent = t('fdbContrib.list.limitedCount', { visible: visible.length, loaded: items.length, total })
+      } else {
+        count.textContent = filtered || limited ? `${visible.length} ${t('common.of')} ${totalLabel}` : totalLabel
+      }
+      if (!visible.length) {
+        const key = items.length ? 'noMatches' : 'empty'
+        body.innerHTML = `<tr><td colspan="${allUsers ? 7 : 6}" class="fdb-list-empty">${escapeHtml(t(`fdbContrib.list.${key}`))}</td></tr>`
         return
       }
-      body.innerHTML = items.map(item => `<tr>
-        <td>${escapeHtml(t(`fdbContrib.types.${item.entity_type}`))}</td>
-        <td>${itemCell(item)}</td>
-        ${allUsers ? `<td>${escapeHtml(item.created_by_name ?? '—')}</td>` : ''}
-        <td>${statusBadge(item)}</td>
-        <td>${item.last_checked_at ? escapeHtml(new Date(item.last_checked_at).toLocaleString()) : '—'}</td>
-        <td>${escapeHtml(item.last_error ?? '')}</td>
-        <td>${withdrawButton(item)}</td></tr>`).join('')
+      body.innerHTML = visible.map(item => {
+        const type = escapeHtml(t(`fdbContrib.types.${item.entity_type}`))
+        const sender = escapeHtml(item.created_by_name ?? '—')
+        const checked = item.last_checked_at ? escapeHtml(new Date(item.last_checked_at).toLocaleString()) : '—'
+        const note = escapeHtml(item.last_error ?? '')
+        const field = (key: string, value: string) => `<dt>${escapeHtml(t(`fdbContrib.list.${key}`))}</dt><dd>${value}</dd>`
+        return `<tr>
+          <td class="col-object">${itemCell(item)}
+            <details class="fdb-submission-details"><summary>${escapeHtml(t('fdbContrib.list.details'))}</summary><dl>
+              ${field('type', type)}
+              ${allUsers ? field('sender', sender) : ''}
+              ${field('checked', checked)}
+              ${note ? field('note', note) : ''}
+            </dl></details>
+          </td>
+          <td class="col-status">${statusBadge(item)}</td>
+          <td class="col-type fdb-submission-meta">${type}</td>
+          ${allUsers ? `<td class="col-sender fdb-submission-meta">${sender}</td>` : ''}
+          <td class="col-checked fdb-submission-meta">${checked}</td>
+          <td class="col-note fdb-submission-meta">${note || '—'}</td>
+          <td class="fdb-submission-actions" data-column-actions><span class="fm-row-actions">${withdrawButton(item)}</span></td>
+        </tr>`
+      }).join('')
+      reorder.applyOrder()
+    }
+
+    function render(list: ContribList) {
+      current = list
+      setOpenCount(countOpenOwn(list.items, context.userId))
+      senderHead.hidden = !list.all_users
+      scope.dataset.i18n = list.all_users ? 'fdbContrib.list.subtitleAll' : 'fdbContrib.list.subtitle'
+      scope.textContent = t(scope.dataset.i18n)
+      setColumns(list.all_users)
+      for (const key of ['status', 'type'] as const) {
+        const labels = new Map(list.items.map(item => key === 'status'
+          ? [item.status, t(`fdbContrib.status.${item.status}`)]
+          : [item.entity_type, t(`fdbContrib.types.${item.entity_type}`)]))
+        headerFilters.setOptions(key, [...labels].map(([value, label]) => ({ value, label })))
+      }
+      renderRows()
     }
 
     async function load(refresh: boolean) {
@@ -94,21 +196,69 @@ import FilamentDbTabs from '../../components/FilamentDbTabs.astro'
       message.classList.remove('fm-alert-error', 'fm-alert-success')
       refreshButton.disabled = true
       try {
-        render(refresh ? await api.post<ContribList>('/filamentdb/contributions/refresh') : await fetchList())
+        const list = refresh ? await api.post<ContribList>('/filamentdb/contributions/refresh') : await fetchList()
+        if (!panelSignal.aborted) render(list)
       } catch (error) {
         message.textContent = contribErrorMessage(error)
         message.classList.add('fm-alert-error')
-        try { render(await fetchList()) } catch { body.innerHTML = '' }
+        try {
+          const list = await fetchList()
+          if (!panelSignal.aborted) render(list)
+        } catch { /* Keep the last loaded results. */ }
       } finally {
         refreshButton.disabled = !context.canContribute
       }
     }
 
+    const orderStorageKey = 'filaman-column-order-submissions'
+    const reorder = initColumnReorder({ tableSelector: '#fdb-contrib-table', storageKey: orderStorageKey })
+    panelSignal.addEventListener('abort', reorder.destroy, { once: true })
+    const definitions = [
+      ['object', 'text'], ['status', 'multi'], ['type', 'multi'],
+      ['sender', 'text'], ['checked', 'date'], ['note', 'text'],
+    ] as const
+    const columns = definitions.map(([key]) => ({ key, label: t(`fdbContrib.list.${key}`) }))
+    const headerFilters = initHeaderColumnFilters(table, definitions.map(([key, type]): HeaderFilterDefinition => ({
+      key, type, label: t(`fdbContrib.list.${key}`), columnSelector: `th.col-${key}`,
+      onApply(value) {
+        if (isColumnFilterActive(value)) columnFilters[key] = value
+        else delete columnFilters[key]
+        renderRows()
+        updateFilterReset()
+      },
+    })), panelSignal)
+    const picker = initColumnPicker({
+      signal: panelSignal, storageKey: 'filaman-columns-submissions', orderStorageKey,
+      defaultVisible: columns.map(({ key }) => key), compactVisible: ['object', 'status'],
+      groups: [{ columns: columns.filter(({ key }) => key !== 'sender') }],
+      btnId: 'btn-columns', dropdownId: 'columns-dropdown',
+      resetLabel: t('common.columnsReset'), onReset: reorder.resetOrder,
+    })
+    let allUsers = false
+    function setColumns(next = false) {
+      if (allUsers === next) return
+      allUsers = next
+      picker.updateGroups([{ columns: next ? columns : columns.filter(({ key }) => key !== 'sender') }])
+      if (!next && columnFilters.sender) {
+        delete columnFilters.sender
+        headerFilters.setValue('sender', { type: 'text', operator: 'contains', value: '' })
+        updateFilterReset()
+      }
+    }
+    const updateFilterReset = bindTableFilterControls({
+      signal: panelSignal, debounceMs: 0, hasColumnFilters: () => Object.keys(columnFilters).length > 0,
+      onApply: renderRows,
+      onClearColumns() {
+        for (const key in columnFilters) delete columnFilters[key]
+        headerFilters.resetAll()
+        renderRows()
+      },
+    })
     refreshButton.addEventListener('click', () => void load(true))
     body.addEventListener('click', event => {
       const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-withdraw]')
       if (!button) return
-      const item = currentItems.find(entry => String(entry.id) === button.dataset.withdraw)
+      const item = current.items.find(entry => String(entry.id) === button.dataset.withdraw)
       if (item) void withdraw(item, button)
     })
 
@@ -136,8 +286,12 @@ import FilamentDbTabs from '../../components/FilamentDbTabs.astro'
       if (!context.canContribute) return
       try {
         const list = await fetchList()
-        if (await refreshContributionsIfStale(list.items)) render(await fetchList())
+        if (await refreshContributionsIfStale(list.items)) {
+          const updated = await fetchList()
+          if (!panelSignal.aborted) render(updated)
+        }
       } catch { /* Status ist optional */ }
     })()
+    })
   </script>
 </Layout>
