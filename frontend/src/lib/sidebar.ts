@@ -1,23 +1,26 @@
 import { navigate as navigatePanel, type TransitionBeforePreparationEvent } from 'astro:transitions/client'
 import { t } from './i18n'
+import { createEditHistory } from './edit-history'
+import { createSidebarExpansion, type SidebarBaseline } from './sidebar-expansion'
+import { setupSidebarPresets } from './sidebar-presets'
 import { navHrefFor } from './plugin-nav'
 import { createPluginIcon } from './plugin-icon'
 import type { AppDialogs } from './form-dialog'
 import { api, ApiError } from './api'
 import { isAbortError } from './abort'
+import { createSidebarGroups, orderSidebarChildren } from './sidebar-groups'
 import {
-  arrangeSidebarItems, colorModeId, defaultSidebarPreferences, expandedStorageKey, legacyColorKey, mergeSidebarOrder,
-  readLegacySidebarPreferences, sidebarNavigationLimit, sidebarPluginLimit, sidebarStorageKey, sidebarSyncKey,
-  type AccountSidebarPreferences, type ColorMode, type SidebarPreferences,
+  adminGroupId, colorModeId, expandedStorageKey, layoutForSave, legacyColorKey, moveSidebarItem, pluginsGroupId, profileId,
+  readLegacySidebarPreferences, removeSidebarGroup, resolveSidebarLayout, sidebarGroup,
+  sidebarStorageKey, sidebarSyncKey, type AccountSidebarPreferences, type ColorMode, type SidebarLayout,
+  type SidebarLayoutGroup, type SidebarPreferences, type SidebarRow,
 } from './sidebar-preferences'
 
 interface SidebarLink {
   id: string
   name: string
   element: HTMLElement
-  icon?: Element | null
   iconUrl?: string | null
-  pluginKey?: string
 }
 
 interface PluginLink {
@@ -39,46 +42,43 @@ export function setupSidebar(highlightActiveNav: () => void) {
   const group = document.getElementById('plugin-nav')!
   const admin = document.getElementById('admin-nav')!
   const profile = document.getElementById('sidebar-profile')!
-  const colorMode = document.getElementById(colorModeId)!
   const footer = profile.parentElement!
-  const adminHeaders = admin.querySelectorAll<HTMLElement>('[data-sidebar-header]')
-  const pluginDivider = group.querySelector<HTMLElement>('[data-sidebar-header]')!
-  const heading = document.querySelector<HTMLButtonElement>('#sidebar-plugin-heading')!
-  const title = document.getElementById('sidebar-plugin-label')!
-  const count = document.getElementById('sidebar-plugin-count')!
-  const pinned = document.getElementById('sidebar-pinned-plugins')!
-  const extra = document.getElementById('sidebar-plugin-preview')!
+  const adminLink = admin.querySelector<HTMLAnchorElement>('a')!
+  const adminLinkId = adminLink.getAttribute('href')!
   let form = document.querySelector<HTMLFormElement>('#sidebar-settings-form')
-  const settingsLink = document.getElementById('sidebar-plugin-settings-link')!
-  const mouse = matchMedia('(hover: hover) and (pointer: fine) and (min-width: 600px)')
-  let previewing = false
   let plugins: SidebarLink[] = []
   let pluginStatus = 'common.loading'
   let adminAllowed = false
-  const items: SidebarLink[] = [...nav.children, profile].map(element => {
-    const link = element === group || element === profile ? null : element.matches('a') ? element : element.querySelector('a')
-    return {
-      id: link?.getAttribute('href') ?? element.id,
-      name: element === profile ? t('settings.profile')
-        : element.id === colorModeId ? t('theme.colorMode') : link?.textContent?.trim() || t('nav.plugins'),
-      element: element as HTMLElement,
-      icon: (link ?? element).querySelector('.fm-nav-icon'),
-    }
+  const items: SidebarLink[] = [...nav.children, profile].map(element => ({
+    id: element.getAttribute('href') ?? element.id,
+    name: element.textContent?.trim() ?? '',
+    element: element as HTMLElement,
+  }))
+  const catalog = () => ({
+    navigation: items.map(item => item.id), plugins: plugins.map(plugin => plugin.id), adminLink: adminLinkId,
   })
-  const isSection = (item: SidebarLink) => item.element === group || item.element === admin
+  const groupLabel = (row: SidebarLayoutGroup) =>
+    row.id === pluginsGroupId ? t('nav.plugins') : row.id === adminGroupId ? t('nav.admin') : row.label ?? ''
+  const currentLinks = () => new Map<string, SidebarLink>([
+    ...items.filter(item => item.element !== group && item.element !== admin).map(item => [item.id, item] as const),
+    ...plugins.map(item => ['plugin/' + item.id, item] as const),
+    ...(adminAllowed ? [[adminLinkId, { id: adminLinkId, element: adminLink, name: adminLink.textContent?.trim() ?? '' }] as const] : []),
+  ])
 
-  const themeButtons = () => document.querySelectorAll<HTMLButtonElement>('.fm-sidebar .fm-theme-toggle button[data-theme], .settings-appearance .fm-theme-toggle button[data-theme]')
+  // A hidden group member can be detached while the theme changes elsewhere.
+  const sidebarThemeButtons = nav.querySelectorAll<HTMLButtonElement>('#sidebar-color-mode button[data-theme]')
+  const themeButtons = () => [
+    ...sidebarThemeButtons,
+    ...document.querySelectorAll<HTMLButtonElement>('.settings-appearance .fm-theme-toggle button[data-theme], .sidebar-editor-theme button[data-theme]'),
+  ]
   let accountId: number | undefined
   let account: AccountSidebarPreferences | null = null
-  let preferences = defaultSidebarPreferences()
-  let savedSidebar: SidebarPreferences | null = null
+  let baseline: SidebarBaseline = { sidebar: null, expanded: null }
+  let draftLayout: SidebarLayout | null = null
+  const expansion = createSidebarExpansion(() => account)
   let changingTheme = false
   let loadingAccount = false
   let refreshAfterLoad = false
-  let expanded = false
-  let draftExpansion: boolean | undefined
-  let expansionWrite = 0
-  let savingExpansion = false
   let refreshGeneration = 0
   let pendingWrites = 0
   let failedWrites = 0
@@ -89,7 +89,7 @@ export function setupSidebar(highlightActiveNav: () => void) {
   const isLeaving = () => navigationRequest || (committingPanel && !committingPanel.aborted)
   const hasPendingWrite = () => Boolean(sidebarSave || pendingWrites)
   const dirty = () => form?.matches('[data-dirty]')
-  const preferenceUrl = () => `/me/preferences/sidebar?account_id=${accountId}`
+  const preferenceUrl = () => `/me/preferences/sidebar-layout?account_id=${accountId}`
   const readAccount = () => api.get<AccountSidebarPreferences>(preferenceUrl(), {
     cache: 'no-store', signal: AbortSignal.timeout(5000),
   })
@@ -105,20 +105,25 @@ export function setupSidebar(highlightActiveNav: () => void) {
       button.classList.toggle('active', selected)
       button.setAttribute('aria-pressed', String(selected))
     })
-    settings?.renderPreviews()
   }
 
-  function patchAccount(data: Partial<AccountSidebarPreferences> & {
+  function patchAccount(data: Partial<Omit<AccountSidebarPreferences, 'group_expanded'>> & {
+    group_expanded?: Record<string, boolean | null>
+    expected_group_expanded?: Record<string, boolean | null>
+    expected_layout?: SidebarLayout | null
     expected_sidebar?: SidebarPreferences | null
     import_legacy?: boolean
   }) {
     pendingWrites++
     ++refreshGeneration
     const signal = AbortSignal.timeout(15000)
+    const requestedAccount = accountId
+    const url = preferenceUrl()
     const write = writes.then(async () => {
-      const result = await api.patch<AccountSidebarPreferences>(preferenceUrl(), data, {
-        signal, keepalive: !data.sidebar,
+      const result = await api.patch<AccountSidebarPreferences>(url, data, {
+        signal, keepalive: !data.sidebar && !('layout' in data),
       })
+      if (requestedAccount !== accountId) throw new DOMException('Account changed', 'AbortError')
       account = result
       try {
         localStorage.setItem(sidebarSyncKey, `${accountId}:${Date.now()}:${Math.random()}`)
@@ -127,7 +132,7 @@ export function setupSidebar(highlightActiveNav: () => void) {
     }).finally(() => pendingWrites--)
     writes = write.catch(() => {
       // The form handles conflicts and reports its final outcome separately.
-      if (!('expected_sidebar' in data)) failedWrites++
+      if (!('expected_sidebar' in data) && !('expected_layout' in data)) failedWrites++
     })
     return write
   }
@@ -220,7 +225,7 @@ export function setupSidebar(highlightActiveNav: () => void) {
   function reportSaveError(error: unknown) {
     if (isAbortError(error)) return
     const message = t('settings.sidebarSaveError')
-    if (settings) settings.setStatus(message)
+    if (settings) settings.setStatus(message, true)
     else void (window as typeof window & AppDialogs).__fmAlert(message)
   }
 
@@ -246,152 +251,124 @@ export function setupSidebar(highlightActiveNav: () => void) {
     }
   })
 
-  function closePreview() {
-    if (!previewing) return
-    if (extra.contains(document.activeElement)) heading.focus({ preventScroll: true })
-    extra.hidePopover()
-    extra.removeAttribute('popover')
-    extra.hidden = !expanded
-    previewing = false
-    highlightActiveNav()
-  }
+  const savedLayout = () => resolveSidebarLayout(baseline.layout ?? null, baseline.sidebar, catalog())
+  const layout = () => draftLayout ? resolveSidebarLayout(draftLayout, null, catalog()) : savedLayout()
+  const forSave = (current = layout()) => layoutForSave(current, baseline.layout ?? null, baseline.sidebar, catalog())
+  const groups = createSidebarGroups(nav, { label: groupLabel, toggle: toggleGroup, update: highlightActiveNav, divider: sidebarDividerElement })
 
-  function openPreview(event: PointerEvent) {
-    if (event.pointerType !== 'mouse' || typeof extra.showPopover !== 'function' || !mouse.matches || !preferences.hover || expanded || previewing || !extra.childElementCount) return
-    const anchor = heading.getBoundingClientRect()
-    extra.setAttribute('popover', 'manual')
-    extra.hidden = false
-    extra.style.insetInlineStart = anchor.right + 'px'
-    extra.style.top = anchor.top + 'px'
-    extra.showPopover()
-    extra.style.top = Math.max(8, Math.min(anchor.top, innerHeight - extra.offsetHeight - 8)) + 'px'
-    previewing = true
-    highlightActiveNav()
-  }
-
-  heading.addEventListener('pointerenter', openPreview)
-  for (const element of [heading, extra]) {
-    element.addEventListener('pointerleave', event => {
-      const next = event.relatedTarget
-      if (!(next instanceof Node && (extra.contains(next) || heading.contains(next)))) closePreview()
-    })
-  }
-  heading.addEventListener('click', () => {
-    if (heading.getAttribute('aria-disabled') === 'true' || isLeaving()) return
-    expanded = !expanded
-    renderDisclosure()
-    if (dirty()) {
-      draftExpansion = expanded
-      settings?.updateDraftState()
-    } else if (preferences.remember) {
-      const write = ++expansionWrite
-      savingExpansion = true
-      void patchAccount({ expanded }).then(result => {
-        if (write === expansionWrite) applyAccount(result)
-      }).catch(error => {
-        if (write !== expansionWrite) return
-        if (draftExpansion === undefined) {
-          expanded = account?.expanded ?? false
-          renderDisclosure()
-        }
-        reportSaveError(error)
-        void refreshAccount()
-      }).finally(() => {
-        if (write !== expansionWrite) return
-        savingExpansion = false
-        if (dirty() && draftExpansion !== undefined && !sidebarSave) settings?.updateDraftState()
-      })
+  function toggleGroup(row: SidebarLayoutGroup) {
+    if (isLeaving() || sidebarSave) return
+    const value = !expansion.expanded(row)
+    if (dirty() && settings) {
+      expansion.stage(row, value)
+      settings.updateDraft(layout(), false)
+      return
     }
-  })
-  document.addEventListener('keydown', event => {
-    if (event.key === 'Escape') closePreview()
-  })
-  window.addEventListener('resize', closePreview)
-  nav.closest('.fm-sidebar-content')?.addEventListener('scroll', closePreview, { passive: true })
-
-  function renderDisclosure() {
-    closePreview()
-    heading.setAttribute('aria-expanded', String(expanded && !heading.hidden))
-    if (!expanded && !heading.hidden && extra.contains(document.activeElement)) heading.focus({ preventScroll: true })
-    extra.hidden = !expanded || heading.hidden
-    highlightActiveNav()
-    updateDensity()
-    settings?.renderPreviews()
+    const saved = account?.layout?.rows.find(item => item.kind === 'group' && item.id === row.id)
+    const remembered = row.remember && saved?.kind === 'group' && saved.caret && saved.remember
+    const legacy = !account?.layout && account?.sidebar?.remember && row.id === pluginsGroupId && row.remember
+    if (!remembered && !legacy) {
+      expansion.local.set(row.id, value)
+      renderNav()
+      return
+    }
+    const user = accountId
+    const pending = { value }
+    expansion.pending.set(row.id, pending)
+    expansion.local.delete(row.id)
+    settings?.syncExpansion()
+    renderNav()
+    void patchAccount(legacy ? { expanded: value } : { group_expanded: { [row.id]: value } })
+      .then(result => {
+        // Acknowledge only this toggle. Other groups may have changed in another tab.
+        if (legacy) baseline = { ...baseline, expanded: result.expanded }
+        else if (result.group_expanded?.[row.id] === value) {
+          baseline = { ...baseline, group_expanded: { ...baseline.group_expanded, [row.id]: value } }
+        }
+      })
+      .catch(error => {
+        if (user === accountId) {
+          reportSaveError(error)
+          void refreshAccount()
+        }
+      }).finally(() => {
+        if (user === accountId && expansion.pending.get(row.id) === pending) {
+          expansion.pending.delete(row.id)
+          settings?.syncExpansion()
+          renderNav()
+        }
+      })
   }
 
-  function updateDensity() {
-    nav.classList.toggle('sidebar-nav-compact', preferences.compact === true)
-    if (preferences.compact === null && sidebarContent.scrollHeight > sidebarContent.clientHeight) {
+  function updateDensity(compact: boolean | null) {
+    nav.classList.toggle('sidebar-nav-compact', compact === true)
+    if (compact === null && sidebarContent.scrollHeight > sidebarContent.clientHeight) {
       nav.classList.add('sidebar-nav-compact')
     }
+    form?.toggleAttribute('data-compact', nav.classList.contains('sidebar-nav-compact'))
   }
 
   const densityObserver = new ResizeObserver(() => {
-    if (preferences.compact === null) updateDensity()
+    if (typeof (draftLayout ?? baseline.layout ?? baseline.sidebar)?.compact !== 'boolean') updateDensity(null)
   })
   densityObserver.observe(sidebarContent)
   densityObserver.observe(nav)
+  const dividers = new Map<string, HTMLElement>()
 
-  const promotionId = (key: string) => 'plugin/' + key
-  const isPromoted = (key: string, layout = preferences) => layout.navigation.some(row => row.id === promotionId(key))
-  const headerShown = (id: string, layout = preferences) => layout.navigation.find(row => row.id === id)?.shown !== false
-  const adminHeaderId = 'sidebar-admin-header'
-  const pluginsHeaderId = 'sidebar-plugins-header'
-  const canPin = () => plugins.length > 1 && headerShown(pluginsHeaderId)
-
-  function arrangedNavigation(allowAdmin: boolean, layout = preferences) {
-    const promoted = plugins.filter(plugin => isPromoted(plugin.id, layout)).map(plugin => ({
-      ...plugin, id: promotionId(plugin.id), pluginKey: plugin.id, icon: plugin.element.querySelector('.fm-nav-icon'),
-    }))
-    const entries = [...items.filter(item => allowAdmin || item.element !== admin), ...promoted]
-    const arranged = arrangeSidebarItems(entries, layout.navigation, [group.id, admin.id, profile.id])
-    const pluginPreferences = new Map(layout.plugins.map(row => [row.id, row]))
-    const hasColorMode = layout.navigation.some(row => row.id === colorModeId)
-    for (const item of arranged) {
-      if (item.id === colorModeId && !hasColorMode) item.shown = layout.showColorMode
-      if (item.element === profile) item.shown = true
-      if (item.pluginKey) item.shown = pluginPreferences.get(item.pluginKey)?.shown !== false
+  function sidebarDividerElement(id: string) {
+    let divider = dividers.get(id)
+    if (!divider) {
+      divider = document.createElement('hr')
+      divider.className = 'fm-divider'
+      dividers.set(id, divider)
     }
-    return arranged
+    return divider
   }
 
   function renderNav(removed: SidebarLink[] = []) {
-    closePreview()
+    groups.closePreview()
     const focused = document.activeElement as HTMLElement | null
     const wasFocused = focused && (nav.contains(focused) || profile.contains(focused))
     for (const item of removed) item.element.remove()
-    const ordered = arrangedNavigation(true)
-    for (const item of ordered) {
-      if (item.element === profile && item === ordered.at(-1)) {
-        if (profile.parentElement !== footer) footer.prepend(profile)
-        continue
+    const current = layout()
+    const links = new Map([...currentLinks()].map(([id, item]) => [id, item.element]))
+    // Keep Settings and Logout reachable when the profile's whole group is hidden.
+    const actionsOnly = current.rows.some(row => row.kind === 'group' && row.links.some(member =>
+      member.id === profileId && (!row.shown || ('shown' in member && !member.shown))))
+    profile.toggleAttribute('data-actions-only', actionsOnly)
+    if (actionsOnly) {
+      links.delete(profileId)
+      if (profile.parentElement !== footer) footer.prepend(profile)
+    }
+    const ordered: HTMLElement[] = []
+    for (const row of current.rows) {
+      if (row.kind === 'group') {
+        ordered.push(groups.render(row, links, expansion.expanded(row), Boolean(sidebarSave)))
+      } else if (row.kind === 'divider') {
+        ordered.push(sidebarDividerElement(row.id))
+      } else {
+        const element = links.get(row.id)
+        if (!element) continue
+        element.hidden = row.id !== profileId && !row.shown
+        if (element === profile && row === current.rows.at(-1)) {
+          if (profile.parentElement !== footer) footer.prepend(profile)
+        } else ordered.push(element)
       }
-      nav.append(item.element)
-      if (!isSection(item)) item.element.hidden = !item.shown
-      if (item.element === admin) admin.hidden = !item.shown || !adminAllowed
-      if (item.element === group) group.hidden = !item.shown
     }
-    adminHeaders.forEach(element => { element.hidden = !headerShown(adminHeaderId) })
-    const showPluginsHeader = headerShown(pluginsHeaderId)
-    pluginDivider.hidden = !showPluginsHeader
-    pinned.replaceChildren()
-    extra.replaceChildren()
-    for (const plugin of arrangeSidebarItems(plugins, preferences.plugins)) {
-      if (isPromoted(plugin.id)) continue
-      plugin.element.hidden = false
-      if (plugin.shown) (plugin.pinned || !canPin() ? pinned : extra).append(plugin.element)
-      else plugin.element.remove()
-    }
-    const extraCount = extra.childElementCount
-    group.hidden ||= !pinned.childElementCount && !extraCount
-    heading.hidden = !extraCount
-    title.hidden = !showPluginsHeader || Boolean(extraCount)
-    count.textContent = String(extraCount)
-    if (extraCount) extra.append(settingsLink)
-    renderDisclosure()
-    if (wasFocused && document.activeElement !== focused) {
+    const ids = new Set(current.rows.map(row => row.id))
+    groups.prune(ids)
+    const groupDividers = new Set(current.rows.flatMap(row =>
+      row.kind === 'group' ? row.links.filter(item => 'kind' in item).map(item => item.id) : []))
+    for (const id of dividers.keys()) if (!ids.has(id) && !groupDividers.has(id)) dividers.delete(id)
+    orderSidebarChildren(nav, ordered)
+    highlightActiveNav()
+    updateDensity(current.compact)
+    const stillInSidebar = document.activeElement instanceof HTMLElement
+      && (nav.contains(document.activeElement) || profile.contains(document.activeElement))
+      && document.activeElement.getClientRects().length
+    if (wasFocused && !stillInSidebar) {
       const next = focused.getClientRects().length ? focused
-        : [heading, ...nav.querySelectorAll<HTMLElement>('a[href]')].find(item => item.getClientRects().length)
+        : Array.from(nav.querySelectorAll<HTMLElement>('button:not(:disabled), a[href]')).find(item => item.getClientRects().length)
           ?? document.getElementById('sidebar-toggle')
       next?.focus({ preventScroll: true })
     }
@@ -421,25 +398,27 @@ export function setupSidebar(highlightActiveNav: () => void) {
   })
 
   function restoreSavedLayout() {
-    savedSidebar = account?.sidebar ?? null
-    preferences = savedSidebar ?? defaultSidebarPreferences()
-    if (draftExpansion !== undefined || preferences.remember) expanded = account?.expanded ?? false
-    draftExpansion = undefined
+    baseline = account ?? { sidebar: null, expanded: null }
+    draftLayout = null
+    expansion.clear()
+  }
+
+  function hasNewerLayout(result: AccountSidebarPreferences) {
+    return JSON.stringify([baseline.sidebar, baseline.layout ?? null]) !== JSON.stringify([result.sidebar, result.layout ?? null])
   }
 
   function applyAccount(result: AccountSidebarPreferences) {
     account = result
     if (!changingTheme) applyTheme(result.theme ?? 'brand')
-    if (!dirty() && JSON.stringify(savedSidebar) !== JSON.stringify(result.sidebar)) {
-      savedSidebar = result.sidebar
-      preferences = savedSidebar ?? defaultSidebarPreferences()
-      if (!pendingWrites && preferences.remember && result.expanded !== null) expanded = result.expanded
-      renderNav()
+    if (!hasNewerLayout(result)) {
+      if (settings) settings.receiveExpansion(result)
+      else baseline = result
+    } else if (!dirty() && !settings?.editingName()) {
+      restoreSavedLayout()
+      settings?.remoteChange()
       settings?.render()
-    } else if (!pendingWrites && preferences.remember && draftExpansion === undefined && result.expanded !== null && expanded !== result.expanded) {
-      expanded = result.expanded
-      renderDisclosure()
     }
+    renderNav()
   }
 
   async function refreshAccount() {
@@ -463,464 +442,773 @@ export function setupSidebar(highlightActiveNav: () => void) {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) void refreshAccount() })
 
   function setupSettings(settingsForm: HTMLFormElement) {
-    const listeners = new AbortController()
-    const navigation = document.querySelector<HTMLUListElement>('#sidebar-navigation-order')!
-    const pluginList = document.querySelector<HTMLUListElement>('#sidebar-plugins-order')!
+    const list = settingsForm.querySelector<HTMLUListElement>('#sidebar-navigation-order')!
     const lists = settingsForm.querySelector<HTMLElement>('.sidebar-settings-lists')!
     const toolbar = settingsForm.querySelector<HTMLElement>('.sidebar-settings-toolbar')!
     const toolbarObserver = new IntersectionObserver(([start]) => {
       toolbar.toggleAttribute('data-stuck', start.boundingClientRect.bottom <= 0)
     })
     toolbarObserver.observe(settingsForm.querySelector('.sidebar-settings-start')!)
-    const reset = toolbar.querySelector<HTMLButtonElement>('#sidebar-reset')!
-    const revert = settingsForm.querySelector<HTMLButtonElement>('#sidebar-revert')!
-    const rowTemplate = document.querySelector<HTMLTemplateElement>('#sidebar-settings-row')!
-    const optionTemplate = document.querySelector<HTMLTemplateElement>('#sidebar-placement-option')!
-    const status = document.getElementById('sidebar-settings-status')!
+    // Large text can leave too little room to edit below a sticky toolbar.
+    const fitToolbar = () => { toolbar.toggleAttribute('data-scrolls', toolbar.offsetHeight > innerHeight / 2) }
+    const toolbarSize = new ResizeObserver(fitToolbar)
+    toolbarSize.observe(toolbar)
+    window.addEventListener('resize', fitToolbar)
+    lists.addEventListener('focusin', event => {
+      const control = event.target
+      if (!(control instanceof HTMLElement) || !control.matches(':focus-visible') || control.matches('.sidebar-reorder')) return
+      const bounds = control.getBoundingClientRect()
+      const top = Math.max(0, toolbar.getBoundingClientRect().bottom) + 6
+      if (bounds.top < top || bounds.bottom > innerHeight - 6) {
+        window.scrollBy({ top: bounds.top - (top + innerHeight - bounds.height) / 2, behavior: 'instant' })
+      }
+    })
+    const layouts = settingsForm.querySelector<HTMLButtonElement>('#sidebar-layouts')!
+    const undo = settingsForm.querySelector<HTMLButtonElement>('#sidebar-undo')!
+    const redo = settingsForm.querySelector<HTMLButtonElement>('#sidebar-redo')!
     const save = settingsForm.querySelector<HTMLButtonElement>('[type="submit"]')!
-    const hover = settingsForm.querySelector<HTMLInputElement>('[name="hover"]')!
-    const remember = settingsForm.querySelector<HTMLInputElement>('[name="remember"]')!
-    const compact = settingsForm.querySelector<HTMLInputElement>('[value="compact"]')!
-    const comfortable = settingsForm.querySelector<HTMLInputElement>('[value="comfortable"]')!
-    const auto = settingsForm.querySelector<HTMLInputElement>('[value="auto"]')!
-    let dropTarget: HTMLElement | null = null
-    let drag: { row: HTMLElement; y: number; pointerId: number; moved: boolean } | null = null
-    save.disabled = true
-
-    function updateRow(row: HTMLElement, item: SidebarLink & { shown: boolean; pinned?: boolean }) {
-      const show = row.querySelector<HTMLInputElement>('.sidebar-show input')
-      if (show) {
-        show.checked = item.shown
-        show.disabled = Boolean(item.pluginKey)
-      }
-      const pin = row.querySelector<HTMLInputElement>('.sidebar-pin input')
-      if (pin) {
-        const promoted = isPromoted(item.id)
-        pin.checked = item.pinned !== false
-        pin.disabled = !item.shown || promoted || !canPin()
-        row.querySelector<HTMLInputElement>('[data-promote]')!.checked = promoted
-      }
-      const header = row.querySelector<HTMLInputElement>('[data-header-id]')
-      if (header) header.checked = headerShown(header.dataset.headerId!)
+    const status = settingsForm.querySelector<HTMLElement>('#sidebar-settings-status')!
+    const moveStatus = settingsForm.querySelector<HTMLElement>('#sidebar-move-status')!
+    function setStatus(message: string, error = false) {
+      status.toggleAttribute('data-error', error)
+      if (status.textContent !== message) status.textContent = message
     }
+    const template = document.querySelector<HTMLTemplateElement>('#sidebar-settings-row')!
+    const renameControl = document.querySelector<HTMLTemplateElement>('#sidebar-editor-rename-control')!
+    const identity = profile.querySelector<HTMLElement>('.hide-collapsed')!
+    const profileObserver = new MutationObserver(() => {
+      list.querySelector('.sidebar-editor-identity')?.replaceWith(copyProfileIdentity())
+    })
+    profileObserver.observe(identity, { subtree: true, childList: true, characterData: true, attributes: true })
+    let openingAccount: AccountSidebarPreferences | null = null
+    let externalChange = false
+    let restoringOpening = false
+    let source: string | null = null
+    let savedSource: string | null = null
+    let renaming: string | undefined
+    let replacingRows = false
+    let drag: { row: HTMLElement; id: number; y: number } | undefined
+    type Placement = { row: HTMLElement; position: 'before' | 'after' | 'inside' | 'inside-end' }
+    let dropTarget: Placement | undefined
 
-    function addOption(parent: HTMLElement, label: string, accessibleLabel: string) {
-      const option = optionTemplate.content.firstElementChild!.cloneNode(true) as HTMLLabelElement
-      option.querySelector('span')!.textContent = label
-      const input = option.querySelector('input')!
-      input.setAttribute('aria-label', accessibleLabel)
-      parent.append(option)
-      return input
-    }
+    const sameLayout = (a: SidebarLayout, b: SidebarLayout) =>
+      a.compact === b.compact && JSON.stringify(a.rows) === JSON.stringify(b.rows)
 
-    function renderPreviews() {
-      for (const source of [group, admin, profile, colorMode]) {
-        const id = source === admin ? '/admin' : source.id
-        const row = navigation.querySelector(`[data-id="${id}"]`)
-        const target = row?.querySelector('.sidebar-block-preview')
-        if (!row || !target) continue
-        const block = source.cloneNode(true) as HTMLElement
-        block.removeAttribute('id')
-        block.hidden = false
-        block.classList.remove('hide-collapsed', 'invisible')
-        block.querySelectorAll('[id]').forEach(element => element.removeAttribute('id'))
-        block.querySelectorAll('.hide-collapsed').forEach(element => element.classList.remove('hide-collapsed'))
-        if (source === group) {
-          const empty = heading.hidden && !pinned.childElementCount
-          row.toggleAttribute('data-empty-plugin-group', empty)
-          for (const input of row.querySelectorAll<HTMLInputElement>('.sidebar-row-visibility input')) {
-            if (empty && document.activeElement === input) {
-              row.querySelector<HTMLButtonElement>('[data-step]:enabled')?.focus({ preventScroll: true })
-            }
-            input.disabled = empty
-          }
-          if (empty && title.hidden) block.textContent = t('nav.plugins')
-        }
-        target.replaceChildren(block)
+    function labelRowActions(row: Element, name: string) {
+      const label = (key: string) => t(key).replace('{name}', () => name)
+      for (const arrow of row.querySelectorAll<HTMLButtonElement>('[data-step]')) {
+        arrow.title = t(arrow.dataset.step === '1' ? 'settings.sidebarMoveDown' : 'settings.sidebarMoveUp')
+        arrow.setAttribute('aria-label', `${name}, ${arrow.title}`)
+      }
+      row.querySelector('.sidebar-reorder')!.setAttribute('aria-label', label('settings.sidebarReorder'))
+      const visibility = row.querySelector<HTMLButtonElement>('.sidebar-visibility')!
+      const titleOnly = visibility.dataset.action === 'show_header'
+      const visibilityLabel = label(titleOnly ? 'settings.sidebarShowNamedHeader' : 'settings.sidebarShowItem')
+      visibility.setAttribute('aria-label', visibilityLabel)
+      visibility.title = titleOnly
+        ? t(visibility.getAttribute('aria-pressed') === 'true' ? 'settings.sidebarHideTitle' : 'settings.sidebarShowTitle')
+        : visibilityLabel
+      const pencil = row.querySelector<HTMLButtonElement>('[data-action="rename"]')
+      if (pencil) {
+        pencil.title = label('settings.sidebarRenameHeader')
+        pencil.setAttribute('aria-label', pencil.title)
       }
     }
 
-    function makeRow(item: SidebarLink & { shown: boolean; pinned?: boolean }, isPlugin: boolean) {
-      const row = rowTemplate.content.firstElementChild!.cloneNode(true) as HTMLElement
-      row.dataset.id = item.id
-      const label = row.querySelector('.sidebar-item-label')!
-      if (item.element === group || item.element === admin || item.element === profile || item.element === colorMode) {
-        const block = document.createElement('div')
-        block.className = 'sidebar-block-preview'
-        block.inert = true
-        block.setAttribute('aria-hidden', 'true')
-        label.append(block)
-        row.setAttribute('aria-label', item.name)
-        if (item.element === group || item.element === admin) {
-          const show = row.querySelector('.sidebar-show')!
-          const visibility = document.createElement('div')
-          visibility.className = 'sidebar-row-visibility'
-          show.replaceWith(visibility)
-          const header = addOption(visibility, t('settings.sidebarShowHeader'),
-            t('settings.sidebarShowNamedHeader').replace('{name}', () => item.element === admin ? t('nav.admin') : t('nav.plugins')))
-          header.dataset.headerId = item.element === admin ? adminHeaderId : pluginsHeaderId
-          visibility.append(show)
-        }
-      } else {
-        if (isPlugin) label.append(sidebarPluginIcon(item.iconUrl))
-        else if (item.icon) label.append(item.icon.cloneNode(true))
-        label.append(item.name)
+    function labelGroupPins(group: HTMLElement, section: string) {
+      for (const pin of group.querySelectorAll<HTMLButtonElement>('[data-action="pinned"]:not([hidden])')) {
+        const name = pin.closest<HTMLElement>('li[data-name]')!.dataset.name!
+        const pinned = pin.getAttribute('aria-pressed') === 'true'
+        pin.title = t(pinned ? 'settings.sidebarUnpinTooltip' : 'settings.sidebarPinTooltip')
+          .replace(/\{(name|section)\}/g, (_, key) => key === 'name' ? name : section)
       }
-      const handle = row.querySelector<HTMLButtonElement>('.sidebar-reorder')!
-      handle.setAttribute('aria-label', t('settings.sidebarReorder').replace('{name}', () => item.name))
-      for (const button of row.querySelectorAll<HTMLButtonElement>('[data-step]')) {
-        const label = t(button.dataset.i18nAriaLabel!)
-        button.setAttribute('aria-label', label)
-        button.title = label
-      }
-      const show = row.querySelector<HTMLInputElement>('.sidebar-show input')!
-      if (item.element === profile) show.closest('label')!.remove()
-      else show.setAttribute('aria-label', t('settings.sidebarShowItem').replace('{name}', () => item.name))
-      const pin = row.querySelector<HTMLInputElement>('.sidebar-pin input')!
-      if (isPlugin) {
-        pin.setAttribute('aria-label', t('settings.sidebarPinItem').replace('{name}', () => item.name))
-        const pinLabel = pin.closest('label')!
-        const promotionLabel = pinLabel.cloneNode(true) as HTMLLabelElement
-        promotionLabel.className = 'sidebar-promote'
-        const promotion = promotionLabel.querySelector('input')!
-        promotion.setAttribute('aria-label', t('settings.sidebarPromoteItem').replace('{name}', () => item.name))
-        promotion.dataset.promote = item.id
-        pinLabel.before(promotionLabel)
-      } else {
-        pin.closest('label')!.remove()
-      }
-      updateRow(row, item)
-      return row
     }
 
-    function renderRows(
-      list: HTMLUListElement, arranged: (SidebarLink & { shown: boolean; pinned?: boolean })[], isPlugin: boolean,
-    ) {
+    function copyProfileIdentity() {
+      const copy = identity.cloneNode(true) as HTMLElement
+      copy.classList.replace('hide-collapsed', 'sidebar-editor-identity')
+      copy.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'))
+      return copy
+    }
+
+    function profilePreview() {
+      const preview = profile.cloneNode(false) as HTMLElement
+      preview.removeAttribute('id')
+      preview.classList.add('sidebar-editor-profile')
+      preview.setAttribute('role', 'group')
+      preview.setAttribute('aria-label', t('settings.sidebarProfilePreview'))
+      preview.title = t('settings.sidebarProfilePreview')
+      const actions = profile.querySelector<HTMLElement>('.sidebar-profile-actions')!.cloneNode(true) as HTMLElement
+      actions.setAttribute('aria-hidden', 'true')
+      actions.replaceChildren(...actions.querySelectorAll('svg'))
+      preview.append(copyProfileIdentity(), actions)
+      return preview
+    }
+
+    function render(scrollTop = window.scrollY) {
+      const current = layout()
+      const links = currentLinks()
+      const visibleGroups = current.rows.filter(row =>
+        row.kind === 'group' && (row.id !== adminGroupId || adminAllowed || row.links.some(item => 'kind' in item || links.has(item.id))))
       const focused = document.activeElement as HTMLElement | null
-      const focusedRow = list.contains(focused) ? focused?.closest<HTMLElement>('li') : null
-      const controls = 'button, input'
-      const controlIndex = focusedRow ? Array.from(focusedRow.querySelectorAll(controls)).indexOf(focused!) : -1
-      const existing = new Map(Array.from(list.querySelectorAll<HTMLElement>('li'), row => [row.dataset.id, row]))
-      const rows = arranged.map(item => {
-        const row = existing.get(item.id)
-        const identity = JSON.stringify([item.name, item.iconUrl])
-        if (row?.dataset.identity === identity) {
-          existing.delete(item.id)
-          updateRow(row, item)
-          return row
+      const focusedId = focused?.closest<HTMLElement>('li[data-id]')?.dataset.id
+      const focusAction = focused?.dataset.action ?? focused?.dataset.step
+      const editingName = focusAction === 'label' && focusedId === renaming && focused instanceof HTMLInputElement ? focused : null
+      const names = (id: string) => {
+        const item = links.get(id)
+        if (id === profileId) return t('settings.profile')
+        if (id === colorModeId) return t('theme.colorMode')
+        return item?.element.querySelector('[data-i18n]')?.textContent?.trim() || item?.name || ''
+      }
+      const checkbox = (parent: HTMLElement, field: string, label: string, checked: boolean) => {
+        const wrapper = document.createElement('label')
+        const input = document.createElement('input')
+        input.type = 'checkbox'
+        input.className = 'fm-checkbox'
+        input.dataset.action = field
+        input.checked = checked
+        wrapper.append(input, document.createTextNode(label))
+        parent.append(wrapper)
+        return input
+      }
+      function makeRow(row: SidebarRow, parent?: SidebarLayoutGroup) {
+        const item = template.content.firstElementChild!.cloneNode(true) as HTMLLIElement
+        item.dataset.id = row.id
+        item.dataset.kind = row.kind
+        if (parent) item.dataset.parent = parent.id
+        if ('shown' in row && !row.shown && row.id !== profileId) item.dataset.sidebarHidden = ''
+        const name = row.kind === 'group' ? groupLabel(row)
+          : row.kind === 'divider' ? t('settings.sidebarDivider') : names(row.id)
+        item.dataset.name = name
+        // iOS browser sheets can pan even with touch-action: none. Claim only the grip's touch.
+        item.querySelector('.sidebar-reorder')!.addEventListener('touchstart', event => event.preventDefault(), { passive: false })
+        const label = item.querySelector('.sidebar-item-label')!
+        const controls = item.querySelector<HTMLElement>('.sidebar-item-controls')!
+        if (row.kind === 'group') {
+          const title = document.createElement('span')
+          title.className = 'sidebar-plugin-label sidebar-editor-title'
+          title.toggleAttribute('data-title-hidden', !row.show_header)
+          title.id = 'sidebar-editor-heading-' + row.id
+          title.textContent = name
+          label.append(title)
+
+          const options = document.createElement('div')
+          options.className = 'sidebar-header-options'
+          options.setAttribute('role', 'group')
+          options.setAttribute('aria-labelledby', title.id)
+          if (row.show_header) checkbox(options, 'caret', t('settings.sidebarCollapsible'), row.caret)
+          const toggle = document.createElement('button')
+          toggle.type = 'button'
+          toggle.dataset.action = 'shown'
+          toggle.textContent = t(row.shown ? 'settings.sidebarHideGroup' : 'settings.sidebarShowGroup')
+          options.append(toggle)
+          controls.before(options)
+          if (row.id.startsWith('group/')) {
+            const input = document.createElement('input')
+            input.className = 'fm-input sidebar-editor-name'
+            input.type = 'text'
+            input.dataset.action = 'label'
+            input.maxLength = 80
+            input.value = row.label ?? ''
+            input.setAttribute('aria-label', t('settings.sidebarHeaderName'))
+            const pencil = renameControl.content.firstElementChild!.cloneNode(true) as HTMLButtonElement
+            title.hidden = pencil.hidden = renaming === row.id
+            input.hidden = !title.hidden
+            label.append(pencil, input)
+          }
+        } else if (row.kind === 'divider') {
+          const line = document.createElement('hr')
+          line.className = 'fm-divider sidebar-editor-divider'
+          line.setAttribute('aria-label', name)
+          label.append(line)
+        } else if (row.id === profileId) {
+          label.append(profilePreview())
+        } else if (row.id === colorModeId) {
+          const picker = links.get(row.id)!.element.cloneNode(true) as HTMLElement
+          picker.removeAttribute('id')
+          picker.hidden = false
+          picker.inert = true
+          picker.classList.add('sidebar-editor-theme')
+          label.append(picker)
+        } else {
+          const link = links.get(row.id)
+          const icon = link?.iconUrl
+            ? sidebarPluginIcon(link.iconUrl)
+            : link?.element.querySelector('.fm-nav-icon')?.cloneNode(true)
+          if (icon) label.append(icon)
+          label.append(name)
         }
-        const replacement = makeRow(item, isPlugin)
-        replacement.dataset.identity = identity
-        return replacement
-      })
-      for (const row of existing.values()) row.remove()
-      rows.forEach((row, index) => {
-        const current = list.children.item(index)
-        if (row !== current) list.insertBefore(row, current)
-      })
-      updateMoveButtons()
-      if (focusedRow && (document.activeElement !== focused || focused?.matches(':disabled'))) {
-        const row = rows.find(row => row.dataset.id === focusedRow.dataset.id)
-        const replacement = row?.querySelectorAll<HTMLElement>(controls)[controlIndex]
-        const fallback = list.closest('section')!.querySelector<HTMLElement>('h2')!
-        const next = replacement && !replacement.matches(':disabled') ? replacement : fallback
-        next.focus({ preventScroll: true })
+        if (row.kind !== 'divider' && row.id !== profileId) {
+          const visibility = item.querySelector<HTMLButtonElement>('.sidebar-visibility')!
+          visibility.hidden = false
+          visibility.dataset.action = row.kind === 'group' ? 'show_header' : 'shown'
+          visibility.setAttribute('aria-pressed', String(row.kind === 'group' ? row.show_header : row.shown))
+        }
+        labelRowActions(item, name)
+        if (row.kind === 'link' && parent?.show_header && parent.caret) {
+          const pin = controls.querySelector<HTMLButtonElement>('[data-action="pinned"]')!
+          pin.hidden = false
+          pin.setAttribute('aria-label', t('settings.sidebarPinItem').replace('{name}', () => name))
+          pin.setAttribute('aria-describedby', 'sidebar-pin-hint-' + parent.id)
+          const member = parent.links.find(item => item.id === row.id)
+          pin.setAttribute('aria-pressed', String(Boolean(member && 'pinned' in member && member.pinned)))
+        }
+        if (row.kind === 'divider' || row.id.startsWith('group/')) {
+          const remove = controls.querySelector<HTMLButtonElement>('[data-action="remove"]')!
+          remove.hidden = false
+          remove.title = t('settings.sidebarRemoveNamed').replace('{name}', () => name)
+          remove.setAttribute('aria-label', remove.title)
+        }
+        if (row.kind === 'group') {
+          if (row.show_header && row.caret) {
+            const content = document.createElement('div')
+            content.className = 'sidebar-editor-content'
+            content.setAttribute('role', 'group')
+            content.setAttribute('aria-labelledby', 'sidebar-editor-heading-' + row.id)
+            checkbox(content, 'hover', t('settings.sidebarGroupHover'), row.hover)
+            checkbox(content, 'remember', t('settings.sidebarGroupRemember'), row.remember)
+            const hint = document.createElement('p')
+            hint.className = 'fm-field-hint'
+            hint.id = 'sidebar-pin-hint-' + row.id
+            hint.textContent = t('settings.sidebarPinHint')
+            content.append(hint)
+            item.append(content)
+          }
+          const members = document.createElement('ul')
+          members.className = 'sidebar-settings-list sidebar-editor-members'
+          members.setAttribute('aria-labelledby', 'sidebar-editor-heading-' + row.id)
+          for (const member of row.links) {
+            if ('kind' in member) members.append(makeRow(member, row))
+            else if (links.has(member.id)) members.append(makeRow({ ...member, kind: 'link' }, row))
+          }
+          item.append(members)
+          labelGroupPins(item, name)
+          if (row.id === pluginsGroupId) {
+            const empty = document.createElement('p')
+            empty.id = 'sidebar-plugins-empty'
+            empty.setAttribute('role', 'status')
+            empty.className = 'fm-field-hint'
+            item.append(empty)
+          }
+        }
+        return item
+      }
+      const rows = current.rows.filter(row => row.kind === 'divider'
+        || row.kind === 'group' && visibleGroups.includes(row) || row.kind === 'link' && links.has(row.id)).map(row => makeRow(row))
+      // Preserve the visible space when hiding title options near the bottom of the list.
+      const bounds = lists.getBoundingClientRect()
+      lists.style.minHeight = scrollTop && bounds.top < innerHeight
+        ? Math.min(bounds.height, innerHeight - bounds.top) + 'px' : ''
+      // Removing the focused input can fire focusout before its replacement is mounted.
+      replacingRows = true
+      list.replaceChildren(...rows)
+      replacingRows = false
+      // WebKit can reset the page scroll while replacing the tapped row.
+      if (window.scrollY !== scrollTop) window.scrollTo({ top: scrollTop, behavior: 'instant' })
+      for (const row of list.querySelectorAll<HTMLElement>('li[data-id]')) {
+        row.querySelector<HTMLButtonElement>('[data-step="-1"]')!.disabled = !stepTarget(row, false)
+        row.querySelector<HTMLButtonElement>('[data-step="1"]')!.disabled = !stepTarget(row, true)
+      }
+      settingsForm.querySelector<HTMLInputElement>('[value="' + (current.compact === null ? 'auto' : current.compact ? 'compact' : 'comfortable') + '"]')!.checked = true
+      setPluginsStatus(pluginStatus)
+      if (focusedId && focusAction) {
+        const row = list.querySelector<HTMLElement>('li[data-id="' + CSS.escape(focusedId) + '"]')
+        const controls = row?.querySelectorAll<HTMLElement>(
+          ':scope > .sidebar-settings-row :is([data-action], [data-step]), :scope > .sidebar-editor-content [data-action]',
+        )
+        const control = Array.from(controls ?? [])
+          .find(candidate => (candidate.dataset.action ?? candidate.dataset.step) === focusAction && !candidate.matches(':disabled, [hidden]'))
+        if (editingName && control instanceof HTMLInputElement) {
+          control.value = editingName.value
+          control.setSelectionRange(editingName.selectionStart, editingName.selectionEnd, editingName.selectionDirection ?? undefined)
+        }
+        ;(control ?? row?.querySelector<HTMLElement>(':scope > .sidebar-settings-row [data-step]:enabled') ?? settingsForm.querySelector<HTMLElement>('#sidebar-navigation-title'))
+          ?.focus({ preventScroll: true })
       }
     }
 
-    function renderPlugins() {
-      renderRows(pluginList, arrangeSidebarItems(plugins, preferences.plugins), true)
+    // History belongs to this visit. Personal presets contain only the layout.
+    function snapshot() {
+      const current = layout()
+      return { layout: current, expansion: expansion.snapshot(current), source, restoringOpening }
+    }
+    const edits = createEditHistory(snapshot())
+
+    function refreshControls() {
+      const busy = !openingAccount || lists.inert
+      save.disabled = busy || !dirty()
+      layouts.disabled = busy
+      undo.disabled = busy || !edits.canUndo()
+      redo.disabled = busy || !edits.canRedo()
     }
 
-    function renderNavigation() {
-      renderRows(navigation, arrangedNavigation(adminAllowed), false)
-      renderPreviews()
+    function resetHistory() {
+      source = savedSource = null
+      restoringOpening = false
+      edits.reset(snapshot())
+      refreshControls()
     }
 
-    function render() {
-      renderNavigation()
-      renderPlugins()
-      hover.checked = preferences.hover
-      remember.checked = preferences.remember
-      compact.checked = preferences.compact === true
-      comfortable.checked = preferences.compact === false
-      auto.checked = preferences.compact === null
-    }
-
-    function readRows(list: HTMLUListElement) {
-      return Array.from(list.querySelectorAll<HTMLElement>('li')).map(row => {
-        const shown = row.querySelector<HTMLInputElement>('.sidebar-show input')?.checked ?? true
-        const pin = row.querySelector<HTMLInputElement>('.sidebar-pin input')
-        if (pin) pin.disabled = !shown || isPromoted(row.dataset.id!) || !canPin()
-        return { id: row.dataset.id!, shown, ...(pin && { pinned: pin.checked }) }
-      })
-    }
-
-    function layoutSnapshot(layout: SidebarPreferences) {
-      const navigationRows = arrangedNavigation(adminAllowed, layout).map(({ id, shown }) => ({ id, shown }))
-      for (const id of adminAllowed ? [pluginsHeaderId, adminHeaderId] : [pluginsHeaderId]) {
-        navigationRows.push({ id, shown: headerShown(id, layout) })
-      }
-      const pluginRows = arrangeSidebarItems(plugins, layout.plugins).map(({ id, shown, pinned }) => ({ id, shown, pinned }))
-      return JSON.stringify([
-        layout.compact, layout.hover, layout.remember,
-        mergeSidebarOrder(layout.navigation, navigationRows, sidebarNavigationLimit).map(({ id, shown }) => [id, shown]),
-        mergeSidebarOrder(layout.plugins, pluginRows, sidebarPluginLimit).map(({ id, shown, pinned }) => [id, shown, pinned !== false]),
-      ])
-    }
-
-    function updateDraftState() {
-      const expansionChanged = preferences.remember && draftExpansion !== undefined
-        && (savingExpansion || draftExpansion !== (account?.expanded ?? false))
-      const changed = expansionChanged || layoutSnapshot(preferences) !== layoutSnapshot(savedSidebar ?? defaultSidebarPreferences())
-      settingsForm.toggleAttribute('data-dirty', changed)
-      save.disabled = revert.disabled = !changed
-      status.textContent = changed ? t('settings.sidebarUnsaved') : ''
+    function updateDraft(next: SidebarLayout, redraw = true, record = true) {
+      const scrollTop = window.scrollY
+      const changed = !sameLayout(next, savedLayout()) || expansion.changed(next, baseline)
+      draftLayout = changed ? next : null
       if (!changed) {
-        const currentExpansion = expanded
+        restoringOpening = false
+        const remote = account && hasNewerLayout(account)
         restoreSavedLayout()
-        if (savingExpansion || !preferences.remember) expanded = currentExpansion
-        renderNav()
-        render()
+        if (remote) settings?.remoteChange()
       }
-      return changed
+      settingsForm.toggleAttribute('data-dirty', changed)
+      if (record) edits.push(snapshot())
+      refreshControls()
+      setStatus(changed ? t('settings.sidebarUnsaved') : '')
+      renderNav()
+      if (redraw) render(scrollTop)
     }
 
-    function applyDraft() {
-      const navigationRows = readRows(navigation)
-      navigation.querySelectorAll<HTMLInputElement>('[data-header-id]').forEach(input => {
-        navigationRows.push({ id: input.dataset.headerId!, shown: input.checked })
+    function canGroup(row: HTMLElement) {
+      return row.dataset.kind !== 'group'
+    }
+
+    function stepTarget(row: HTMLElement, down: boolean): Placement | undefined {
+      const sibling = (down ? row.nextElementSibling : row.previousElementSibling) as HTMLElement | null
+      if (sibling) {
+        const position = canGroup(row) && sibling.dataset.kind === 'group'
+          ? down ? 'inside' : 'inside-end'
+          : down ? 'after' : 'before'
+        return { row: sibling, position }
+      }
+      const group = row.parentElement?.closest<HTMLElement>('li[data-kind="group"]')
+      if (group) return { row: group, position: down ? 'after' : 'before' }
+    }
+
+    function reorder(from: HTMLElement, { row: target, position }: Placement) {
+      const current = layout()
+      const id = from.dataset.id!
+      const targetId = target.dataset.id!
+      const after = position === 'after'
+      if (canGroup(from)) {
+        const inside = position === 'inside' || position === 'inside-end'
+        const group = inside ? targetId : target.dataset.parent ?? null
+        const place = inside ? position === 'inside' ? 'start' : undefined : { id: targetId, after }
+        updateDraft(moveSidebarItem(current, id, group, place))
+      } else {
+        const source = current.rows.findIndex(row => row.id === id)
+        if (source === -1 || target.dataset.parent) return
+        const [row] = current.rows.splice(source, 1)
+        const anchor = current.rows.findIndex(row => row.id === targetId)
+        if (anchor === -1) return
+        current.rows.splice(anchor + Number(after), 0, row)
+        updateDraft(current)
+      }
+      const moved = list.querySelector<HTMLElement>('li[data-id="' + CSS.escape(id) + '"]')
+      if (!moved) return
+      const siblings = moved.parentElement!
+      const group = siblings.closest<HTMLElement>('li[data-kind="group"]')
+      moveStatus.textContent = t('settings.sidebarMoved', {
+        position: Array.from(siblings.children).indexOf(moved) + 1,
+        total: siblings.childElementCount,
+      }).replace(/\{(name|group)\}/g, key => key === '{name}' ? moved.dataset.name!
+        : group?.dataset.name ?? t('settings.sidebarNavigation'))
+    }
+
+    function positionDragLabel(row: HTMLElement, event: PointerEvent) {
+      if (event.pointerType !== 'touch') return
+      row.style.setProperty('--drag-x', event.clientX + 'px')
+      row.style.setProperty('--drag-y', event.clientY + 'px')
+    }
+    list.addEventListener('pointerdown', event => {
+      const handle = (event.target as Element).closest<HTMLElement>('.sidebar-reorder')
+      if (!handle || event.button !== 0 || !event.isPrimary) return
+      // Touch can leave focus on a previous move button, pulling the page back to it on drop.
+      handle.focus({ preventScroll: true })
+      const row = handle.closest<HTMLElement>('li[data-id]')!
+      drag = { row, id: event.pointerId, y: event.clientY }
+      row.dataset.dragging = event.pointerType
+      positionDragLabel(row, event)
+      handle.setPointerCapture(event.pointerId)
+    })
+    function dragTarget(event: PointerEvent, source: HTMLElement): Placement | undefined {
+      const row = document.elementFromPoint(event.clientX, event.clientY)
+        ?.closest('.sidebar-settings-row')?.closest<HTMLElement>('li[data-id]')
+      if (!row || row === source || !list.contains(row)) return
+      const groupable = canGroup(source)
+      if (!groupable && row.dataset.parent) return
+      const bounds = row.firstElementChild!.getBoundingClientRect()
+      const offset = (event.clientY - bounds.top) / bounds.height
+      const position = groupable && row.dataset.kind === 'group' && offset >= .25
+        ? 'inside' : offset > .5 ? 'after' : 'before'
+      return { row, position }
+    }
+    let scrollFrame = 0
+    function clearDrag() {
+      cancelAnimationFrame(scrollFrame)
+      drag?.row.removeAttribute('data-dragging')
+      drag?.row.style.removeProperty('--drag-x')
+      drag?.row.style.removeProperty('--drag-y')
+      dropTarget?.row.removeAttribute('data-drop-target')
+      drag = dropTarget = undefined
+    }
+    function trackDrag(event: PointerEvent) {
+      if (!drag || event.pointerId !== drag.id) return
+      cancelAnimationFrame(scrollFrame)
+      positionDragLabel(drag.row, event)
+      dropTarget?.row.removeAttribute('data-drop-target')
+      const distance = event.clientY - drag.y
+      if (Math.abs(distance) <= 6) {
+        dropTarget = undefined
+        return
+      }
+      dropTarget = dragTarget(event, drag.row)
+      if (dropTarget) dropTarget.row.dataset.dropTarget = dropTarget.position
+      // A grip can start inside an edge zone. Scroll only after dragging toward that edge.
+      const touch = event.pointerType === 'touch'
+      const threshold = touch ? 44 : 6
+      const speed = touch ? 5 : 16
+      const step = distance < -threshold && event.clientY < Math.max(0, toolbar.getBoundingClientRect().bottom) + 24 ? -speed
+        : distance > threshold && event.clientY > innerHeight - (touch ? 32 : 64) ? speed : 0
+      if (step) scrollFrame = requestAnimationFrame(() => {
+        const before = window.scrollY
+        window.scrollBy(0, step)
+        if (window.scrollY !== before) trackDrag(event)
       })
-      const pluginRows = readRows(pluginList)
-      preferences = {
-        navigation: mergeSidebarOrder(preferences.navigation, navigationRows, sidebarNavigationLimit),
-        plugins: mergeSidebarOrder(preferences.plugins, pluginRows, sidebarPluginLimit),
-        compact: auto.checked ? null : compact.checked, hover: hover.checked, remember: remember.checked,
-        showColorMode: navigationRows.find(row => row.id === colorModeId)!.shown,
-      }
-      if (updateDraftState()) {
-        renderNav()
-        renderPlugins()
+    }
+    list.addEventListener('pointermove', trackDrag)
+    list.addEventListener('pointerup', event => {
+      if (!drag || event.pointerId !== drag.id) return
+      const { row, y } = drag
+      const target = Math.abs(event.clientY - y) > 6 ? dragTarget(event, row) : undefined
+      clearDrag()
+      if (target) reorder(row, target)
+    })
+    list.addEventListener('lostpointercapture', clearDrag)
+    list.addEventListener('pointercancel', clearDrag)
+    settingsForm.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && drag) clearDrag()
+    })
+
+    function toggleRename(item: HTMLElement, editing: boolean) {
+      const input = item.querySelector<HTMLInputElement>('[data-action="label"]')!
+      const title = item.querySelector<HTMLElement>('.sidebar-editor-title')!
+      const pencil = item.querySelector<HTMLButtonElement>('[data-action="rename"]')!
+      renaming = editing ? item.dataset.id : undefined
+      title.hidden = pencil.hidden = editing
+      input.hidden = !editing
+      if (editing) {
+        input.focus()
+        input.select()
       }
     }
 
-    function updateMoveButtons() {
-      for (const row of settingsForm.querySelectorAll('.sidebar-settings-item')) {
-        row.querySelector<HTMLButtonElement>('[data-step="-1"]')!.disabled = !row.previousElementSibling
-        row.querySelector<HTMLButtonElement>('[data-step="1"]')!.disabled = !row.nextElementSibling
-      }
+    function finishRename(input: HTMLInputElement, cancel: boolean) {
+      const item = input.closest<HTMLElement>('li[data-id]')!
+      const current = layout()
+      const row = current.rows.find(entry => entry.kind === 'group' && entry.id === item.dataset.id)
+      toggleRename(item, false)
+      if (row?.kind !== 'group') return
+      const value = (!cancel && input.value.trim()) || row.label || ''
+      input.value = value
+      if (value === row.label) return
+      row.label = value
+      item.dataset.name = value
+      item.querySelector<HTMLElement>('.sidebar-editor-title')!.textContent = value
+      labelRowActions(item.firstElementChild!, value)
+      labelGroupPins(item, value)
+      const remove = item.querySelector<HTMLButtonElement>('[data-action="remove"]')!
+      remove.title = t('settings.sidebarRemoveNamed').replace('{name}', () => value)
+      remove.setAttribute('aria-label', remove.title)
+      updateDraft(current, false)
     }
 
-    function move(row: Element, target: Element, after: boolean) {
-      if (after) target.after(row)
-      else target.before(row)
-      applyDraft()
-      updateMoveButtons()
+    list.addEventListener('focusout', event => {
+      const input = event.target
+      if (!replacingRows && input instanceof HTMLInputElement && input.dataset.action === 'label' && !input.hidden) finishRename(input, false)
+    })
+
+    list.addEventListener('keydown', event => {
+      const input = event.target
+      if (!(input instanceof HTMLInputElement) || input.dataset.action !== 'label' || event.isComposing) return
+      if (event.key !== 'Enter' && event.key !== 'Escape') return
+      event.preventDefault()
+      const id = input.closest<HTMLElement>('li[data-id]')!.dataset.id!
+      finishRename(input, event.key === 'Escape')
+      render()
+      list.querySelector<HTMLElement>('li[data-id="' + CSS.escape(id) + '"] [data-action="rename"]')?.focus()
+    })
+
+    function editedRow(current: SidebarLayout, item: HTMLElement) {
+      const parent = current.rows.find(row => row.kind === 'group' && row.id === item.dataset.parent)
+      const id = item.dataset.id
+      return parent?.kind === 'group' ? parent.links.find(link => link.id === id) : current.rows.find(row => row.id === id)
     }
 
     settingsForm.addEventListener('change', event => {
       const input = event.target as HTMLInputElement
-      if (input.dataset.promote) {
-        const id = promotionId(input.dataset.promote)
-        const order = mergeSidebarOrder(preferences.navigation, readRows(navigation)).filter(row => row.id !== id)
-        if (input.checked) {
-          const profileIndex = order.findIndex(item => item.id === profile.id)
-          const index = profile.parentElement === footer && profileIndex !== -1 ? profileIndex : order.length
-          order.splice(index, 0, { id, shown: true })
-        }
-        preferences = { ...preferences, navigation: order }
-        renderNavigation()
-        renderPlugins()
+      if (input.dataset.action === 'label') return
+      const current = layout()
+      if (input.name === 'density') {
+        current.compact = input.value === 'auto' ? null : input.value === 'compact'
+        updateDraft(current)
+        return
       }
-      applyDraft()
-      if (input.matches('#sidebar-plugins-order .sidebar-show input') && isPromoted(input.closest('li')!.dataset.id!)) {
-        renderNavigation()
+      const item = input.closest<HTMLElement>('li[data-id]')
+      if (!item) return
+      const id = item.dataset.id!
+      const field = input.dataset.action
+      const row = editedRow(current, item)
+      if (!row || !('kind' in row) || row.kind !== 'group') return
+      if (field !== 'caret' && field !== 'hover' && field !== 'remember') return
+      if (field === 'caret' && input.checked) {
+        const saved = savedLayout().rows.find(entry => entry.id === id)
+        if (saved?.kind === 'group' && !saved.caret) expansion.enableCaret(id)
       }
+      row[field] = input.checked
+      updateDraft(current)
     })
+
     settingsForm.addEventListener('click', event => {
       const button = (event.target as Element).closest<HTMLButtonElement>('button')
       if (!button) return
-      if (button.dataset.step) {
-        const row = button.closest('li')!
-        const after = button.dataset.step === '1'
-        const target = after ? row.nextElementSibling : row.previousElementSibling
-        if (target) {
-          move(row, target, after)
-          const focus = button.disabled ? row.querySelector<HTMLButtonElement>('[data-step]:not(:disabled)') : button
-          focus?.focus({ preventScroll: true })
+      const item = button.closest<HTMLElement>('li[data-id]')
+      const action = button.dataset.action
+      if (item && (action === 'shown' || action === 'show_header' || action === 'pinned')) {
+        const current = layout()
+        const row = editedRow(current, item)
+        if (row && action in row) {
+          if (action === 'shown' && 'shown' in row) row.shown = !row.shown
+          if (action === 'show_header' && 'show_header' in row) row.show_header = !row.show_header
+          if (action === 'pinned' && 'pinned' in row) row.pinned = !row.pinned
+          updateDraft(current)
         }
-      } else if (button.matches('[role="tab"]')) {
-        selectSectionTab(button)
+        return
+      }
+      if (button.dataset.step && item) {
+        const target = stepTarget(item, button.dataset.step === '1')
+        if (!target) return
+        reorder(item, target)
+      } else if (action === 'rename' && item) {
+        toggleRename(item, true)
+      } else if (button.dataset.action === 'remove' && item) {
+        const current = layout()
+        const id = item.dataset.id!
+        if (item.dataset.kind === 'group') {
+          updateDraft(removeSidebarGroup(current, id))
+        } else {
+          const parent = current.rows.find(row => row.id === item.dataset.parent)
+          if (parent?.kind === 'group') parent.links = parent.links.filter(member => member.id !== id)
+          else current.rows = current.rows.filter(row => row.id !== id)
+          updateDraft(current)
+        }
+      } else if (button.dataset.action === 'add-header' || button.dataset.action === 'add-divider') {
+        const current = layout()
+        const header = button.dataset.action === 'add-header'
+        const token = Array.from(crypto.getRandomValues(new Uint32Array(4)), number => number.toString(16).padStart(8, '0')).join('')
+        const id = (header ? 'group/' : 'divider/') + token
+        const baseLabel = t('settings.sidebarNewGroup')
+        const labels = new Set(current.rows.filter(row => row.kind === 'group').map(groupLabel))
+        let label = baseLabel
+        for (let suffix = 2; labels.has(label); suffix++) label = baseLabel + ' ' + suffix
+        current.rows.unshift(header ? sidebarGroup(id, label) : { kind: 'divider', id })
+        if (!forSave(current)) {
+          setStatus(t('settings.sidebarLayoutLimit'), true)
+          return
+        }
+        updateDraft(current)
+        const row = list.querySelector<HTMLElement>('li[data-id="' + CSS.escape(id) + '"]')
+        if (header && row) toggleRename(row, true)
+        else row?.querySelector<HTMLElement>('[data-action="remove"]')?.focus()
       }
     })
 
-    const tablist = settingsForm.querySelector<HTMLElement>('[role="tablist"]')!
-    const tabs = Array.from(tablist.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
+    function restoreSnapshot(entry: ReturnType<typeof snapshot>) {
+      source = entry.source
+      restoringOpening = entry.restoringOpening
+      const next = resolveSidebarLayout(entry.layout, null, catalog())
+      expansion.restore(next, entry.expansion)
+      updateDraft(next, true, false)
+    }
 
-    function selectSectionTab(selected: HTMLButtonElement) {
-      for (const tab of tabs) {
-        tab.setAttribute('aria-selected', String(tab === selected))
-        tab.tabIndex = tab === selected ? 0 : -1
+    undo.onclick = () => restoreSnapshot(edits.undo())
+    redo.onclick = () => restoreSnapshot(edits.redo())
+    const shortcuts = new AbortController()
+    document.addEventListener('keydown', event => {
+      if (event.defaultPrevented || event.isComposing || event.altKey || !(event.ctrlKey || event.metaKey)
+        || event.key.toLowerCase() !== 'z' || document.querySelector('dialog[open]')
+        || event.target instanceof Element && event.target.closest('input:not([type="checkbox"], [type="radio"]), textarea, [contenteditable]')) return
+      const action = event.shiftKey ? redo : undo
+      if (!action.disabled && settingsForm.getClientRects().length) {
+        event.preventDefault()
+        presets.close(true)
+        action.click()
       }
-    }
+    }, { signal: shortcuts.signal })
 
-    settingsLink.addEventListener('click', event => {
-      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-      event.preventDefault()
-      closePreview()
-      selectSectionTab(tabs[1])
-      if (settingsForm.closest('main')?.inert) document.getElementById('sidebar-toggle')?.click()
-      document.getElementById('sidebar-plugins-title')?.focus()
-    }, { signal: listeners.signal })
-
-    // On wide layouts the two sections are independently visible.
-    const sectionObserver = new ResizeObserver(() => {
-      const tabbed = tablist.offsetWidth > 0
-      for (const tab of tabs) {
-        const panel = document.getElementById(tab.getAttribute('aria-controls')!)!
-        const title = panel.querySelector('h2')!
-        panel.setAttribute('aria-labelledby', tabbed ? tab.id : title.id)
-        if (tabbed) panel.setAttribute('role', 'tabpanel')
-        else panel.removeAttribute('role')
-      }
-    })
-    sectionObserver.observe(tablist)
-
-    tablist.addEventListener('keydown', event => {
-      const index = tabs.indexOf(event.target as HTMLButtonElement)
-      if (index < 0 || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
-      event.preventDefault()
-      const next = event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs.at(-1)! : tabs[1 - index]
-      selectSectionTab(next)
-      next.focus()
-    })
-
-    settingsForm.addEventListener('pointerdown', event => {
-      const handle = (event.target as Element).closest<HTMLButtonElement>('.sidebar-reorder')
-      if (!handle || event.button !== 0) return
-      drag = { row: handle.closest('li')!, y: event.clientY, pointerId: event.pointerId, moved: false }
-      handle.setPointerCapture(event.pointerId)
-    })
-
-    settingsForm.addEventListener('pointermove', event => {
-      if (!drag || event.pointerId !== drag.pointerId) return
-      drag.moved ||= Math.abs(event.clientY - drag.y) > 6
-      if (!drag.moved) return
-      drag.row.setAttribute('data-dragging', '')
-      dropTarget?.removeAttribute('data-drop-target')
-      dropTarget = rowAtPointer(event, drag.row)
-      if (dropTarget) dropTarget.dataset.dropTarget = isBelowMidpoint(event, dropTarget) ? 'after' : 'before'
-      if (event.clientY < toolbar.getBoundingClientRect().bottom + 24) window.scrollBy(0, -16)
-      if (event.clientY > innerHeight - 64) window.scrollBy(0, 16)
+    const presets = setupSidebarPresets(settingsForm, {
+      accountId: () => accountId,
+      current: () => source,
+      matches: preset => sameLayout(layout(), resolveSidebarLayout(preset, null, catalog())),
+      layout: forSave,
+      select(next) {
+        source = next
+        edits.amend({ source })
+        setStatus(dirty() ? t('settings.sidebarUnsaved') : t(next ? 'settings.sidebarPresetSaved' : 'settings.sidebarPresetRemoved'))
+      },
+      write(operation) {
+        if (sidebarSave || isLeaving()) return
+        lists.inert = true
+        refreshControls()
+        sidebarSave = operation().then(ok => { if (!ok) failedWrites++ }).finally(() => {
+          sidebarSave = undefined
+          lists.inert = !openingAccount
+          refreshControls()
+          if (document.activeElement === document.body) layouts.focus({ preventScroll: true })
+          renderNav()
+        })
+      },
+      load(preset) {
+        expansion.clear(preset === 'default')
+        restoringOpening = preset === 'opening'
+        source = typeof preset === 'object' ? preset.id
+          : preset === 'saved' ? savedSource : null
+        if (preset === 'saved') {
+          baseline = { ...baseline, group_expanded: account?.group_expanded }
+          updateDraft(savedLayout())
+        } else if (preset === 'opening') {
+          const first = resolveSidebarLayout(openingAccount?.layout ?? null, openingAccount?.sidebar ?? null, catalog())
+          expansion.restoreOpening(first, openingAccount)
+          updateDraft(first)
+        } else {
+          updateDraft(resolveSidebarLayout(preset === 'default' ? null : preset.layout, null, catalog()))
+        }
+      },
     })
 
-    function rowAtPointer(event: PointerEvent, row: HTMLElement) {
-      if (!row.isConnected) return null
-      const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('li.sidebar-settings-item')
-      return target && target !== row && target.parentElement === row.parentElement ? target : null
-    }
-
-    function isBelowMidpoint(event: PointerEvent, row: HTMLElement) {
-      const { top, height } = row.getBoundingClientRect()
-      return event.clientY > top + height / 2
-    }
-
-    function endDrag(event: PointerEvent) {
-      if (!drag || event.pointerId !== drag.pointerId) return
-      const { row, moved } = drag
-      const target = event.type === 'pointerup' && moved ? rowAtPointer(event, row) : null
-      row.removeAttribute('data-dragging')
-      dropTarget?.removeAttribute('data-drop-target')
-      dropTarget = drag = null
-      if (target) move(row, target, isBelowMidpoint(event, target))
-    }
-    settingsForm.addEventListener('pointerup', endDrag)
-    settingsForm.addEventListener('pointercancel', endDrag)
-    document.addEventListener('lostpointercapture', endDrag, { signal: listeners.signal })
-
-    reset.addEventListener('click', () => {
-      preferences = defaultSidebarPreferences()
-      expanded = false
-      draftExpansion = false
-      render()
-      applyDraft()
-    })
-    revert.addEventListener('click', () => {
-      restoreSavedLayout()
-      settingsForm.removeAttribute('data-dirty')
-      save.disabled = true
-      revert.disabled = true
-      status.textContent = ''
-      render()
-      renderNav()
-      void refreshAccount()
-    })
     settingsForm.addEventListener('submit', event => {
       event.preventDefault()
       if (sidebarSave || isLeaving() || !dirty()) return
       sidebarSave = saveDraft().then(saved => {
         if (!saved) failedWrites++
-      }).finally(() => { sidebarSave = undefined })
+      }).finally(() => { sidebarSave = undefined; renderNav() })
+      renderNav()
     })
 
     async function saveDraft() {
-      save.disabled = true
-      revert.disabled = true
-      status.textContent = t('common.saving')
+      const desired = forSave()
+      if (!desired) {
+        setStatus(t('settings.sidebarLayoutLimit'), true)
+        return false
+      }
+      presets.close()
       lists.inert = true
-      reset.disabled = true
-      heading.setAttribute('aria-disabled', 'true')
-      const persist = (expected_sidebar: SidebarPreferences | null) => patchAccount({
-        sidebar: preferences, expected_sidebar,
-        ...((preferences.remember && (!expected_sidebar?.remember || draftExpansion !== undefined)) && { expanded }),
+      refreshControls()
+      setStatus(t('common.saving'))
+      const persist = (saved: SidebarBaseline) => patchAccount({
+        layout: desired, expected_layout: saved.layout ?? null,
+        ...expansion.patch(desired, saved),
+        ...(!saved.layout && { expected_sidebar: saved.sidebar }),
       })
       try {
-        let result: AccountSidebarPreferences
-        try {
-          result = await persist(savedSidebar)
-        } catch (error) {
-          if (!(error instanceof ApiError && error.status === 409)) throw error
+        // Finish queued toggles before reading their acknowledged values.
+        await writes
+        let result: AccountSidebarPreferences | undefined
+        if (!restoringOpening || !externalChange) {
+          try {
+            result = await persist(baseline)
+          } catch (error) {
+            if (!(error instanceof ApiError && error.status === 409)) throw error
+          }
+        }
+        if (!result) {
+          externalChange = true
           const latest = await readAccount()
           applyAccount(latest)
           const confirmed = await (window as typeof window & AppDialogs).__fmConfirm(t('settings.sidebarConflictMessage'), {
             title: t('settings.sidebarConflictTitle'), okLabel: t('settings.sidebarOverwrite'),
           })
           if (!confirmed) {
-            status.textContent = t('settings.sidebarUnsaved')
+            setStatus(t('settings.sidebarUnsaved'))
             return false
           }
-          result = await persist(latest.sidebar)
+          result = await persist(latest)
         }
-        draftExpansion = undefined
+        expansion.commit(result)
+        account = result
+        restoreSavedLayout()
         settingsForm.removeAttribute('data-dirty')
         applyAccount(result)
-        status.textContent = t('common.saved')
+        restoringOpening = false
+        savedSource = source
+        edits.amend(snapshot())
+        render()
+        setStatus(t('common.saved'))
         return true
       } catch (error) {
-        if (error instanceof ApiError && error.status === 409) status.textContent = t('settings.sidebarChangedAgain')
-        else reportSaveError(error)
+        if (error instanceof ApiError && error.status === 409) setStatus(t('settings.sidebarChangedAgain'), true)
+        else if (!isAbortError(error)) setStatus(t('settings.sidebarDraftSaveError'), true)
         return false
       } finally {
-        lists.inert = false
-        reset.disabled = false
-        heading.removeAttribute('aria-disabled')
-        save.disabled = !dirty()
-        revert.disabled = save.disabled
+        lists.inert = !openingAccount
+        refreshControls()
       }
     }
     render()
-    setPluginsStatus(pluginStatus)
     return {
-      render, renderNavigation, renderPlugins, renderPreviews, updateDraftState,
-      dispose() {
-        sectionObserver.disconnect()
-        toolbarObserver.disconnect()
-        listeners.abort()
+      render,
+      updateDraft,
+      syncExpansion() {
+        if (!dirty()) edits.amend({ expansion: expansion.snapshot(layout()) })
       },
-      setStatus(message: string) { status.textContent = message },
+      receiveExpansion(latest: AccountSidebarPreferences) {
+        const incoming = expansion.incoming(savedLayout(), baseline, latest)
+        if (!incoming.length) return
+        externalChange = true
+        // A synced toggle isn't an editor action. Undo and Redo must leave it alone.
+        const saved = { ...baseline.group_expanded }
+        for (const row of incoming) {
+          const value = latest.group_expanded?.[row.id]
+          if (value === undefined) delete saved[row.id]
+          else saved[row.id] = value
+        }
+        baseline = { ...baseline, group_expanded: saved, expanded: latest.expanded }
+        edits.amendAll(entry => {
+          if (entry.expansion.reset || entry.restoringOpening) return
+          for (const row of incoming) {
+            if (row.id in entry.expansion.values) entry.expansion.values[row.id] = expansion.expanded(row)
+          }
+        })
+      },
+      editingName: () => Boolean(renaming),
+      remoteChange() {
+        if (openingAccount) {
+          externalChange = true
+          resetHistory()
+        }
+      },
+      dispose() {
+        clearDrag()
+        presets.dispose()
+        shortcuts.abort()
+        toolbarObserver.disconnect()
+        toolbarSize.disconnect()
+        window.removeEventListener('resize', fitToolbar)
+        profileObserver.disconnect()
+      },
+      setStatus,
       enable() {
         lists.inert = false
-        reset.disabled = false
+        if (!openingAccount) {
+          openingAccount = account
+          resetHistory()
+        }
+      },
+      disable() {
+        openingAccount = null
+        renaming = undefined
+        externalChange = false
+        lists.inert = true
+        presets.disable()
+        resetHistory()
       },
     }
   }
@@ -935,6 +1223,16 @@ export function setupSidebar(highlightActiveNav: () => void) {
   }
 
   async function loadAccount(userId: number, initialTheme?: string | null) {
+    if (accountId !== userId) {
+      account = null
+      expansion.local.clear()
+      expansion.pending.clear()
+      restoreSavedLayout()
+      form?.removeAttribute('data-dirty')
+      settings?.disable()
+      renderNav()
+      settings?.render()
+    }
     accountId = userId
     loadingAccount = true
     if (initialTheme === 'brand' || initialTheme === 'light' || initialTheme === 'dark') applyTheme(initialTheme)
@@ -946,7 +1244,9 @@ export function setupSidebar(highlightActiveNav: () => void) {
       const theme = legacyTheme === 'light' || legacyTheme === 'dark' || legacyTheme === 'brand' ? legacyTheme : undefined
       if ((!result.sidebar && legacySidebar) || (!result.theme && theme)) {
         if (legacySidebar && !localStorage.getItem(sidebarStorageKey)) {
-          legacySidebar.navigation = items.map(item => ({ id: item.id, shown: item.id !== '/filaments/colors' }))
+          legacySidebar.navigation = items.map(item => ({
+            id: item.id === adminGroupId ? adminLinkId : item.id, shown: item.id !== '/filaments/colors',
+          }))
         }
         result = await patchAccount({
           import_legacy: true, sidebar: legacySidebar, theme,
@@ -957,7 +1257,7 @@ export function setupSidebar(highlightActiveNav: () => void) {
       for (const key of [sidebarStorageKey, legacyColorKey, expandedStorageKey, 'theme']) localStorage.removeItem(key)
       settings?.setStatus('')
     } catch {
-      settings?.setStatus(t('settings.sidebarLoadError'))
+      settings?.setStatus(t('settings.sidebarLoadError'), true)
     } finally {
       loadingAccount = false
       if (account) {
@@ -977,10 +1277,7 @@ export function setupSidebar(highlightActiveNav: () => void) {
     guardPanelNavigation,
     loadAccount,
     setAdmin(allowed: boolean) {
-      if (adminAllowed === allowed) {
-        settings?.renderPreviews()
-        return
-      }
+      if (adminAllowed === allowed) return
       adminAllowed = allowed
       renderNav()
       settings?.render()
@@ -1005,8 +1302,7 @@ export function setupSidebar(highlightActiveNav: () => void) {
       })
       setPluginsStatus('settings.sidebarNoPlugins')
       renderNav(removed)
-      settings?.renderNavigation()
-      settings?.renderPlugins()
+      settings?.render()
     },
     setPluginsUnavailable() {
       setPluginsStatus('settings.sidebarPluginsUnavailable')

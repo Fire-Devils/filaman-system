@@ -78,9 +78,9 @@ try {
         return failure === 'reset' ? route.abort('connectionreset') : route.fulfill({ status: 503 })
       }
     }
-    if (url.pathname === '/api/v1/me/preferences/sidebar' && route.request().method() === 'PATCH') {
+    if (url.pathname === '/api/v1/me/preferences/sidebar-layout' && route.request().method() === 'PATCH') {
       const saved = route.request().postDataJSON()
-      if (saved.sidebar && heldSidebarSave && !await heldSidebarSave) return route.fulfill({ status: 503 })
+      if (saved.layout && heldSidebarSave && !await heldSidebarSave) return route.fulfill({ status: 503 })
       sidebarPreferences = { ...sidebarPreferences, ...saved }
       return route.fulfill({ json: sidebarPreferences })
     }
@@ -115,7 +115,7 @@ try {
       '/auth/me': user,
       '/api/v1/me/label-presets/migrate': [],
       '/api/v1/me/preferences': { dashboard_hidden_widgets: [] },
-      '/api/v1/me/preferences/sidebar': sidebarPreferences,
+      '/api/v1/me/preferences/sidebar-layout': sidebarPreferences,
       '/api/v1/app-settings/public-info': { currency: 'EUR' },
       '/api/v1/admin/system/version-check': { update_available: true, latest_version: '9.0.0' },
       '/api/v1/manufacturers': { items: inventory, total: inventory.length },
@@ -312,7 +312,7 @@ try {
   await clickNav('/settings')
   await page.locator('main a[href="/settings/sidebar"]').click()
   const editor = page.locator('main[data-panel="sidebar-settings"][data-panel-authorized]')
-  await editor.locator('#sidebar-reset:enabled').waitFor()
+  await editor.locator('#sidebar-layouts:enabled').waitFor()
   assert.equal(await page.evaluate(() => window.sidebarBefore === document.querySelector('.fm-sidebar')), true)
   const editorAuth = Promise.withResolvers()
   heldPanelAuth = editorAuth.promise
@@ -327,8 +327,8 @@ try {
   assert.equal(await page.evaluate(() => window.sidebarBefore === document.querySelector('.fm-sidebar')), true)
 
   await page.goBack()
-  await editor.locator('#sidebar-reset:enabled').waitFor()
-  const save = editor.locator('button[type="submit"]')
+  await editor.locator('#sidebar-layouts:enabled').waitFor()
+  const save = editor.locator('#sidebar-settings-form button[type="submit"]')
   const compact = editor.locator('input[name="density"][value="compact"]')
   const comfortable = editor.locator('input[name="density"][value="comfortable"]')
   const editorStatus = editor.locator('#sidebar-settings-status')
@@ -341,7 +341,7 @@ try {
     const editorBeforeSave = await editor.elementHandle()
     const write = Promise.withResolvers()
     heldSidebarSave = write.promise
-    const requested = page.waitForRequest(req => req.method() === 'PATCH' && new URL(req.url()).pathname === '/api/v1/me/preferences/sidebar')
+    const requested = page.waitForRequest(req => req.method() === 'PATCH' && new URL(req.url()).pathname === '/api/v1/me/preferences/sidebar-layout')
     const leavesByLink = leave.startsWith('link') || leave === 'failed-before-auth'
     const usesFallback = leave === 'failed-before-html'
     const leaveFirst = leave.endsWith('-first') || leave.startsWith('failed-before-')
@@ -372,7 +372,7 @@ try {
       if (!leaveFirst) await leaveEditor()
       if (leave.startsWith('failed-before-')) {
         write.resolve(saved)
-        await editorStatus.filter({ hasText: 'konnten nicht gespeichert werden' }).waitFor()
+        await editorStatus.filter({ hasText: 'Speichern fehlgeschlagen. Deine Änderungen sind noch da.' }).waitFor()
       }
       if (usesFallback) await page.evaluate(() => {
         window.canceledDeparture = false
@@ -399,15 +399,15 @@ try {
       assert.equal(await page.evaluate(() => window.sidebarBefore === document.querySelector('.fm-sidebar')), true)
       if (leavesByLink) await page.goBack()
       else await page.goForward()
-      await editor.locator('#sidebar-reset:enabled').waitFor()
+      await editor.locator('#sidebar-layouts:enabled').waitFor()
       assert.equal(await choice.isChecked(), true)
     } else {
       await page.waitForURL(url => url.pathname.replace(/\/$/, '') === '/settings/sidebar')
-      await editorStatus.filter({ hasText: 'konnten nicht gespeichert werden' }).waitFor()
+      await editorStatus.filter({ hasText: 'Speichern fehlgeschlagen. Deine Änderungen sind noch da.' }).waitFor()
       assert.equal(await choice.isChecked(), true, 'A failed write retains the editor draft')
       assert.equal(await save.isEnabled(), true)
       assert.equal(await editorBeforeSave.evaluate(main => main.isConnected), true)
-      await editor.locator('#sidebar-revert').click()
+      await editor.locator('#sidebar-undo').click()
       assert.equal(await editorBeforeSave.evaluate(main => main.isConnected), true)
     }
     await editorBeforeSave.dispose()

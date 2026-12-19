@@ -34,7 +34,7 @@ try {
         json: { id: 1, email: 'theme@example.test', language: 'en', is_superadmin: true, permissions: [], roles: [] },
       })
     }
-    if (path.endsWith('/me/preferences/sidebar')) {
+    if (path.endsWith('/me/preferences/sidebar-layout')) {
       if (route.request().method() === 'PATCH') theme = route.request().postDataJSON().theme ?? theme
       return route.fulfill({ json: { sidebar: null, theme, expanded: false } })
     }

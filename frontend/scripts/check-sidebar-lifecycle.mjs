@@ -33,7 +33,7 @@ try {
       await holdLogout
       return route.fulfill({ json: {} })
     }
-    if (path.endsWith('/me/preferences/sidebar')) {
+    if (path.endsWith('/me/preferences/sidebar-layout')) {
       if (request.method() === 'PATCH') {
         preferenceWrites++
         if (failWrites) return route.fulfill({ status: 503 })
@@ -92,22 +92,28 @@ try {
     holdRead = undefined
     firstRead.resolve()
   }
-  await page.locator('#sidebar-reset:enabled').waitFor()
+  await page.locator('#sidebar-layouts:enabled').waitFor()
   assert.equal(await page.locator('#sidebar-plugins-empty').isHidden(), true, 'The editor uses the already loaded plugin list')
   const heading = page.locator('#sidebar-plugin-heading')
   const profileGear = page.locator('#sidebar-profile a[href="/settings"]')
-  const pluginSettings = page.locator('#sidebar-plugin-settings-link')
+  const expandedPlugins = page.locator('#sidebar-plugin-preview:visible')
   await profileGear.and(page.locator('[aria-current="page"]')).waitFor()
   const gearStyle = () => profileGear.evaluate(async gear => {
     const current = () => getComputedStyle(gear)
-    current().backgroundColor
+    void current().backgroundColor // Flush the style change before collecting transitions.
     await Promise.allSettled(gear.getAnimations().map(animation => animation.finished))
     return [current().backgroundColor, current().borderColor]
   })
   const activeGear = await gearStyle()
+  const visiblePlugins = () => page.locator('#plugin-nav a:visible').evaluateAll(links => links.map(link => link.getAttribute('href')))
+  assert.deepEqual(await visiblePlugins(), ['/plugin-view?p=example'])
+  assert.equal(await page.locator('#sidebar-plugin-count').textContent(), '1', 'Only Moonraker is collapsed')
   await heading.click()
-  await pluginSettings.and(page.locator('[aria-current="page"]:visible')).waitFor()
-  const inactiveGear = await gearStyle()
+  await expandedPlugins.waitFor()
+  assert.deepEqual(await visiblePlugins(), ['/plugin-view?p=moonraker', '/plugin-view?p=example'],
+    'Expanding restores editor order without adding a Sidebar settings shortcut')
+  assert.equal(await profileGear.getAttribute('aria-current'), 'page')
+  assert.deepEqual(await gearStyle(), activeGear, 'Opening Plugins leaves the active Settings indicator in place')
   const collapse = Promise.withResolvers()
   holdExpansion = collapse.promise
   try {
@@ -119,8 +125,8 @@ try {
     rejectHeldWrite = true
     collapse.resolve()
     await page.waitForURL(at('/settings/sidebar'))
-    await pluginSettings.and(page.locator('[aria-current="page"]:visible')).waitFor()
-    assert.notDeepEqual(activeGear, inactiveGear, 'The active Settings gear has a visible indicator')
+    await expandedPlugins.waitFor()
+    await profileGear.and(page.locator('[aria-current="page"]')).waitFor()
   } finally {
     collapse.resolve()
     holdExpansion = undefined
@@ -146,11 +152,17 @@ try {
     await compact.check()
     await heading.click()
     await comfortable.check()
-    assert.equal(await save.isEnabled(), true, 'Returning layout to baseline retains a caret edit that follows a pending caret write')
+    assert.equal(await save.isEnabled(), true, 'The caret change stays in the draft when spacing is undone')
+    assert.equal(await heading.getAttribute('aria-expanded'), 'false')
+    await page.getByRole('button', { name: 'Layout Presets', exact: true }).click()
+    await page.getByRole('button', { name: 'Last saved', exact: true }).click()
+    assert.equal(await heading.getAttribute('aria-expanded'), 'true', 'Last saved restores the pending caret state')
+    const closed = page.waitForResponse(response => response.request().method() === 'PATCH'
+      && response.request().postDataJSON()?.expanded === false)
+    await heading.click()
     openingWrite.resolve()
     holdExpansion = undefined
-    await save.click()
-    await page.locator('#sidebar-settings-status').filter({ hasText: 'Saved' }).waitFor()
+    await closed
     assert.equal(account.expanded, false)
   } finally {
     openingWrite.resolve()
@@ -216,6 +228,9 @@ try {
   await page.waitForURL(url => at('/plugin-view')(url) && url.searchParams.get('p') === 'moonraker')
   await ready()
   await heading.and(page.locator('[aria-expanded="true"]')).waitFor()
+
+  assert.equal(await profileGear.getAttribute('aria-current'), null)
+  assert.notDeepEqual(activeGear, await gearStyle(), 'The active Settings gear has a visible indicator')
 
   // Hide then show the current plugin without changing the installed-plugin response.
   account.sidebar = { ...account.sidebar, plugins: [{ id: 'moonraker', shown: false, pinned: false }] }
@@ -298,9 +313,9 @@ try {
   await page.evaluate(() => localStorage.setItem('sidebar-color-library', 'false'))
   await page.goto(base + '/settings/sidebar')
   await page.locator('#sidebar-settings-status').filter({ hasText: 'Could not load' }).waitFor()
-  assert.equal(await page.locator('#sidebar-reset').isDisabled(), true, 'A failed migration leaves the editor disabled until it can retry')
+  assert.equal(await page.locator('#sidebar-layouts').isDisabled(), true, 'A failed migration leaves the editor disabled until it can retry')
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-  await page.locator('#sidebar-reset:enabled').waitFor()
+  await page.locator('#sidebar-layouts:enabled').waitFor()
   assert.equal(account.sidebar.navigation.find(row => row.id === '/filaments/colors').shown, false)
   assert.equal(await page.evaluate(() => localStorage.getItem('sidebar-color-library')), null)
   await profileGear.click()
