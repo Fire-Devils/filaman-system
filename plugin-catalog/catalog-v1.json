@@ -101,13 +101,13 @@
   {
     "plugin_key": "stock_alarm",
     "name": "Stock Alarm",
-    "description": "Sends Telegram alerts when filaments drop below their minimum stock, with scheduled summaries, chat commands, quiet hours and pause. Needs a dedicated Telegram bot and outbound HTTPS access to api.telegram.org. Everyone in the configured chat can use the commands. English and German.",
+    "description": "Sends Telegram alerts when filaments drop below their minimum stock, with substitute groups that share one minimum, scheduled summaries, chat commands, quiet hours and pause. Needs a dedicated Telegram bot and outbound HTTPS access to api.telegram.org. Everyone in the configured chat can use the commands. English and German.",
     "publisher": "RainerBavaria",
     "repository_url": "https://github.com/RainerBavaria/filaman-stock-alarm",
-    "version": "1.5.1",
+    "version": "1.6.0",
     "min_filaman_version": "2.16.0",
-    "github_release_url": "https://github.com/RainerBavaria/filaman-stock-alarm/releases/download/v1.5.1/stock_alarm-1.5.1.zip",
-    "sha256": "0e55f71a3c4277ef104f3d95ff5e751b37d91cc7767c04bf3526a1318f779dfb"
+    "github_release_url": "https://github.com/RainerBavaria/filaman-stock-alarm/releases/download/v1.6.0/stock_alarm-1.6.0.zip",
+    "sha256": "1fad840d00ff7831703da02243f2ec75ed3dd233ae9bd71023b8ee92fb491292"
   },
   {
     "plugin_key": "octoprint_filaman",
