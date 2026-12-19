@@ -54,6 +54,26 @@ export type SidebarRow = SidebarLayoutLink | SidebarLayoutDivider | SidebarLayou
 export interface SidebarLayout { rows: SidebarRow[]; compact: boolean | null }
 interface SidebarCatalog { navigation: string[]; plugins: string[]; adminLink: string }
 
+export const generatedDividerIds = {
+  plugins: 'divider/plugins', admin: 'divider/admin', adminEnd: 'divider/admin-end',
+}
+
+/** Generated dividers to hide: no visible content since the previous visible divider, or none after. */
+export function hiddenGeneratedDividers(rows: { id: string; divider: boolean; visible: boolean }[]): Set<string> {
+  const generated = new Set<string>(Object.values(generatedDividerIds))
+  const hidden = new Set<string>()
+  let contentBefore = false
+  rows.forEach((row, index) => {
+    if (row.divider) {
+      if (!generated.has(row.id)) { contentBefore = false; return }
+      const contentAfter = rows.slice(index + 1).some(next => !next.divider && next.visible)
+      if (!contentBefore || !contentAfter) hidden.add(row.id)
+      else contentBefore = false
+    } else if (row.visible) contentBefore = true
+  })
+  return hidden
+}
+
 export function sidebarGroup(id: string, label: string | null = null): SidebarLayoutGroup {
   return { kind: 'group', id, label, shown: true, show_header: true, caret: false, hover: false, remember: false, links: [] }
 }
@@ -90,16 +110,37 @@ export function resolveSidebarLayout(
     const admin = { ...sidebarGroup(adminGroupId),
       show_header: navigation.find(row => row.id === 'sidebar-admin-header')?.shown !== false,
       links: [{ id: catalog.adminLink, shown: true, pinned: false }] }
-    return { compact: legacy?.compact ?? null, rows: rows.map(row => {
+    const resolved = rows.map((row): SidebarRow => {
       if (row.id === pluginsGroupId) return { ...plugins, shown: row.shown }
       if (row.id === adminGroupId) return { ...admin, shown: row.shown }
       if (row.id === profileId) return sidebarLink(row.id)
       if (row.id === colorModeId && !top.some(item => item.id === row.id)) return sidebarLink(row.id, legacy?.showColorMode !== false)
       return sidebarLink(row.id, promoted.has(row.id) ? pluginRows.get(row.id)?.shown !== false : row.shown)
-    }) }
+    })
+    const withDividers: SidebarRow[] = []
+    resolved.forEach((row, index) => {
+      const section = row.kind === 'group' && row.shown && row.show_header
+      if (section && row.id === pluginsGroupId) withDividers.push({ kind: 'divider', id: generatedDividerIds.plugins })
+      if (section && row.id === adminGroupId) withDividers.push({ kind: 'divider', id: generatedDividerIds.admin })
+      withDividers.push(row)
+      const next = resolved[index + 1]
+      const pluginsFollow = next?.kind === 'group' && next.id === pluginsGroupId && next.shown && next.show_header
+      if (section && row.id === adminGroupId && !pluginsFollow) withDividers.push({ kind: 'divider', id: generatedDividerIds.adminEnd })
+    })
+    return { compact: legacy?.compact ?? null, rows: withDividers }
   }
 
   const rows = structuredClone(saved.rows)
+  const known = new Set(rows.flatMap(row => row.kind === 'group' ? row.links.map(link => link.id) : [row.id]))
+  const missingPages = catalog.navigation.filter(id => id.startsWith('/') && !known.has(id))
+  if (missingPages.length && !rows.some(row => row.kind === 'link' && row.id.startsWith('/'))) {
+    // Without a top-level page link the pages would land below the profile; put them next to the other pages.
+    const members = missingPages.map(id => ({ id, shown: true, pinned: true }))
+    const host = rows.find((row): row is SidebarLayoutGroup => row.kind === 'group' && row.id !== pluginsGroupId
+      && row.id !== adminGroupId && row.shown && row.links.some(link => link.id.startsWith('/')))
+    if (host) host.links.splice(1 + host.links.findLastIndex(link => link.id.startsWith('/')), 0, ...members)
+    else rows.unshift(...missingPages.map(id => sidebarLink(id)))
+  }
   const present = new Set(rows.flatMap(row => row.kind === 'group' ? [row.id, ...row.links.map(link => link.id)] : [row.id]))
   const candidates = [...rows, ...catalog.navigation.filter(id => !present.has(id)).map(id => {
       if (id === pluginsGroupId) return { ...sidebarGroup(id), caret: true, hover: true }

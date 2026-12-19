@@ -5,9 +5,11 @@
       "date": "",
       "changes": {
         "de": [
+          { "type": "feature", "text": "Die Seitenleiste lässt sich jetzt in eigene Bereiche mit Überschriften und Trennlinien gliedern. Du speicherst sie als persönliches Layout und kannst Änderungen rückgängig machen (Beigetragen von akira69)." },
           { "type": "feature", "text": "Spulenverlauf und Spulen-Protokoll zeigen bei automatischen Korrekturen jetzt das Restgewicht vorher und nachher, z. B. \"890 → 880 g\". Bisher blieb die Spalte Gewicht leer (#353)." }
         ],
         "en": [
+          { "type": "feature", "text": "You can now arrange the sidebar in your own sections with headers and dividers. It is saved as your personal layout, and you can undo changes (Contributed by akira69)." },
           { "type": "feature", "text": "The spool event history and the spool log now show the remaining weight before and after for automatic corrections, e.g. \"890 → 880 g\". The weight column used to stay empty (#353)." }
         ]
       }

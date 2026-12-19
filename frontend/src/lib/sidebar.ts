@@ -14,6 +14,7 @@ import {
   readLegacySidebarPreferences, removeSidebarGroup, resolveSidebarLayout, sidebarGroup,
   sidebarStorageKey, sidebarSyncKey, type AccountSidebarPreferences, type ColorMode, type SidebarLayout,
   type SidebarLayoutGroup, type SidebarPreferences, type SidebarRow,
+  generatedDividerIds, hiddenGeneratedDividers,
 } from './sidebar-preferences'
 
 interface SidebarLink {
@@ -361,6 +362,14 @@ export function setupSidebar(highlightActiveNav: () => void) {
       row.kind === 'group' ? row.links.filter(item => 'kind' in item).map(item => item.id) : []))
     for (const id of dividers.keys()) if (!ids.has(id) && !groupDividers.has(id)) dividers.delete(id)
     orderSidebarChildren(nav, ordered)
+    const hiddenDividers = hiddenGeneratedDividers(ordered.map(element => {
+      const id = [...dividers].find(([, divider]) => divider === element)?.[0]
+      return { id: id ?? '', divider: Boolean(id), visible: !element.hidden }
+    }))
+    for (const [id, divider] of dividers) {
+      divider.hidden = hiddenDividers.has(id)
+      divider.toggleAttribute('data-generated', Object.values(generatedDividerIds).includes(id))
+    }
     highlightActiveNav()
     updateDensity(current.compact)
     const stillInSidebar = document.activeElement instanceof HTMLElement

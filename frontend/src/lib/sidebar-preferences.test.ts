@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import type { SidebarLayout, SidebarLayoutGroup } from './sidebar-preferences'
 import { arrangeSidebarItems, readLegacySidebarPreferences } from './sidebar-preferences'
-import { layoutForSave, moveSidebarItem, removeSidebarGroup, resolveSidebarLayout, sidebarGroup, sidebarLayoutLimit } from './sidebar-preferences'
+import { hiddenGeneratedDividers, layoutForSave, moveSidebarItem, removeSidebarGroup, resolveSidebarLayout, sidebarGroup, sidebarLayoutLimit } from './sidebar-preferences'
 
 it('preserves legacy placement and removes a group without losing unavailable links', () => {
   const catalog = { navigation: ['/', '/spools', 'plugin-nav', 'admin-nav', 'sidebar-profile'], plugins: ['found'], adminLink: '/admin' }
@@ -45,10 +46,13 @@ it('keeps grouped controls in one place after reloading and moving them back out
   const catalog = { navigation: ['plugin-nav', 'admin-nav', ...controls], plugins: [], adminLink: '/admin' }
   const initial = resolveSidebarLayout(null, null, catalog)
   const grouped = controls.reduce((layout, id) => moveSidebarItem(layout, id, 'admin-nav'), initial)
-  expect(grouped.rows.map(row => row.id)).toEqual(['plugin-nav', 'admin-nav'])
+  expect(grouped.rows.map(row => row.id)).toEqual(['divider/plugins', 'plugin-nav', 'divider/admin', 'admin-nav', 'divider/admin-end'])
   const restored = resolveSidebarLayout(grouped, null, catalog)
   expect(restored).toEqual(grouped)
-  expect(controls.reduceRight((layout, id) => moveSidebarItem(layout, id, null), restored)).toEqual(initial)
+  // Moving out lands right after the group, so now before the generated closing divider.
+  const moved = controls.reduceRight((layout, id) => moveSidebarItem(layout, id, null), restored)
+  expect(moved.rows.map(row => row.id)).toEqual([
+    'divider/plugins', 'plugin-nav', 'divider/admin', 'admin-nav', ...controls, 'divider/admin-end'])
 })
 
 it('moves a divider into and out of a section without turning it into a link', () => {
@@ -190,5 +194,67 @@ describe('new built-in pages in a saved sidebar order', () => {
   it('appends at the end without boundary ids as before', () => {
     const all = items([...saved, '/archive'])
     expect(ids(arrangeSidebarItems(all, pref(saved)))).toEqual([...saved, '/archive'])
+  })
+})
+
+describe('sidebar fix regressions', () => {
+  const catalog = { navigation: ['/', '/spools', '/new', 'plugin-nav', 'admin-nav', 'sidebar-profile'], plugins: [], adminLink: '/admin' }
+  const pages = { ...catalog, navigation: ['/', '/spools', '/new', 'sidebar-profile'] }
+  const savedGroups = (): SidebarLayout => ({ compact: null, rows: [
+    { ...sidebarGroup('group/a', 'A'), links: [{ id: '/', shown: true, pinned: true }, { id: '/spools', shown: true, pinned: true }] },
+    { kind: 'link', id: 'sidebar-profile', shown: true },
+  ] })
+  const ids = (layout: SidebarLayout) => layout.rows.map(row => row.id)
+
+  it('puts a new page into the first group with pages and keeps the profile last', () => {
+    const saved = savedGroups()
+    const copy = structuredClone(saved)
+    const result = resolveSidebarLayout(saved, null, pages)
+    expect(saved).toEqual(copy)
+    expect((result.rows[0] as SidebarLayoutGroup).links.map(link => link.id)).toEqual(['/', '/spools', '/new'])
+    expect(result.rows.at(-1)?.id).toBe('sidebar-profile')
+    expect(layoutForSave(result, saved, null, pages)).toEqual(result)
+  })
+
+  it('falls back to top-level links without a suitable group', () => {
+    const saved: SidebarLayout = { compact: null, rows: [{ ...sidebarGroup('group/a'), links: [] }, { kind: 'link', id: 'sidebar-profile', shown: true }] }
+    const result = resolveSidebarLayout(saved, null, pages)
+    expect(ids(result).slice(0, 3)).toEqual(['/', '/spools', '/new'])
+    expect(result.rows.at(-1)?.id).toBe('sidebar-profile')
+  })
+
+  it('emits the three dividers in the default layout', () => {
+    expect(ids(resolveSidebarLayout(null, null, catalog))).toEqual([
+      '/', '/spools', '/new', 'divider/plugins', 'plugin-nav', 'divider/admin', 'admin-nav', 'divider/admin-end', 'sidebar-profile'])
+    expect(ids(resolveSidebarLayout(null, null, { ...catalog, navigation: ['/', 'plugin-nav', 'admin-nav'] })))
+      .toEqual(['/', 'divider/plugins', 'plugin-nav', 'divider/admin', 'admin-nav', 'divider/admin-end'])
+    expect(ids(resolveSidebarLayout(null, null, { ...catalog, navigation: ['/', 'admin-nav', 'plugin-nav'] })))
+      .toEqual(['/', 'divider/admin', 'admin-nav', 'divider/plugins', 'plugin-nav'])
+  })
+
+  it('emits no divider for hidden headers and none for saved layouts', () => {
+    const legacy = { navigation: [{ id: 'sidebar-plugins-header', shown: false }, { id: 'sidebar-admin-header', shown: false }],
+      plugins: [], compact: null, hover: true, remember: false, showColorMode: true }
+    expect(ids(resolveSidebarLayout(null, legacy, catalog)).filter(id => id.startsWith('divider/'))).toEqual([])
+    expect(ids(resolveSidebarLayout(savedGroups(), null, catalog)).filter(id => id.startsWith('divider/'))).toEqual([])
+  })
+
+  it('hides generated dividers without content around them but keeps user dividers', () => {
+    const row = (id: string, visible = true) => ({ id, divider: id.startsWith('divider/'), visible })
+    const hidden = (rows: ReturnType<typeof row>[]) => [...hiddenGeneratedDividers(rows)]
+    expect(hidden([row('/'), row('divider/plugins'), row('plugin-nav'), row('divider/admin'), row('admin-nav'), row('divider/admin-end'), row('/z')]))
+      .toEqual([])
+    // Non-admin: Admin hidden.
+    expect(hidden([row('/'), row('divider/plugins'), row('plugin-nav'), row('divider/admin'), row('admin-nav', false), row('divider/admin-end')]))
+      .toEqual(['divider/admin', 'divider/admin-end'])
+    // No plugins.
+    expect(hidden([row('/'), row('divider/plugins'), row('plugin-nav', false), row('divider/admin'), row('admin-nav'), row('divider/admin-end')]))
+      .toEqual(['divider/admin', 'divider/admin-end'])
+    // Both hidden.
+    expect(hidden([row('/'), row('divider/plugins'), row('plugin-nav', false), row('divider/admin'), row('admin-nav', false)]))
+      .toEqual(['divider/plugins', 'divider/admin'])
+    // User dividers stay.
+    expect(hidden([row('/'), row('divider/mine'), row('plugin-nav', false), row('divider/admin'), row('admin-nav', false)]))
+      .toEqual(['divider/admin'])
   })
 })

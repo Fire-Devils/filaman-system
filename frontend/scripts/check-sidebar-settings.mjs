@@ -3,6 +3,8 @@ import { readdir, readFile } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME_EXECUTABLE_PATH, headless: true })
+// Default layouts carry generated dividers; these tests only deal with dividers added by the user.
+const userDivider = '[data-kind="divider"]:not([data-id="divider/plugins"]):not([data-id="divider/admin"]):not([data-id="divider/admin-end"])'
 const origin = new URL(process.argv[2] || 'http://127.0.0.1:4321').origin
 const installed = ['Moonraker', 'Bambuddy', 'Swatch'].map(name => ({
   plugin_key: name.toLowerCase(), name, page_url: '/plugin-page/' + name.toLowerCase(),
@@ -202,7 +204,7 @@ try {
   const workshop = await editor.locator('[data-kind="group"]').first().getAttribute('data-id')
   await dragLink('/spools', workshop)
   await page.getByRole('button', { name: 'Add divider' }).click()
-  const dividerKey = await editor.locator('[data-kind="divider"]').first().getAttribute('data-id')
+  const dividerKey = await editor.locator(userDivider).first().getAttribute('data-id')
   await dragLink(dividerKey, workshop)
   await page.getByRole('radio', { name: 'Compact', exact: true }).check()
   await pick('Save as New')
@@ -402,18 +404,18 @@ try {
   assert.equal(await pencil.evaluate(button => button === document.activeElement), true)
   assert.equal(await group.getByRole('textbox', { name: 'Header name' }).count(), 0)
   await page.getByRole('button', { name: 'Add divider' }).click()
-  assert.equal(await editor.locator('[data-kind="divider"]').count(), 1)
+  assert.equal(await editor.locator(userDivider).count(), 1)
   assert.equal(await editor.locator(':scope > li').first().getByRole('separator', { name: 'Divider' }).isVisible(), true)
-  const dividerDelete = editor.getByRole('button', { name: 'Remove Divider', exact: true })
+  const dividerDelete = editor.locator(userDivider).getByRole('button', { name: 'Remove Divider', exact: true })
   assert.ok(await dividerDelete.evaluate(button => {
     const theme = getComputedStyle(button)
     return button.classList.contains('fm-row-action-danger')
       && button.querySelector('use').getAttribute('href').endsWith('#icon-trash')
       && theme.color !== getComputedStyle(button.parentElement).color
   }))
-  const separator = nav.locator(':scope > hr.fm-divider')
+  const separator = nav.locator(':scope > hr.fm-divider:not([data-generated])')
   assert.equal(await separator.isVisible(), true)
-  const separatorId = await editor.locator(':scope > [data-kind="divider"]').getAttribute('data-id')
+  const separatorId = await editor.locator(':scope > ' + userDivider).getAttribute('data-id')
   await dragLink(separatorId, groupId)
   assert.equal(await row(separatorId).getAttribute('data-parent'), groupId)
   assert.deepEqual(await members(group), [separatorId])
@@ -478,7 +480,7 @@ try {
   await moveGroupUp.click()
   assert.equal((await ids(editor.locator(':scope > li'))).indexOf(groupId), original.indexOf(groupId) - 1)
   assert.deepEqual(await members(group), ['/spools', 'plugin/moonraker', '/admin'])
-  const divider = editor.locator('[data-kind="divider"] > .sidebar-settings-row')
+  const divider = editor.locator(userDivider + ' > .sidebar-settings-row')
   await divider.evaluate(row => row.scrollIntoView({ block: 'center', behavior: 'instant' }))
   const handle = await group.getByRole('button', { name: 'Reorder Print workflow' }).boundingBox()
   const target = await divider.boundingBox()
@@ -840,7 +842,7 @@ try {
   assert.ok(account.layout.rows.some(item => item.id === groupId), 'Defaults are only a draft before Save')
   await save()
   assert.equal(account.layout.compact, null)
-  assert.equal(account.layout.rows.some(item => item.id.startsWith('group/') || item.kind === 'divider'), false)
+  assert.equal(account.layout.rows.some(item => item.id.startsWith('group/') || (item.kind === 'divider' && !item.id.match(/^divider\/(plugins|admin|admin-end)$/))), false)
   assert.equal(await row('plugin/moonraker').getAttribute('data-parent'), 'plugin-nav')
   await undo.click()
   assert.equal(await row(groupId).count(), 1)
