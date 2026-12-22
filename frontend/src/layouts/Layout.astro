@@ -310,7 +310,7 @@ const panel = pagePanel ?? (Astro.url.pathname.replace(/\/$/, '') === '/settings
       import { installClientErrorCapture, clearClientErrors } from '../lib/client-errors'
       import { t, initI18n, syncLangFromUser, translatePage } from '../lib/i18n'
       import { abortAllRequests, getAbortSignal, isAbortError } from '../lib/abort'
-      import { invalidateAllCaches } from '../lib/cache'
+      import { invalidateCachesForEvent } from '../lib/cache'
       import type { User } from '../lib/auth'
       import type { AppDialogs } from '../lib/form-dialog'
       import { clearLabelPresetBrowserStorage, ensureLabelPresetBrowserMigration } from '../lib/label-preset-storage'
@@ -973,9 +973,7 @@ const panel = pagePanel ?? (Astro.url.pathname.replace(/\/$/, '') === '/settings
           es.onmessage = (e) => {
             try {
               const data = JSON.parse(e.data)
-              if (['resync', 'filaments_changed', 'manufacturers_changed', 'colors_changed', 'spools_changed', 'locations_changed', 'statuses_changed'].includes(data.event)) {
-                invalidateAllCaches()
-              }
+              invalidateCachesForEvent(data.event)
               window.dispatchEvent(new CustomEvent('filaman:data-changed', { detail: data }))
             } catch {}
           }

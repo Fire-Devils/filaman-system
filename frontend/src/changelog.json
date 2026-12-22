@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "fix", "text": "Neue Spule: Die Seite lädt während eines laufenden Drucks nicht mehr endlos. Bisher startete jede Spulen-Meldung des Druckers das Laden der Filamentliste von vorn." }
+        ],
+        "en": [
+          { "type": "fix", "text": "New spool: the page no longer loads endlessly while a print is running. Every spool update from the printer used to restart loading the filament list." }
+        ]
+      }
+    },
+    {
       "version": "3.14.0",
       "date": "",
       "changes": {

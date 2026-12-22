@@ -151,3 +151,71 @@ it('lets a new panel retry a joined request cancelled by the old panel', async (
   expect(await ownerResult).toBe('AbortError')
   expect(await replacement).toBe('new panel data')
 })
+
+it('keeps spool-independent reads on spools_changed and drops everything with spool data', async () => {
+  vi.resetModules()
+  const { cachedFetch, invalidateCachesForEvent, CACHE_KEYS } = await import('./cache')
+  const dropped = [CACHE_KEYS.LOCATIONS, 'manufacturers:valuation', CACHE_KEYS.FILAMENT_FILTER_OPTIONS, CACHE_KEYS.SPOOL_FILTER_OPTIONS]
+  for (const key of [CACHE_KEYS.COLORS, ...dropped]) await cachedFetch(key, async () => 'stored')
+  const pending = deferred<string>()
+  const load = vi.fn(() => pending.promise)
+  const read = cachedFetch(CACHE_KEYS.FILAMENTS, load)
+  await Promise.resolve()
+  invalidateCachesForEvent('spools_changed')
+  pending.resolve('filaments')
+  expect(await read).toBe('filaments')
+  invalidateCachesForEvent('spools_changed')
+  expect(await cachedFetch(CACHE_KEYS.FILAMENTS, load)).toBe('filaments')
+  expect(load).toHaveBeenCalledOnce()
+  expect(localStorage.getItem('filaman-cache:colors')).not.toBeNull()
+  for (const key of dropped) expect(localStorage.getItem('filaman-cache:' + key)).toBeNull()
+})
+
+it.each([['filaments_changed', true], ['unrelated_event', false]] as const)('invalidates on %s: %s', async (event, drops) => {
+  vi.resetModules()
+  const { cachedFetch, invalidateCachesForEvent, CACHE_KEYS } = await import('./cache')
+  await cachedFetch(CACHE_KEYS.FILAMENTS, async () => 'stored')
+  invalidateCachesForEvent(event)
+  expect(localStorage.getItem('filaman-cache:filaments') === null).toBe(drops)
+})
+
+it('stops refetching a read that is invalidated during every fetch', async () => {
+  vi.resetModules()
+  const { cachedFetch, invalidateCache } = await import('./cache')
+  let reads = 0
+  const result = await cachedFetch('locations', async () => {
+    if (++reads < 5) invalidateCache('locations')
+    return reads
+  })
+  expect(result).toBe(2)
+  expect(reads).toBe(2)
+  expect(localStorage.getItem('filaman-cache:locations')).toBeNull()
+})
+
+it('retries a read that keeps failing while invalidated only once', async () => {
+  vi.resetModules()
+  const { cachedFetch, invalidateCache } = await import('./cache')
+  let reads = 0
+  await expect(cachedFetch('locations', async () => {
+    if (++reads < 5) invalidateCache('locations')
+    throw new Error('offline')
+  })).rejects.toThrow('offline')
+  expect(reads).toBe(2)
+})
+
+it('does not let newer callers extend the wait of an older one without end', async () => {
+  vi.resetModules()
+  const { cachedFetch, invalidateCache } = await import('./cache')
+  const [first, second, third] = [deferred<string>(), deferred<string>(), deferred<string>()]
+  const oldRead = cachedFetch('locations', () => first.promise)
+  invalidateCache('locations')
+  const newerRead = cachedFetch('locations', () => second.promise)
+  first.resolve('first')
+  await new Promise(done => setTimeout(done))
+  invalidateCache('locations')
+  void cachedFetch('locations', () => third.promise)
+  second.resolve('second')
+  expect(await oldRead).toBe('second')
+  expect(await newerRead).toBe('second')
+  expect(localStorage.getItem('filaman-cache:locations')).toBeNull()
+})
