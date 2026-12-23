@@ -7,7 +7,7 @@ import { ApiError, api } from './api'
 import { getMe, hasPermission } from './auth'
 import { escapeHtml } from './extra-fields'
 import { FILAMENTDB_SITE_URL } from './filamentdb-lookup'
-import { ADOPTABLE_FILAMENT_FIELDS, bindCompare, renderCompareBox, renderMatchInfo } from './filamentdb-match-compare'
+import { ADOPTABLE_FILAMENT_FIELDS, bindCompare, renderCompareBox, renderMatchInfo, hexSwatch } from './filamentdb-match-compare'
 import { bindFormDialog } from './form-dialog'
 import { t } from './i18n'
 
@@ -423,9 +423,7 @@ export async function fetchContributionsFresh(type?: ContribType, localId?: numb
 export function payloadSwatches(key: string, value: unknown): string {
   const raw = key === 'hex_color' ? [value] : key === 'colors' && Array.isArray(value) ? value.map(item => (item as Record<string, unknown> | null)?.hex_code) : []
   return raw
-    .map(v => String(v ?? '').replace(/^#/, ''))
-    .filter(v => /^[0-9a-f]{6}$/i.test(v))
-    .map(v => `<span class="fdb-swatch" style="background:#${v}" aria-hidden="true"></span>`)
+    .map(v => hexSwatch(`#${String(v ?? '').replace(/^#/, '')}`))
     .join('')
 }
 

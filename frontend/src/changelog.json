@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "feature", "text": "FilaMan-DB: Beiträge senden jetzt die Transparenz von Farben mit. Hat die Datenbank eine Farbe bereits mit Transparenz und du noch ohne, gilt das nicht als Änderung." }
+        ],
+        "en": [
+          { "type": "feature", "text": "FilaMan-DB: contributions now include the transparency of colors. If the database already has a color with transparency and yours is still without it, this does not count as a change." }
+        ]
+      }
+    },
+    {
       "version": "3.14.2",
       "date": "",
       "changes": {

@@ -296,6 +296,13 @@ describe('preview body', () => {
     expect(html).toContain('data-fdb-no-changes')
     expect(html).not.toContain('fm-alert-error')
   })
+  it('draws alpha colours on a checkerboard and #rrggbbff like opaque', () => {
+    expect(payloadSwatches('hex_color', '#ff000080')).toContain('rgba(255, 0, 0, 0.502)')
+    expect(payloadSwatches('hex_color', '#ff000080')).toContain('conic-gradient')
+    expect(payloadSwatches('hex_color', '#FF8800FF')).toBe(payloadSwatches('hex_color', '#FF8800'))
+    expect(payloadSwatches('hex_color', '#ff00008')).toBe('')
+  })
+
   it('shows colour swatches only for valid hex values', () => {
     expect(payloadSwatches('hex_color', '#FF8800')).toContain('background:#FF8800')
     expect(payloadSwatches('colors', [{ hex_code: '#00ff00' }, { hex_code: 'red;x' }]).match(/fdb-swatch/g)).toHaveLength(1)

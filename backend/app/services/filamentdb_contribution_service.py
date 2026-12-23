@@ -365,6 +365,20 @@ def _real_color_name(name: str | None) -> str | None:
     return None if is_hex_only_name(name) else name
 
 
+_HEX_RGBA_RE = re.compile(r"[0-9a-f]{8}")
+
+
+def _fdb_hex(raw: str) -> str | None:
+    """Hex-Wert ohne ``#`` in der Schreibweise der FilaMan-DB: ``#rrggbb`` oder ``#rrggbbaa``.
+
+    Alpha ``ff`` (deckend) und alles andere als 8 gueltige Stellen ergeben die ersten 6 Stellen.
+    """
+    raw = raw.lower()
+    if _HEX_RGBA_RE.fullmatch(raw) and raw[6:] != "ff":
+        return "#" + raw
+    return "#" + raw[:6] if len(raw) >= 6 else None
+
+
 async def _filament_payload(db: AsyncSession, fil: Filament) -> dict[str, Any]:
     color_rows = (
         await db.execute(
@@ -374,11 +388,11 @@ async def _filament_payload(db: AsyncSession, fil: Filament) -> dict[str, Any]:
             .order_by(FilamentColor.position)
         )
     ).all()
-    # Die DB erwartet "#rrggbb" und Positionen 1..20 (FilamentColorItem).
+    # Die DB erwartet "#rrggbb" bzw. "#rrggbbaa" und Positionen 1..20 (FilamentColorItem).
     valid_colors = [
-        (fc, color, "#" + color.hex_code.lstrip("#")[:6].lower())
+        (fc, color, hex_code)
         for fc, color in color_rows
-        if color.hex_code and len(color.hex_code.lstrip("#")) >= 6
+        if color.hex_code and (hex_code := _fdb_hex(color.hex_code.lstrip("#")))
     ][:20]
     colors = [
         _clean(
@@ -736,8 +750,7 @@ async def preview(
 def _norm_hex(value: Any) -> str | None:
     if not isinstance(value, str):
         return None
-    raw = value.strip().lstrip("#").lower()
-    return "#" + raw[:6] if len(raw) >= 6 else None
+    return _fdb_hex(value.strip().lstrip("#"))
 
 
 def _remote_colors(remote: dict[str, Any]) -> list[dict[str, Any]]:
@@ -758,6 +771,39 @@ def _text(value: Any) -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
+def _keep_remote_alpha(
+    local_colors: list[dict[str, Any]], remote_colors: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Deckende lokale Farben bekommen das Alpha der FDB-Farbe an derselben Position (gleiches RGB).
+
+    Viele Installationen haben die Farbe noch ohne Alpha uebernommen; das ist kein Unterschied.
+    """
+    out = []
+    for index, color in enumerate(local_colors):
+        item = dict(color)
+        local_hex = item.get("hex_code")
+        remote_hex = remote_colors[index]["hex"] if index < len(remote_colors) else None
+        if local_hex and len(local_hex) == 7 and remote_hex and remote_hex[:7] == local_hex:
+            item["hex_code"] = remote_hex
+        out.append(item)
+    return out
+
+
+def _remote_color_name(
+    hex_code: str, index: int, remote_colors: list[dict[str, Any]]
+) -> str | None:
+    """FDB-Farbname: exakter Hexwert, sonst gleiche Position mit gleichem RGB, sonst eindeutiges RGB."""
+    by_hex = {c["hex"]: c["name"] for c in remote_colors if c["name"]}
+    if hex_code in by_hex:
+        return by_hex[hex_code]
+    rgb = hex_code[:7]
+    if index < len(remote_colors) and remote_colors[index]["hex"][:7] == rgb:
+        if remote_colors[index]["name"]:
+            return remote_colors[index]["name"]
+    same_rgb = [c for c in remote_colors if c["hex"][:7] == rgb]
+    return same_rgb[0]["name"] if len(same_rgb) == 1 else None
+
+
 def _narrow_filament_edit(b: Build, remote: dict[str, Any]) -> dict[str, Any]:
     """Edit-Payload auf echte Unterschiede zum FDB-Eintrag kuerzen (gleiche Semantik wie die DB)."""
     local = b.payload
@@ -766,9 +812,11 @@ def _narrow_filament_edit(b: Build, remote: dict[str, Any]) -> dict[str, Any]:
         if key in local and not _same_value(local[key], remote.get(key)):
             out[key] = local[key]
 
-    local_colors = [c for c in (local.get("colors") or []) if isinstance(c, dict)]
-    local_hex = [c.get("hex_code") for c in local_colors]
     remote_colors = _remote_colors(remote)
+    local_colors = _keep_remote_alpha(
+        [c for c in (local.get("colors") or []) if isinstance(c, dict)], remote_colors
+    )
+    local_hex = [c.get("hex_code") for c in local_colors]
     can_send_colors = b.colors_complete and bool(local_hex) and len(local_hex) <= MAX_DB_COLORS
     colors_changed = can_send_colors and local_hex != [c["hex"] for c in remote_colors]
 
@@ -783,12 +831,12 @@ def _narrow_filament_edit(b: Build, remote: dict[str, Any]) -> dict[str, Any]:
     name_changed = bool(name) and _text(name) != _text(remote.get("color_name"))
 
     if colors_changed:
-        by_hex = {c["hex"]: c["name"] for c in remote_colors if c["name"]}
         items = []
-        for c in local_colors:
+        for index, c in enumerate(local_colors):
             item = dict(c)
-            if by_hex.get(c["hex_code"]):
-                item["color_name"] = by_hex[c["hex_code"]]
+            remote_name = _remote_color_name(c["hex_code"], index, remote_colors)
+            if remote_name:
+                item["color_name"] = remote_name
             items.append(item)
         if name_changed and len(items) == 1:
             items[0]["color_name"] = name

@@ -2387,3 +2387,123 @@ async def test_link_adopt_invalid_temperature_range_is_422(auth_client, fake_db,
     assert resp.json()["detail"]["code"] == "adopt_value_invalid"
     await db_session.refresh(fil)
     assert fil.extruder_temp_range_c == {"min": 190, "max": 230}
+
+
+# ─── Alpha (#rrggbbaa) ────────────────────────────────────────────────────
+
+
+async def _set_colors(db_session, entities, *hexes):
+    """Farben des Test-Filaments auf die Hexwerte setzen (Position 1..n)."""
+    fil = entities["fil"]
+    fil.custom_fields = {"filamentdb_id": 9}
+    links = (
+        await db_session.scalars(select(FilamentColor).where(FilamentColor.filament_id == fil.id))
+    ).all()
+    for link in links:
+        await db_session.delete(link)
+    await db_session.flush()
+    for position, hex_code in enumerate(hexes, start=1):
+        color = Color(name=f"Farbe {position}", hex_code=hex_code)
+        db_session.add(color)
+        await db_session.flush()
+        db_session.add(FilamentColor(filament_id=fil.id, color_id=color.id, position=position))
+    await db_session.commit()
+    return fil.id
+
+
+def _fdb_entry(payload, *colors):
+    """FDB-Eintrag mit den lokalen Stammwerten und den Farben (hex, name)."""
+    return {
+        **payload,
+        "color_mode": "single",
+        "colors": [
+            {"hex_code": h, "color_name": n, "position": i} for i, (h, n) in enumerate(colors, start=1)
+        ],
+    }
+
+
+@pytest.mark.asyncio
+async def test_payload_sends_alpha_and_drops_opaque_ff(entities, db_session):
+    from app.services import filamentdb_contribution_service as svc
+
+    fil_id = await _set_colors(db_session, entities, "#FF000080", "#00FF00FF", "#0000FF")
+    payload = (await svc.build(db_session, "filament", fil_id)).payload
+    assert [c["hex_code"] for c in payload["colors"]] == ["#ff000080", "#00ff00", "#0000ff"]
+    assert payload["hex_color"] == "#ff000080"
+
+
+@pytest.mark.asyncio
+async def test_fingerprint_changes_only_for_real_alpha(entities, db_session):
+    from app.services import filamentdb_contribution_service as svc
+
+    fil_id = await _set_colors(db_session, entities, "#FF0000")
+    color = await db_session.scalar(select(Color).where(Color.name == "Farbe 1"))
+    opaque = await svc.local_fingerprint(db_session, "filament", fil_id)
+    color.hex_code = "#FF0000FF"
+    await db_session.commit()
+    assert await svc.local_fingerprint(db_session, "filament", fil_id) == opaque
+    color.hex_code = "#FF000080"
+    await db_session.commit()
+    assert await svc.local_fingerprint(db_session, "filament", fil_id) != opaque
+
+
+@pytest.mark.asyncio
+async def test_local_alpha_against_opaque_or_other_alpha_is_a_change_with_fdb_name(entities, db_session):
+    from app.services import filamentdb_contribution_service as svc
+
+    fil_id = await _set_colors(db_session, entities, "#FF000080")
+    payload = (await svc.build(db_session, "filament", fil_id)).payload
+    for remote_hex in ("#FF0000", "#FF000040"):
+        narrowed, _ = await _narrowed(db_session, fil_id, _fdb_entry(payload, (remote_hex, "Klarrot")))
+        assert set(narrowed) == {"colors", "hex_color"}
+        assert narrowed["hex_color"] == narrowed["colors"][0]["hex_code"] == "#ff000080"
+        assert narrowed["colors"][0]["color_name"] == "Klarrot"
+
+
+@pytest.mark.asyncio
+async def test_local_opaque_against_fdb_alpha_is_no_change(entities, db_session):
+    from app.services import filamentdb_contribution_service as svc
+
+    fil_id = await _set_colors(db_session, entities, "#FF0000", "#00FF00")
+    payload = (await svc.build(db_session, "filament", fil_id)).payload
+    remote = _fdb_entry(payload, ("#FF000080", "A"), ("#00FF00", "B"))
+    remote["hex_color"] = "#FF000080"
+    narrowed, _ = await _narrowed(db_session, fil_id, remote)
+    assert narrowed == {}
+
+
+@pytest.mark.asyncio
+async def test_name_only_change_keeps_fdb_alpha(entities, db_session):
+    from app.services import filamentdb_contribution_service as svc
+
+    fil_id = await _set_colors(db_session, entities, "#FF0000")
+    entities["fil"].manufacturer_color_name = "Signalrot"
+    await db_session.commit()
+    payload = (await svc.build(db_session, "filament", fil_id)).payload
+    remote = _fdb_entry(payload, ("#FF000080", "Alt"))
+    remote["color_name"] = "Alt"
+    narrowed, _ = await _narrowed(db_session, fil_id, remote)
+    assert narrowed["hex_color"] == narrowed["colors"][0]["hex_code"] == "#ff000080"
+    assert narrowed["colors"][0]["color_name"] == narrowed["color_name"] == "Signalrot"
+
+
+@pytest.mark.asyncio
+async def test_multicolor_keeps_alpha_and_names_per_position(entities, db_session):
+    from app.services import filamentdb_contribution_service as svc
+
+    fil_id = await _set_colors(db_session, entities, "#FF0000", "#00FF0080", "#123456")
+    payload = (await svc.build(db_session, "filament", fil_id)).payload
+    remote = _fdb_entry(payload, ("#FF000040", "A"), ("#00FF00", "B"), ("#654321", "C"))
+    narrowed, _ = await _narrowed(db_session, fil_id, remote)
+    assert [c["hex_code"] for c in narrowed["colors"]] == ["#ff000040", "#00ff0080", "#123456"]
+    assert [c["color_name"] for c in narrowed["colors"]] == ["A", "B", "Farbe 3"]
+    assert narrowed["hex_color"] == "#ff000040"
+
+
+def test_remote_color_name_fallback_needs_unique_rgb():
+    from app.services import filamentdb_contribution_service as svc
+
+    remote = [{"hex": "#00ff00", "name": "G"}, {"hex": "#ff000040", "name": "R"}]
+    assert svc._remote_color_name("#ff000080", 0, remote) == "R"
+    remote.append({"hex": "#ff0000", "name": "R2"})
+    assert svc._remote_color_name("#ff000080", 0, remote) is None

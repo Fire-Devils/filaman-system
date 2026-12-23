@@ -9,6 +9,7 @@
  */
 
 import { api } from './api'
+import { toColorSwatchBackground } from './colors'
 import { escapeHtml } from './extra-fields'
 import { t } from './i18n'
 
@@ -97,7 +98,8 @@ export function normalizeValue(kind: Kind, value: Prim | undefined): string {
   }
   if (kind === 'hex') {
     const h = String(value).trim().toLowerCase().replace(/^#/, '')
-    return `#${h}`
+    // Alpha ff ist deckend: #rrggbbff und #rrggbb sind gleich.
+    return `#${/^[0-9a-f]{6}ff$/.test(h) ? h.slice(0, 6) : h}`
   }
   return String(value).trim().replace(/\s+/g, ' ').toLowerCase()
 }
@@ -139,13 +141,18 @@ export function buildCompareRows(
   return rows
 }
 
+/** Farbfeld fuer #rrggbb bzw. #rrggbbaa (Schachbrett); nur streng gepruefte Hex-Werte, sonst ''. */
+export function hexSwatch(hex: string): string {
+  if (!/^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(hex)) return ''
+  const background = hex.length === 9 && !/ff$/i.test(hex) ? toColorSwatchBackground(hex) : hex.slice(0, 7)
+  return `<span class="fdb-swatch" style="background:${background}" aria-hidden="true"></span>`
+}
+
 function cellHtml(kind: Kind, value: Prim | undefined): string {
   if (value === undefined) return '–'
   if (kind === 'bool') return escapeHtml(t(normalizeValue('bool', value) === '1' ? 'fdbContrib.yes' : 'fdbContrib.no'))
   if (kind === 'hex') {
-    const hex = normalizeValue('hex', value)
-    const swatch = /^#[0-9a-f]{6}$/.test(hex) ? `<span class="fdb-swatch" style="background:${hex}" aria-hidden="true"></span>` : ''
-    return `${swatch}${escapeHtml(String(value))}`
+    return `${hexSwatch(normalizeValue('hex', value))}${escapeHtml(String(value))}`
   }
   return escapeHtml(String(value))
 }
@@ -188,7 +195,7 @@ export function renderMatchInfo(type: CompareType, match: MatchLike): string {
   const hex = get('hex_color')
   if (colorName !== undefined || hex !== undefined) {
     const h = hex === undefined ? '' : normalizeValue('hex', hex)
-    const swatch = /^#[0-9a-f]{6}$/.test(h) ? `<span class="fdb-swatch" style="background:${h}" aria-hidden="true"></span>` : ''
+    const swatch = hexSwatch(h)
     chips.push(`<span>${swatch}${e([colorName, hex].filter(v => v !== undefined).join(' '))}</span>`)
   }
   const sku = get('sku')

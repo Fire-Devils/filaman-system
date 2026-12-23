@@ -46,6 +46,15 @@ describe('buildCompareRows', () => {
 })
 
 describe('rendering', () => {
+  it('treats #rrggbbff as opaque and shows alpha swatches with the original text', () => {
+    expect(normalizeValue('hex', '#FF0000FF')).toBe(normalizeValue('hex', '#ff0000'))
+    expect(normalizeValue('hex', '#FF000080')).not.toBe(normalizeValue('hex', '#ff0000'))
+    const html = renderMatchInfo('filament', { id: 1, details: { hex_color: '#FF000080' } })
+    expect(html).toContain('rgba(255, 0, 0, 0.502)')
+    expect(html).toContain('#FF000080')
+    expect(renderMatchInfo('filament', { id: 1, details: { hex_color: '#ff0000;x' } })).not.toContain('fdb-swatch')
+  })
+
   it('escapes hostile values and shows a non-color diff indicator', () => {
     const evil = '<img src=x onerror=alert(1)>'
     const rows = buildCompareRows('filament', { id: 1, details: { sku: evil, hex_color: '#12345"><b>' } }, undefined, { sku: 'x', hex_color: evil })
