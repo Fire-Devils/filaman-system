@@ -1,4 +1,5 @@
 from datetime import date, datetime, timedelta, timezone
+from typing import Any
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
@@ -29,6 +30,7 @@ from app.services.spool_metrics import (
     stock_weight_expression,
 )
 from app.services.spool_moisture import EXCLUDED_STATUS_KEYS, compute_moisture
+from app.utils.colors import visible_rgb_hex
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
@@ -932,6 +934,9 @@ class PrinterSlotOccupancy(BaseModel):
     colors: list[str]
     manufacturer_name: str | None
     remaining_weight_g: float | None
+    present: bool
+    tray_material: str | None
+    tray_color: str | None
 
 
 class PrinterOccupancy(BaseModel):
@@ -942,6 +947,22 @@ class PrinterOccupancy(BaseModel):
 
 class PrinterSlotsResponse(BaseModel):
     printers: list[PrinterOccupancy]
+
+
+def _tray_report(present: bool, meta: Any) -> tuple[str | None, str | None]:
+    """Material and `#RRGGBB` color the printer reports for a loaded slot."""
+    if not present or not isinstance(meta, dict):
+        return None, None
+    material = meta.get("tray_type")
+    material = material.strip() or None if isinstance(material, str) else None
+    color = meta.get("tray_color")
+    # All zeros means fully transparent, which printers send for "no color".
+    if not isinstance(color, str) or color.strip().lstrip("#") == "00000000":
+        return material, None
+    try:
+        return material, visible_rgb_hex(color)
+    except ValueError:
+        return material, None
 
 
 @router.get("/printer-slots", response_model=PrinterSlotsResponse)
@@ -963,6 +984,8 @@ async def get_printer_slots(db: DBSession, principal: PrincipalDep):
                 Filament.manufacturer_color_name,
                 Manufacturer.name,
                 weight,
+                PrinterSlotAssignment.present,
+                PrinterSlotAssignment.meta,
             )
             .select_from(PrinterSlot)
             .join(Printer, PrinterSlot.printer_id == Printer.id)
@@ -984,6 +1007,8 @@ async def get_printer_slots(db: DBSession, principal: PrincipalDep):
         printer = printers.setdefault(
             row[0], PrinterOccupancy(printer_id=row[0], printer_name=row[1], slots=[])
         )
+        present = bool(row[11])
+        tray_material, tray_color = _tray_report(present, row[12])
         printer.slots.append(
             PrinterSlotOccupancy(
                 slot_no=row[2],
@@ -995,6 +1020,9 @@ async def get_printer_slots(db: DBSession, principal: PrincipalDep):
                 colors=colors.get(row[5], []) if row[5] is not None else [],
                 manufacturer_name=row[9],
                 remaining_weight_g=None if row[10] is None else round(float(row[10]), 1),
+                present=present,
+                tray_material=tray_material,
+                tray_color=tray_color,
             )
         )
     return PrinterSlotsResponse(printers=list(printers.values()))

@@ -273,6 +273,7 @@
     "printersEmpty": "Принтеры ещё не настроены.",
     "printersLink": "Перейти к принтерам",
     "slotEmpty": "пусто",
+    "slotUnassigned": "не назначено",
     "activityEmpty": "Событий с катушками пока нет.",
     "activityTime": "Когда",
     "activityAll": "Показать все",

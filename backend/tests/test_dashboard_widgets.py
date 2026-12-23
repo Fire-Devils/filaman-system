@@ -281,6 +281,42 @@ async def test_printer_slots(auth_client, db_session):
     assert slots[0]["remaining_weight_g"] == 640.0
     for slot in slots[1:]:
         assert slot["spool_id"] is None and slot["colors"] == [] and slot["remaining_weight_g"] is None
+    assert [s["present"] for s in slots] == [True, False, False]
+    for slot in slots:
+        assert slot["tray_material"] is None and slot["tray_color"] is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("present", "meta", "material", "color"),
+    [
+        (True, {"tray_type": "PETG", "tray_color": "ff8800FF"}, "PETG", "#FF8800"),
+        (True, {"tray_type": " PLA ", "tray_color": "#112233"}, "PLA", "#112233"),
+        (True, {"tray_type": "ABS", "tray_color": "00000000"}, "ABS", None),
+        (True, {"tray_type": "", "tray_color": "nope"}, None, None),
+        (True, {"tray_type": 5, "tray_color": ["FF0000"]}, None, None),
+        (True, ["tray_type"], None, None),
+        (True, None, None, None),
+        (False, {"tray_type": "PLA", "tray_color": "FF0000FF"}, None, None),
+    ],
+)
+async def test_printer_slots_report_unassigned_tray(
+    auth_client, db_session, present, meta, material, color
+):
+    client, _ = auth_client
+    printer = Printer(name="Alpha", driver_key="bambu_mqtt")
+    db_session.add(printer)
+    await db_session.flush()
+    slot = PrinterSlot(printer_id=printer.id, slot_no=1)
+    db_session.add(slot)
+    await db_session.flush()
+    db_session.add(PrinterSlotAssignment(slot_id=slot.id, present=present, meta=meta))
+    await db_session.commit()
+
+    (item,) = (await client.get(f"{BASE}/printer-slots")).json()["printers"][0]["slots"]
+    assert item["spool_id"] is None
+    assert item["present"] is present
+    assert (item["tray_material"], item["tray_color"]) == (material, color)
 
 
 def _weigh(spool_id, days_ago, old, new, event_type="measurement", **meta):

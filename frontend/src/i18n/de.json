@@ -273,6 +273,7 @@
     "printersEmpty": "Noch keine Drucker eingerichtet.",
     "printersLink": "Zu den Druckern",
     "slotEmpty": "leer",
+    "slotUnassigned": "nicht zugeordnet",
     "activityEmpty": "Noch keine Spulen-Ereignisse.",
     "activityTime": "Wann",
     "activityAll": "Alle anzeigen",

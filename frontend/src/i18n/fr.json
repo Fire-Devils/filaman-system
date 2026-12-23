@@ -273,6 +273,7 @@
     "printersEmpty": "Aucune imprimante configurée pour l’instant.",
     "printersLink": "Aller aux imprimantes",
     "slotEmpty": "vide",
+    "slotUnassigned": "non attribué",
     "activityEmpty": "Aucun événement de bobine pour l’instant.",
     "activityTime": "Quand",
     "activityAll": "Tout afficher",

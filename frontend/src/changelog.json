@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "fix", "text": "Dashboard, Drucker-Belegung: Slots mit Filament, aber ohne zugeordnete Spule, stehen nicht mehr als \"leer\" da. Sie zeigen jetzt Farbe und Material mit dem Hinweis \"nicht zugeordnet\"." }
+        ],
+        "en": [
+          { "type": "fix", "text": "Dashboard, printer slots: slots that hold filament but have no assigned spool are no longer shown as \"empty\". They now show color and material with the note \"not assigned\"." }
+        ]
+      }
+    },
+    {
       "version": "3.14.1",
       "date": "",
       "changes": {

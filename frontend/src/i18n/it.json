@@ -273,6 +273,7 @@
     "printersEmpty": "Nessuna stampante ancora configurata.",
     "printersLink": "Vai alle stampanti",
     "slotEmpty": "vuoto",
+    "slotUnassigned": "non assegnato",
     "activityEmpty": "Ancora nessun evento bobina.",
     "activityTime": "Quando",
     "activityAll": "Mostra tutto",

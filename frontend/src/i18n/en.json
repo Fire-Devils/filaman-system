@@ -273,6 +273,7 @@
     "printersEmpty": "No printers set up yet.",
     "printersLink": "Go to printers",
     "slotEmpty": "empty",
+    "slotUnassigned": "not assigned",
     "activityEmpty": "No spool events yet.",
     "activityTime": "When",
     "activityAll": "Show all",

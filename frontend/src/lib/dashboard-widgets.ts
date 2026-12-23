@@ -29,6 +29,7 @@ export interface PrinterSlotsData {
       slot_no: number; name: string | null; spool_id: number | null; filament_designation: string | null
       material_type: string | null; color_name: string | null; colors: string[]
       manufacturer_name: string | null; remaining_weight_g: number | null
+      present: boolean; tray_material: string | null; tray_color: string | null
     }[]
   }[]
 }
@@ -173,6 +174,14 @@ export function renderPrinterSlots(data: Partial<PrinterSlotsData> | null | unde
   const rows = printers.map(printer => {
     const slots = list<PrinterSlotsData['printers'][number]['slots'][number]>(printer.slots).map(slot => {
       const label = escapeHtml(slot.name || `#${slot.slot_no}`)
+      if (slot.spool_id === null && slot.present) {
+        const material = escapeHtml(slot.tray_material || t('printers.unknownFilament'))
+        return `<tr>
+        <td title="${label}">${label}</td>
+        <td title="${material} · ${escapeHtml(t('dashboard.slotUnassigned'))}">${nameLine('', slot.tray_color ? [slot.tray_color] : [], material)}${sub(escapeHtml(t('dashboard.slotUnassigned')))}</td>
+        <td class="num">—</td>
+      </tr>`
+      }
       if (slot.spool_id === null) {
         return `<tr><td title="${label}">${label}</td><td colspan="2" class="dash-muted">${escapeHtml(t('dashboard.slotEmpty'))}</td></tr>`
       }
