@@ -332,8 +332,10 @@ def test_sqlite_file_uri_uses_same_path_as_the_application(tmp_path):
     try:
         with engine.begin() as conn:
             conn.exec_driver_sql('CREATE TABLE marker (id INTEGER)')
-        assert sqlite_database_path(url) == live
-        assert live.is_file()
+            # SQLAlchemy versions decode the URL differently, so ask SQLite what it opened.
+            opened = Path(conn.exec_driver_sql('PRAGMA database_list').first()[2])
+        assert opened.is_file()
+        assert sqlite_database_path(url) == opened.resolve()
     finally:
         engine.dispose()
 

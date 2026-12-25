@@ -43,8 +43,9 @@ RUN pip install uv
 # Copy backend dependency files
 COPY backend/pyproject.toml backend/uv.lock ./
 
-# Install backend dependencies
-RUN uv pip install --system --no-cache --compile-bytecode -r pyproject.toml
+# Install exactly the locked versions CI tests against (--locked fails on a stale uv.lock)
+RUN uv export --locked --no-dev --no-emit-project -q -o /tmp/requirements.txt \
+    && uv pip install --system --no-cache --compile-bytecode -r /tmp/requirements.txt
 
 # Copy backend source
 COPY backend/ ./

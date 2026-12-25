@@ -34,6 +34,8 @@ async def test_export_removes_file_after_success_or_rejected_range(
     await response(
         {
             "type": "http",
+            # From 2.4 on, send() reports disconnects, so the response does not poll receive().
+            "asgi": {"spec_version": "2.4"},
             "method": "GET",
             "headers": [(b"range", range_header)] if range_header else [],
         },
@@ -71,6 +73,10 @@ async def test_export_removes_file_when_sending_fails_or_is_cancelled(
             raise failure("download interrupted")
 
     with pytest.raises(failure, match="download interrupted"):
-        await response({"type": "http", "method": "GET", "headers": []}, receive, send)
+        await response(
+            {"type": "http", "asgi": {"spec_version": "2.4"}, "method": "GET", "headers": []},
+            receive,
+            send,
+        )
 
     assert not path.exists()

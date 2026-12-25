@@ -20,7 +20,8 @@ from tests.support.spoolman_factories import source_definition
 
 
 def test_spoolman_admin_routes_are_registered():
-    paths = {route.path for route in fastapi_app.routes}
+    # FastAPI may keep included routers nested, so app.routes is not a flat list.
+    paths = set(fastapi_app.openapi()["paths"])
     assert {
         "/api/v1/admin/system/spoolman-import/test-connection",
         "/api/v1/admin/system/spoolman-import/preview",
