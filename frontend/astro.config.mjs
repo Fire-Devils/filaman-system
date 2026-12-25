@@ -9,6 +9,8 @@ const backendUrl = process.env.BACKEND_URL || 'http://localhost:8000';
 
 export default defineConfig({
   prefetch: { prefetchAll: false },
+  // Astro 7 defaults to JSX whitespace rules, which drop spaces between inline elements.
+  compressHTML: true,
   integrations: [
     { name: 'label-svg-bundle', hooks: { 'astro:build:done': () => buildLabelSvg() } },
     { name: 'protect-scripts', hooks: { 'astro:build:done': ({ dir }) => protectBuiltHtml(dir) } },

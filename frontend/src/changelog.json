@@ -1,6 +1,20 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "fix", "text": "Sicherheit: Alle verwendeten Bibliotheken sind auf aktuellem Stand, bekannte Sicherheitslücken sind damit geschlossen, soweit es Korrekturen gibt." },
+          { "type": "fix", "text": "Anmeldung über OIDC: FilaMan prüft die Anmeldedaten des Anbieters jetzt strenger und akzeptiert nur noch sichere Signaturverfahren. Anbieter, die mit HS256 signieren, werden nicht mehr unterstützt." }
+        ],
+        "en": [
+          { "type": "fix", "text": "Security: all libraries in use are up to date, which closes the known vulnerabilities wherever a fix exists." },
+          { "type": "fix", "text": "OIDC sign-in: FilaMan now checks the provider's sign-in data more strictly and only accepts secure signature algorithms. Providers that sign with HS256 are no longer supported." }
+        ]
+      }
+    },
+    {
       "version": "3.15.0",
       "date": "",
       "changes": {

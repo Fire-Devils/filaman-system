@@ -1,6 +1,7 @@
 ---
-import ColorModePicker from '../components/ColorModePicker.astro'
+// global.css stays the first import: Astro 6+ emits stylesheets in source order.
 import '../styles/global.css'
+import ColorModePicker from '../components/ColorModePicker.astro'
 import { ClientRouter } from 'astro:transitions'
 import { VERSION } from '../version.js'
 

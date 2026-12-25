@@ -1,4 +1,6 @@
 ---
+// First, so this shell's styles keep overriding global.css (Astro 6+ emits them in source order).
+import '../styles/global.css'
 import Layout from '../layouts/Layout.astro'
 import BatchLabelPrintStyles from './BatchLabelPrintStyles.astro'
 import DesignerSidebar from './freeform-label/DesignerSidebar.astro'

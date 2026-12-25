@@ -160,9 +160,9 @@ returns `422`; enable **Scale font to fit** or enlarge its box. No silent fallba
 to another renderer occurs. Existing V2 presets and migrated V1 presets are reused;
 the preset format is V2. Normal QR styling remains separate from mono1.
 
-The source-built image includes Node 20, the standalone command, fonts/WASM and
+The source-built image includes Node 22, the standalone command, fonts/WASM and
 licenses, without a server browser. Source installations must build the frontend
-(or run `npm run build:label-svg` from `frontend`) and install Node 20.
+(or run `npm run build:label-svg` from `frontend`) and install Node 22.
 `LABEL_RENDER_NODE_EXECUTABLE` and `LABEL_RENDER_SVG_DIR` select the executable
 and bundle directory. There is no renderer query parameter or selection setting. Containers run the command
 as the unprivileged `LABEL_RENDER_USER=label-render`. The command reads one JSON

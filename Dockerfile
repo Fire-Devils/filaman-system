@@ -1,7 +1,9 @@
 # syntax=docker/dockerfile:1
 
 # --- Frontend Build Stage ---
-FROM node:20-slim AS frontend-builder
+# Built on the build host: Astro's native compiler has no linux/arm/v7 binary,
+# and the static output is the same for every platform.
+FROM --platform=$BUILDPLATFORM node:22-bookworm-slim AS frontend-builder
 
 WORKDIR /app/frontend
 
@@ -20,6 +22,9 @@ COPY version.txt ./
 # Build the frontend
 RUN BUILD_MODE=static npm run build \
     && mv dist/plugin-view/_shell/index.html plugin-shell.html
+
+# --- Node runtime of the target platform, used by the label renderer ---
+FROM node:22-bookworm-slim AS node-runtime
 
 # --- Backend Build Stage ---
 FROM python:3.11-slim-trixie AS backend-builder
@@ -75,8 +80,8 @@ RUN groupadd --system label-render \
 # Copy installed dependencies from backend-builder
 COPY --from=backend-builder /usr/local/lib/python3.11/site-packages /usr/local/lib/python3.11/site-packages
 COPY --from=backend-builder /usr/local/bin /usr/local/bin
-COPY --from=frontend-builder /usr/local/bin/node /usr/local/bin/node
-COPY --from=frontend-builder /usr/local/LICENSE /usr/local/share/licenses/node/LICENSE
+COPY --from=node-runtime /usr/local/bin/node /usr/local/bin/node
+COPY --from=node-runtime /usr/local/LICENSE /usr/local/share/licenses/node/LICENSE
 
 # Copy backend application
 COPY --from=backend-builder /app/backend /app

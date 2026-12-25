@@ -108,7 +108,7 @@ The application will be available at `http://localhost:8083`.
 - **Default Password:** `admin123`
 
 Labels are rendered as SVG for the designer, exports and the API. The image already
-contains Node 20 and the fonts it needs, so no browser is required on the server.
+contains Node 22 and the fonts it needs, so no browser is required on the server.
 See [API documentation](docs/label-api.md).
 
 ### Build Docker Container Yourself
@@ -148,7 +148,7 @@ docker run -d \
 
 #### Prerequisites
 - Python 3.11+
-- Node.js 20.3+
+- Node.js 22.23.4+
 - uv (Python Package Manager)
 
 #### Start Backend

@@ -25,7 +25,7 @@ const pdfMock = vi.hoisted(() => {
     saveGraphicsState,
     restoreGraphicsState,
   }
-  const jsPDF = vi.fn(() => document)
+  const jsPDF = vi.fn(function () { return document })
   return {
     addPage,
     addImage,

@@ -108,7 +108,7 @@ Die Anwendung ist anschließend unter `http://localhost:8083` erreichbar.
 - **Standard Passwort:** `admin123`
 
 Etiketten werden für Designer, Export und API als SVG gerendert. Das Image bringt
-Node 20 und die nötigen Schriftarten mit, ein Browser auf dem Server ist nicht nötig.
+Node 22 und die nötigen Schriftarten mit, ein Browser auf dem Server ist nicht nötig.
 Siehe [API-Dokumentation](docs/label-api.md).
 
 ### Docker Container selber bauen
@@ -148,7 +148,7 @@ docker run -d \
 
 #### Voraussetzungen
 - Python 3.11+
-- Node.js 20.3+
+- Node.js 22.23.4+
 - uv (Python Package Manager)
 
 #### Backend starten
