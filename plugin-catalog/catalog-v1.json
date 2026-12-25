@@ -134,12 +134,12 @@
   {
     "plugin_key": "prusalink",
     "name": "PrusaLink (Beta)",
-    "description": "BETA – please send us test reports (GitHub issue or FilaMan support ticket). Connects Prusa printers through PrusaLink (MK4/MK4S, MK3.9, Core One, incl. MMU3): one slot per tool or MMU slot, you assign the spools in FilaMan, and after each print the used filament is booked per slot from the slicer weights (pro rata on cancel). Needs the PrusaLink password or API key from the printer. Prusa Connect is not supported.",
+    "description": "BETA – please send us test reports (GitHub issue or FilaMan support ticket). Connects Prusa printers through PrusaLink (MK4/MK4S, MK3.9, Core One, incl. MMU3 and INDX with up to 8 toolheads): one slot per tool or MMU slot, you assign the spools in FilaMan, and after each print the used filament is booked per slot from the slicer weights (pro rata on cancel). Needs the PrusaLink password or API key from the printer. Prusa Connect is not supported.",
     "publisher": "Fire-Devils",
     "repository_url": "https://github.com/Fire-Devils/filaman-prusalink-plugin",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "min_filaman_version": "3.7.0",
-    "github_release_url": "https://github.com/Fire-Devils/filaman-prusalink-plugin/releases/download/v0.1.0/prusalink-0.1.0.zip",
-    "sha256": "b5ba4876d5cf7ad72088ca20e53e260129bbed7ab30a4daaec92288c4769d1ce"
+    "github_release_url": "https://github.com/Fire-Devils/filaman-prusalink-plugin/releases/download/v0.1.1/prusalink-0.1.1.zip",
+    "sha256": "1b8f422121062007dc3914bc840bd1ba9569ea40adddab418984e184c88cbc1c"
   }
 ]
