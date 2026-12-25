@@ -6,7 +6,8 @@ import secrets
 import httpx
 from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.responses import RedirectResponse
-from jose import jwt
+from joserfc import jws, jwt
+from joserfc.jwk import import_key
 from sqlalchemy import delete, func, select, update
 
 from app.api.deps import DBSession
@@ -21,6 +22,28 @@ from app.core.security import (
 from app.models import OIDCAuthState, OIDCSettings, OAuthIdentity, User, UserSession
 
 router = APIRouter(prefix="/auth/oidc", tags=["auth"])
+
+# Asymmetric signatures only: never derive the accepted algorithm from the token.
+_ID_TOKEN_ALGORITHMS = [
+    "RS256", "RS384", "RS512",
+    "PS256", "PS384", "PS512",
+    "ES256", "ES384", "ES512",
+    "EdDSA", "Ed25519",
+]
+_CLOCK_LEEWAY_SECONDS = 60
+
+# strict_check_header=False: providers may add their own header parameters.
+_ID_TOKEN_REGISTRY = jws.JWSRegistry(algorithms=_ID_TOKEN_ALGORITHMS, strict_check_header=False)
+# The defaults (512 bytes header) are too small for providers that embed "x5c".
+_ID_TOKEN_REGISTRY.max_header_length = 16384
+_ID_TOKEN_REGISTRY.max_signature_length = 2048
+
+
+class _IDTokenClaimsRegistry(jwt.JWTClaimsRegistry):
+    def validate_iat(self, value: object) -> None:
+        # Only the type: a provider clock running ahead must not block the login.
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError("Claim 'iat' must be a number")
 
 
 def _build_code_challenge(code_verifier: str) -> str:
@@ -50,6 +73,50 @@ async def _discover(issuer_url: str) -> dict:
         resp = await client.get(well_known)
         resp.raise_for_status()
         return resp.json()
+
+
+def _signing_key_candidates(jwks: dict, kid: str | None) -> list:
+    entries = jwks["keys"]
+    if kid:
+        matching = [e for e in entries if isinstance(e, dict) and e.get("kid") == kid]
+        if matching:
+            entries = matching
+        elif len(entries) != 1:
+            return []
+
+    keys = []
+    for entry in entries:
+        if not isinstance(entry, dict) or entry.get("use") == "enc":
+            continue
+        try:
+            keys.append(import_key(entry))
+        except Exception:
+            continue
+    return keys
+
+
+def _verify_id_token(id_token: str, jwks: dict, issuer: str, client_id: str) -> dict:
+    """Verify signature and registered claims of an ID token, raise on any failure."""
+    header = jws.extract_compact(id_token.encode(), registry=_ID_TOKEN_REGISTRY).headers()
+
+    token = None
+    for key in _signing_key_candidates(jwks, header.get("kid")):
+        try:
+            token = jwt.decode(id_token, key, registry=_ID_TOKEN_REGISTRY)
+            break
+        except Exception:
+            # wrong key type, curve, "alg" or signature: try the next candidate
+            continue
+    if token is None:
+        raise ValueError("No JWKS key verifies the ID token")
+
+    _IDTokenClaimsRegistry(
+        leeway=_CLOCK_LEEWAY_SECONDS,
+        iss={"essential": True, "value": issuer},
+        aud={"essential": True, "value": client_id},
+        exp={"essential": True},
+    ).validate(token.claims)
+    return token.claims
 
 
 @router.get("/start")
@@ -185,36 +252,12 @@ async def oidc_callback(request: Request, db: DBSession):
         return RedirectResponse("/login?error=oidc_failed", status_code=302)
 
     try:
-        header = jwt.get_unverified_header(id_token)
-        alg = header.get("alg")
-        if not alg or alg == "none":
-            return RedirectResponse("/login?error=oidc_failed", status_code=302)
-
         async with httpx.AsyncClient(timeout=10.0) as client:
             jwks_resp = await client.get(jwks_uri)
             jwks_resp.raise_for_status()
             jwks = jwks_resp.json()
 
-        key = None
-        if isinstance(jwks, dict):
-            keys = jwks.get("keys") or []
-            kid = header.get("kid")
-            if kid:
-                key = next((k for k in keys if k.get("kid") == kid), None)
-            if key is None and keys:
-                key = keys[0]
-
-        if key is None:
-            return RedirectResponse("/login?error=oidc_failed", status_code=302)
-
-        claims = jwt.decode(
-            id_token,
-            key,
-            algorithms=[alg],
-            audience=settings_row.client_id,
-            issuer=settings_row.issuer_url,
-            options={"verify_at_hash": False},
-        )
+        claims = _verify_id_token(id_token, jwks, settings_row.issuer_url, settings_row.client_id)
     except Exception:
         return RedirectResponse("/login?error=oidc_failed", status_code=302)
 
