@@ -7,11 +7,13 @@
         "de": [
           { "type": "fix", "text": "Neue Spule: Ist das Leergewicht unbekannt, schlägt das Formular nicht mehr das reine Filamentgewicht als „Anfangsgewicht gesamt“ vor. Es berechnet den Wert, sobald du das Leergewicht einträgst oder einen Spulentyp wählst, damit Prozentanzeige und Restwert bei so angelegten Spulen stimmen. Bereits angelegte Spulen behalten ihren Wert." },
           { "type": "fix", "text": "Spulenprotokoll: Die Suche nach einer Zahl findet keine unpassenden Einträge mehr. Ursache waren die unsichtbaren Sekundenbruchteile im Zeitstempel. Nach Datum und Uhrzeit kannst du weiterhin suchen." },
+          { "type": "fix", "text": "„Spule voll“ an der Waage setzt jetzt auch „Anfangsgewicht gesamt“, und „Rückgängig“ stellt es wieder her. Trägst du ein fehlendes Leergewicht nach und steht als Gesamtgewicht nur das Filamentgewicht, rechnet FilaMan das Leergewicht dazu. Damit stimmt die Prozentanzeige." },
           { "type": "fix", "text": "FilaMan-DB auf dem Handy: Unter „Meine Einreichungen“ siehst du Status und „Zurückziehen“ jetzt ohne seitliches Scrollen, alles Weitere steckt in den aufklappbaren Details. Kopfbereich und Reiter passen jetzt zum Rest der App. (Beigetragen von akira69)" }
         ],
         "en": [
           { "type": "fix", "text": "New spool: if the empty spool weight is unknown, the form no longer suggests the pure filament weight as the initial total weight. It calculates the value once you enter the empty weight or choose a spool type, so percentage and remaining value are right for spools created this way. Spools you already created keep their value." },
           { "type": "fix", "text": "Spool log: searching for a number no longer finds unrelated entries. The cause was the invisible fraction of a second in the timestamp. You can still search by date and time." },
+          { "type": "fix", "text": "“Spool full” on the scale now also sets the “initial total weight”, and “Undo” restores it. If you add a missing empty spool weight and the total weight holds only the filament weight, FilaMan adds the empty weight to it. This keeps the percentage right." },
           { "type": "fix", "text": "FilaMan-DB on phones: \"My submissions\" now shows status and \"Withdraw\" without scrolling sideways, everything else is in the expandable details. The page header and tabs now match the rest of the app. (Contributed by akira69)" }
         ]
       }

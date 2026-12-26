@@ -25,6 +25,7 @@ from app.services.spool_event_log import (
     SpoolEventLog,
     SpoolEventLogError,
     status_changes,
+    same,
     summary,
 )
 
@@ -508,7 +509,7 @@ class SpoolService:
             )
         await self.db.refresh(
             spool,
-            ["remaining_weight_g", "empty_spool_weight_g", "spool_core_weight_g", "last_used_at", "status_id", "status"],
+            ["remaining_weight_g", "empty_spool_weight_g", "initial_total_weight_g", "spool_core_weight_g", "last_used_at", "status_id", "status"],
             with_for_update=True,
         )
 
@@ -652,7 +653,12 @@ class SpoolService:
                 "nominal_g": nominal,
                 "core_g": core,
             },
-            changes={"empty_spool_weight_g": new_tara, "remaining_weight_g": nominal},
+            changes={
+                "empty_spool_weight_g": new_tara,
+                "remaining_weight_g": nominal,
+                # Gross without the core: capacity is gross - empty.
+                "initial_total_weight_g": nominal + new_tara,
+            },
         )
         await self.db.commit()
         return event, new_tara, old_tara
@@ -716,6 +722,14 @@ class SpoolService:
         now = datetime.now(timezone.utc)
         old_tara = meta.get("old_tara_g")
         old_remaining = meta.get("old_remaining_g")
+        changes: dict[str, Any] = {
+            "empty_spool_weight_g": old_tara,
+            "remaining_weight_g": old_remaining,
+        }
+        # Missing on older events; a gross weight edited since then stays.
+        gross = (meta.get(CHANGES_KEY) or {}).get("initial_total_weight_g")
+        if gross and same("initial_total_weight_g", spool.initial_total_weight_g, gross[1]):
+            changes["initial_total_weight_g"] = gross[0]
         meta["undone"] = True
         meta["undone_at"] = now.isoformat()
         target.meta = meta
@@ -730,10 +744,7 @@ class SpoolService:
                 "restored_tara_g": old_tara,
                 "restored_remaining_g": old_remaining,
             },
-            changes={
-                "empty_spool_weight_g": old_tara,
-                "remaining_weight_g": old_remaining,
-            },
+            changes=changes,
         )
         await self.db.commit()
         return undo_event
@@ -830,13 +841,17 @@ class SpoolService:
         new_tara: float | None,
         *,
         shift_remaining: bool,
+        keep_gross: bool = False,
         principal: Principal | None = None,
         source: str = "ui",
     ) -> SpoolEvent | None:
         """Change the empty-spool weight as one manual_adjust event.
 
         With ``shift_remaining`` the remaining weight moves by -delta_tara so the
-        gross weight stays constant (single-spool edit). Does not commit.
+        gross weight stays constant (single-spool edit). A tare learned for the
+        first time is added to a gross weight that only holds the net filament
+        weight, unless ``keep_gross`` (the caller set the gross weight itself).
+        Does not commit.
         """
         old_tara = spool.empty_spool_weight_g
         if old_tara == new_tara:
@@ -864,6 +879,12 @@ class SpoolService:
             meta["old_remaining_g"] = old_remaining
             meta["new_remaining_g"] = new_remaining
             delta_weight_g = -delta_tara
+        gross = spool.initial_total_weight_g
+        if not keep_gross and not old_tara and (new_tara or 0) > 0 and gross is not None:
+            filament = await self.db.get(Filament, spool.filament_id)
+            net = filament.raw_material_weight_g if filament else None
+            if net and net > 0 and abs(gross - net) <= 0.01:
+                changes["initial_total_weight_g"] = gross + new_tara
         return await self.log.record(
             spool,
             "manual_adjust",

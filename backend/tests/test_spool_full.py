@@ -211,10 +211,11 @@ async def test_rebuild_applies_spool_full_and_ignores_undone(auth_client, db_ses
     (event,) = await _events(db_session, spool.id, "spool_full")
     event.meta = {**event.meta, "undone": True}
     await db_session.commit()
-    # Ignored spool_full: start from initial net weight (1000 - tara 200 = 800)
-    # and apply the relative adjustment on top.
+    # Ignored spool_full: start from initial net weight (gross 1200, set by the
+    # spool_full, - tara 200) and apply the relative adjustment on top. (A real
+    # undo also restores the gross weight; here only the flag is set.)
     result = await service.rebuild_remaining_weight(spool)
-    assert result == 700.0
+    assert result == 900.0
 
 
 def datetime_now():
@@ -477,3 +478,184 @@ async def test_user_spool_full_can_be_undone(auth_client, db_session):
     await db_session.refresh(spool)
     assert spool.empty_spool_weight_g == 200.0
     assert spool.remaining_weight_g == 750.0
+
+
+# --- gross weight (initial_total_weight_g) follows the empty-spool weight ---
+
+
+async def _full(client, headers, spool_id, measured=1230.0):
+    resp = await client.post(
+        URL, json={"spool_id": spool_id, "measured_weight_g": measured}, headers=headers
+    )
+    assert resp.status_code == 200, resp.text
+
+
+async def _undo_full(client, db_session, csrf, spool_id):
+    (event,) = await _events(db_session, spool_id, "spool_full")
+    resp = await client.post(
+        f"/api/v1/spools/{spool_id}/events/{event.id}/undo-spool-full",
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert resp.status_code == 200, resp.text
+    return resp.json()["id"]
+
+
+async def _patch(client, csrf, spool_id, **body):
+    resp = await client.patch(
+        f"/api/v1/spools/{spool_id}", json=body, headers={"X-CSRF-Token": csrf}
+    )
+    assert resp.status_code == 200, resp.text
+
+
+async def _rewind(client, csrf, spool_id, event_id):
+    resp = await client.post(
+        f"/api/v1/spools/{spool_id}/events/undo",
+        json={"confirm": True, "from_event_id": event_id},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert resp.status_code == 200, resp.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("core,measured", [(0.0, 1230.0), (20.0, 1250.0)])
+async def test_spool_full_sets_gross_weight(auth_client, db_session, core, measured):
+    client, _, headers, spool = await _setup(
+        auth_client, db_session, spool_core_weight_g=core, initial_total_weight_g=1000.0
+    )
+    await _full(client, headers, spool.id, measured)
+    await db_session.refresh(spool)
+    assert spool.initial_total_weight_g == 1230.0  # nominal + tara, without core
+    (event,) = await _events(db_session, spool.id, "spool_full")
+    assert event.meta["changes"]["initial_total_weight_g"] == [1000.0, 1230.0]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("gross", [1000.0, None])
+async def test_undo_spool_full_restores_gross_weight(auth_client, db_session, gross):
+    client, csrf, headers, spool = await _setup(
+        auth_client, db_session, initial_total_weight_g=gross
+    )
+    await _full(client, headers, spool.id)
+    await _undo_full(client, db_session, csrf, spool.id)
+    await db_session.refresh(spool)
+    assert spool.initial_total_weight_g == gross
+
+
+@pytest.mark.asyncio
+async def test_undo_spool_full_keeps_later_edited_gross_weight(auth_client, db_session):
+    client, csrf, headers, spool = await _setup(
+        auth_client, db_session, initial_total_weight_g=1000.0
+    )
+    await _full(client, headers, spool.id)
+    await _patch(client, csrf, spool.id, initial_total_weight_g=1300.0)
+    await _undo_full(client, db_session, csrf, spool.id)
+    await db_session.refresh(spool)
+    assert spool.initial_total_weight_g == 1300.0
+    assert spool.empty_spool_weight_g is None
+
+
+@pytest.mark.asyncio
+async def test_undo_old_spool_full_without_gross_change(auth_client, db_session):
+    client, csrf, headers, spool = await _setup(
+        auth_client, db_session, initial_total_weight_g=1000.0
+    )
+    await _full(client, headers, spool.id)
+    (event,) = await _events(db_session, spool.id, "spool_full")
+    changes = dict(event.meta["changes"])
+    changes.pop("initial_total_weight_g", None)
+    event.meta = {**event.meta, "changes": changes}
+    await db_session.commit()
+    await _undo_full(client, db_session, csrf, spool.id)
+    await db_session.refresh(spool)
+    assert spool.initial_total_weight_g == 1230.0
+    assert spool.empty_spool_weight_g is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("edited", [None, 1300.0])
+async def test_rewind_spool_full_and_gross_weight(auth_client, db_session, edited):
+    client, csrf, headers, spool = await _setup(
+        auth_client, db_session, initial_total_weight_g=1000.0
+    )
+    await _full(client, headers, spool.id)
+    (event,) = await _events(db_session, spool.id, "spool_full")
+    if edited:
+        await _patch(client, csrf, spool.id, initial_total_weight_g=edited)
+    await _rewind(client, csrf, spool.id, event.id)
+    await db_session.refresh(spool)
+    assert spool.initial_total_weight_g == (edited or 1000.0)
+    assert spool.empty_spool_weight_g is None
+
+
+@pytest.mark.asyncio
+async def test_rewind_of_undone_spool_full_restores_full_gross_weight(
+    auth_client, db_session
+):
+    client, csrf, headers, spool = await _setup(
+        auth_client, db_session, initial_total_weight_g=1000.0
+    )
+    await _full(client, headers, spool.id)
+    undo_id = await _undo_full(client, db_session, csrf, spool.id)
+    await _rewind(client, csrf, spool.id, undo_id)
+    await db_session.refresh(spool)
+    assert spool.initial_total_weight_g == 1230.0
+    assert spool.empty_spool_weight_g == 230.0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "old_tara,gross,extra,expected",
+    [
+        (None, 1000.0, {}, 1241.0),
+        (0.0, 1000.0, {}, 1241.0),
+        (None, 1000.0, {"initial_total_weight_g": 1000.0}, 1241.0),  # form resend
+        (None, 1000.0, {"initial_total_weight_g": 1100.0}, 1100.0),  # user edit
+        (None, 1180.0, {}, 1180.0),  # not the net weight
+        (200.0, 1000.0, {}, 1000.0),  # tara was already known
+        (None, None, {}, None),
+    ],
+)
+async def test_patch_tara_completes_net_only_gross_weight(
+    auth_client, db_session, old_tara, gross, extra, expected
+):
+    client, csrf, _, spool = await _setup(
+        auth_client, db_session, tara=old_tara, initial_total_weight_g=gross
+    )
+    await _patch(client, csrf, spool.id, empty_spool_weight_g=241.0, **extra)
+    await db_session.refresh(spool)
+    assert spool.initial_total_weight_g == expected
+
+
+@pytest.mark.asyncio
+async def test_bulk_tara_completes_net_only_gross_weight_and_rewinds(
+    auth_client, db_session
+):
+    client, csrf, _, spool = await _setup(
+        auth_client, db_session, initial_total_weight_g=1000.0
+    )
+    resp = await client.patch(
+        "/api/v1/spools/bulk",
+        json={"spool_ids": [spool.id], "empty_spool_weight_g": 241.0},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert resp.status_code == 200, resp.text
+    await db_session.refresh(spool)
+    assert spool.initial_total_weight_g == 1241.0
+    assert spool.remaining_weight_g == 750.0
+    (event,) = await _events(db_session, spool.id, "manual_adjust")
+    await _rewind(client, csrf, spool.id, event.id)
+    await db_session.refresh(spool)
+    assert spool.initial_total_weight_g == 1000.0
+    assert spool.empty_spool_weight_g is None
+
+
+@pytest.mark.asyncio
+async def test_patching_gross_weight_writes_no_event(auth_client, db_session):
+    client, csrf, _, spool = await _setup(
+        auth_client, db_session, initial_total_weight_g=1000.0
+    )
+    await _patch(client, csrf, spool.id, initial_total_weight_g=1100.0)
+    result = await db_session.execute(
+        select(SpoolEvent).where(SpoolEvent.spool_id == spool.id)
+    )
+    assert result.scalars().all() == []

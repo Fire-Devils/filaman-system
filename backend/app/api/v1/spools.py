@@ -1430,6 +1430,13 @@ async def update_spool(
     if new_tara_given:
         await service.lock_balance(spool)
 
+    # The edit form resends every field: only a different gross weight counts
+    # as the user's own value.
+    gross_changed = (
+        "initial_total_weight_g" in update_data
+        and update_data["initial_total_weight_g"] != spool.initial_total_weight_g
+    )
+
     for key, value in update_data.items():
         setattr(spool, key, value)
 
@@ -1463,10 +1470,14 @@ async def update_spool(
         await service.set_rfid_uids(spool, **rfid_kwargs)
 
     # A tara change on a spool with a remaining weight shifts remaining by
-    # -delta_tara so the gross weight (initial_total_weight_g) stays constant.
+    # -delta_tara so the gross weight stays constant.
     if new_tara_given:
         await service.change_tara(
-            spool, new_tara, shift_remaining=True, principal=principal
+            spool,
+            new_tara,
+            shift_remaining=True,
+            keep_gross=gross_changed,
+            principal=principal,
         )
 
     await db.commit()

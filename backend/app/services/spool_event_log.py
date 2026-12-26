@@ -40,6 +40,11 @@ TRACKED_FIELDS = (
     "last_used_at",
     "last_dried_at",
 )
+# Recorded and restored along with a tracked change, but not tracked on their
+# own: the listener does not log plain edits of them. An undo therefore cannot
+# tell a later edit from a mistake, so it restores them only if they still hold
+# the event's "after" value and otherwise leaves the newer value alone.
+COMPANION_FIELDS = ("initial_total_weight_g",)
 DATETIME_FIELDS = frozenset({"opened_at", "archived_at", "last_used_at", "last_dried_at"})
 CHANGES_KEY = "changes"
 CLAIMS_KEY = "spool_event_claims"
@@ -182,7 +187,7 @@ class SpoolEventLog:
     def _apply(self, spool: Spool, changes: dict[str, Any] | None) -> dict[str, list[Any]]:
         diff: dict[str, list[Any]] = {}
         for field, new in (changes or {}).items():
-            if field not in TRACKED_FIELDS:
+            if field not in TRACKED_FIELDS and field not in COMPANION_FIELDS:
                 raise ValueError(f"{field} is not a tracked spool field")
             new = normalize(field, new)
             old = getattr(spool, field)
@@ -190,7 +195,8 @@ class SpoolEventLog:
                 continue
             diff[field] = [dump(field, old), dump(field, new)]
             setattr(spool, field, new)
-            claim(self.db.info, spool.id, field, new)
+            if field in TRACKED_FIELDS:
+                claim(self.db.info, spool.id, field, new)
         return diff
 
     async def record(
@@ -278,7 +284,9 @@ class SpoolEventLog:
                 .values(updated_at=Spool.updated_at)
                 .execution_options(synchronize_session=False)
             )
-        await self.db.refresh(spool, [*TRACKED_FIELDS, "status"], with_for_update=True)
+        await self.db.refresh(
+            spool, [*TRACKED_FIELDS, *COMPANION_FIELDS, "status"], with_for_update=True
+        )
 
     async def newest_event_id(self, spool_id: int) -> int | None:
         result = await self.db.execute(
@@ -393,7 +401,12 @@ class SpoolEventLog:
                 )
             return  # informational event: nothing to restore
         for field, pair in changes.items():
-            if field not in TRACKED_FIELDS or not isinstance(pair, list) or len(pair) != 2:
+            companion = field in COMPANION_FIELDS
+            if (
+                not (companion or field in TRACKED_FIELDS)
+                or not isinstance(pair, list)
+                or len(pair) != 2
+            ):
                 raise SpoolEventLogError(
                     "not_reversible",
                     409,
@@ -402,6 +415,8 @@ class SpoolEventLog:
             before, after = pair
             current = getattr(spool, field)
             if not same(field, current, after):
+                if companion:
+                    continue
                 raise SpoolEventLogError(
                     "untracked_change",
                     409,
@@ -415,7 +430,8 @@ class SpoolEventLog:
                 )
             value = await self._restorable(field, parse(field, before), event, warnings)
             setattr(spool, field, value)
-            claim(self.db.info, spool.id, field, value)
+            if not companion:
+                claim(self.db.info, spool.id, field, value)
         if event.event_type == "spool_full_undone":
             await self._reopen_spool_full(event)
 
