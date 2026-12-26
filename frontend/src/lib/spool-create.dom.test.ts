@@ -16,6 +16,7 @@ import * as spoolProfile from './filament-spool-profile'
 
 const filament = { id: 3, designation: 'Fixture PLA', material_type: 'PLA', raw_material_weight_g: 1000, default_spool_weight_g: 200, spool_material: 'Cardboard', price: 19, manufacturer: { name: 'Maker' }, colors: [] }
 const otherFilament = { ...filament, id: 4, designation: 'Fixture PETG', material_type: 'PETG', raw_material_weight_g: 750, default_spool_weight_g: 100, price: 29 }
+const noTareFilament = { ...filament, id: 6, designation: 'Fixture ABS', default_spool_weight_g: null }
 const writes: Array<{ url: string; body: Record<string, unknown> }> = []
 const page = readFileSync('src/pages/spools/new.astro', 'utf8')
 const source = page.match(/<script>([\s\S]*?)<\/script>/)![1]
@@ -39,13 +40,13 @@ beforeEach(() => {
 })
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); document.body.replaceChildren() })
 
-async function boot() {
+async function boot(filamentDb = false) {
   const container = await AstroContainer.create()
   document.body.innerHTML = page.match(/<Layout[^>]*>([\s\S]*?)<script>/)![1].replace('<SpoolForm />', await container.renderToString(SpoolForm))
   const dependencies = {
-    ...extra, ...entity, ...cache, ...locations, ...abort, ...colors, ...format, ...i18n, ...spoolProfile, checkFilamentDbActive: async () => false,
+    ...extra, ...entity, ...cache, ...locations, ...abort, ...colors, ...format, ...i18n, ...spoolProfile, checkFilamentDbActive: async () => filamentDb,
     initI18n: async () => {}, initCurrency: async () => 'EUR',
-    cachedFetchAllPages: async (_key: string, url: string) => ({ items: url.includes('/filaments') ? [filament, otherFilament] : [{ id: 4, name: 'Shelf' }, { id: 5, name: 'AMS', custom_fields: { managed_by: 'driver_plugin' } }] }),
+    cachedFetchAllPages: async (_key: string, url: string) => ({ items: url.includes('/filaments') ? [filament, otherFilament, noTareFilament] : [{ id: 4, name: 'Shelf' }, { id: 5, name: 'AMS', custom_fields: { managed_by: 'driver_plugin' } }] }),
   }
   const runtime = await new AsyncFunction(...Object.keys(dependencies), transpileModule(script.replace('    checkActiveDevicesForImport()', '    checkActiveDevicesForImport(); return { applyTagDataToForm, selectFilament, entityExtraFields }'), { compilerOptions: { target: ScriptTarget.ES2022 } }).outputText)(...Object.values(dependencies))
   return runtime
@@ -296,4 +297,72 @@ it('derives the remaining weight from a weighed current weight and needs the emp
   form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
   await vi.waitFor(() => expect(writes).toHaveLength(1))
   expect(writes[0]).toMatchObject({ url: '/api/v1/spools/bulk', body: { empty_spool_weight_g: 200, remaining_weight_g: 375 } })
+})
+
+const input = (id: string) => document.getElementById(id) as HTMLInputElement
+function typeTare(value: string) {
+  input('empty_spool_weight_g').value = value
+  input('empty_spool_weight_g').dispatchEvent(new Event('change', { bubbles: true }))
+}
+
+it('leaves the gross weight blank without an empty spool weight and calculates it once one is entered', async () => {
+  const runtime = await boot()
+  runtime.selectFilament(6)
+  const gross = input('initial_total_weight_g')
+  expect(gross.value).toBe('')
+  input('empty_spool_weight_g').value = '2'
+  input('empty_spool_weight_g').dispatchEvent(new Event('input', { bubbles: true }))
+  expect(gross.value).toBe('')
+  typeTare('241')
+  expect(gross.value).toBe('1241')
+  typeTare('250')
+  expect(gross.value).toBe('1250')
+  typeTare('0')
+  expect(gross.value).toBe('1000')
+  typeTare('')
+  expect(gross.value).toBe('')
+  typeTare('241.555')
+  expect(gross.value).toBe('1241.56')
+})
+
+it('never overwrites a typed or duplicated gross weight on a manual empty weight edit', async () => {
+  const runtime = await boot()
+  runtime.selectFilament(3)
+  const gross = input('initial_total_weight_g')
+  expect(gross.value).toBe('1200')
+  gross.value = '1200'
+  gross.dispatchEvent(new Event('input', { bubbles: true }))
+  typeTare('241')
+  expect(gross.value).toBe('1200')
+
+  document.body.replaceChildren()
+  history.replaceState(null, '', '/spools/new?filament_id=3')
+  sessionStorage.setItem('filaman_duplicate_spool', JSON.stringify({ filament_id: 3, initial_total_weight_g: 1200, empty_spool_weight_g: 200 }))
+  await boot()
+  typeTare('241')
+  expect(input('initial_total_weight_g').value).toBe('1200')
+})
+
+it('calculates the gross weight for a template that brings the missing empty weight', async () => {
+  sessionStorage.setItem('filaman_duplicate_spool', JSON.stringify({ empty_spool_weight_g: 170 }))
+  const runtime = await boot()
+  runtime.selectFilament(6)
+  expect(input('initial_total_weight_g').value).toBe('1170')
+})
+
+it.each([[null, '1164'], ['1500', '1500']])('applies a picked spool type to a new spool (typed gross %s)', async (typed, expected) => {
+  const originalFetch = fetch
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => url.includes('/spool-profiles')
+    ? Response.json({ items: [{ id: 1, name: 'Reel', empty_weight_g: 164, spool_material: null, outer_diameter_mm: null, width_mm: null }], total: 1 })
+    : originalFetch(url, init)))
+  const runtime = await boot(true)
+  await vi.waitFor(() => expect(document.querySelector<HTMLElement>('#spool-profile-picker')!.hidden).toBe(false))
+  runtime.selectFilament(6)
+  if (typed) input('initial_total_weight_g').value = typed
+  document.querySelector<HTMLButtonElement>('.spool-profile-choose')!.click()
+  document.querySelector<HTMLInputElement>('.fdb-lookup-input')!.dispatchEvent(new FocusEvent('focus'))
+  await vi.waitFor(() => expect(document.querySelector('.fdb-lookup-item')).not.toBeNull())
+  document.querySelector<HTMLElement>('.fdb-lookup-item')!.click()
+  expect(input('empty_spool_weight_g').value).toBe('164')
+  expect(input('initial_total_weight_g').value).toBe(expected)
 })

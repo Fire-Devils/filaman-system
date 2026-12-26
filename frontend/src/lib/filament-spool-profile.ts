@@ -275,3 +275,16 @@ export function adjustInitialWeightForSpool(initialInput: HTMLInputElement | nul
   if (!Number.isFinite(initial) || !Number.isFinite(previous)) return
   setFormFieldValue(initialInput, Math.round((initial + newEmpty - previous) * 100) / 100)
 }
+
+/**
+ * New-spool form: keeps the gross start weight at filament + empty spool while it is blank or still the value
+ * filled in by the form; stays blank as long as the empty-spool weight is unknown.
+ * Returns false without touching the field if the value is someone else's or the filament weight is unknown.
+ */
+export function syncAutoInitialWeight(initialInput: HTMLInputElement, rawWeight: number | null | undefined, emptyWeight: string | number): boolean {
+  if (rawWeight == null || (initialInput.value !== '' && initialInput.value !== initialInput.dataset.autoValue)) return false
+  const empty = String(emptyWeight).trim() === '' ? NaN : Number(emptyWeight)
+  setFormFieldValue(initialInput, Number.isFinite(empty) ? Math.round((rawWeight + empty) * 100) / 100 : '')
+  initialInput.dataset.autoValue = initialInput.value
+  return true
+}

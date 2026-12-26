@@ -35,7 +35,7 @@ import SpoolForm from '../../components/SpoolForm.astro'
     } from '../../lib/entity-extra-fields'
     import { cachedFetchAllPages, fetchSequential, CACHE_KEYS, invalidateCachePrefix } from '../../lib/cache'
     import { checkFilamentDbActive } from '../../lib/filamentdb-lookup'
-    import { createSpoolProfilePicker, adjustInitialWeightForSpool, spoolProfileFilterFor, SPOOL_PROFILE_PICKER_SELECTOR } from '../../lib/filament-spool-profile'
+    import { createSpoolProfilePicker, adjustInitialWeightForSpool, syncAutoInitialWeight, spoolProfileFilterFor, SPOOL_PROFILE_PICKER_SELECTOR } from '../../lib/filament-spool-profile'
     import { assignableLocations } from '../../lib/driver-managed-locations'
     import { getAbortSignal, isAbortError } from '../../lib/abort'
     import { initCurrency, suggestSpoolPurchasePrice } from '../../lib/format'
@@ -97,11 +97,27 @@ import SpoolForm from '../../components/SpoolForm.astro'
         mode: 'spool',
         hostSelector: SPOOL_PROFILE_PICKER_SELECTOR,
         getFilter: () => spoolProfileFilterFor(filaments.find(item => item.id === Number(filamentHiddenInput.value))),
-        onApply: (profile, previous) => adjustInitialWeightForSpool(document.getElementById('initial_total_weight_g') as HTMLInputElement, previous.empty_spool_weight_g, profile.empty_weight_g),
+        onApply: (profile, previous) => {
+          if (!syncInitialWeight()) adjustInitialWeightForSpool(document.getElementById('initial_total_weight_g') as HTMLInputElement, previous.empty_spool_weight_g, profile.empty_weight_g)
+        },
       })
       void picker.load()
     }
     void setupSpoolProfilePicker()
+
+    function syncInitialWeight() {
+      const filament = filaments.find(item => item.id === Number(filamentHiddenInput.value))
+      return syncAutoInitialWeight(
+        document.getElementById('initial_total_weight_g') as HTMLInputElement,
+        filament?.raw_material_weight_g,
+        (document.getElementById('empty_spool_weight_g') as HTMLInputElement).value,
+      )
+    }
+    document.getElementById('empty_spool_weight_g')!.addEventListener('change', syncInitialWeight)
+    // A typed value is the user's, even if it equals the automatic one.
+    document.getElementById('initial_total_weight_g')!.addEventListener('input', event => {
+      delete (event.target as HTMLInputElement).dataset.autoValue
+    })
 
     function selectFilament(id: number) {
       setFilamentDropdownVisual(id)
@@ -156,12 +172,16 @@ import SpoolForm from '../../components/SpoolForm.astro'
 
           // Initial Total Weight
           if (dup.initial_total_weight_g != null) {
-            (document.getElementById('initial_total_weight_g') as HTMLInputElement).value = String(dup.initial_total_weight_g)
+            const dupInitialInput = document.getElementById('initial_total_weight_g') as HTMLInputElement
+            dupInitialInput.value = String(dup.initial_total_weight_g)
+            delete dupInitialInput.dataset.autoValue
           }
 
           // Empty Spool Weight
           if (dup.empty_spool_weight_g != null) {
             (document.getElementById('empty_spool_weight_g') as HTMLInputElement).value = String(dup.empty_spool_weight_g)
+            // A template may bring the empty weight the filament lacks.
+            if ((document.getElementById('initial_total_weight_g') as HTMLInputElement).value === '') syncInitialWeight()
           }
 
           // Spool Core Weight
@@ -321,13 +341,9 @@ import SpoolForm from '../../components/SpoolForm.astro'
       // Fallback to manufacturer settings if filament defaults are null
       const spoolWeight = filament.default_spool_weight_g ?? filament.manufacturer?.empty_spool_weight_g
 
-      if (rawWeight != null && spoolWeight != null) {
-        initialWeightInput.value = String(rawWeight + spoolWeight)
-      } else if (rawWeight != null) {
-        initialWeightInput.value = String(rawWeight)
-      } else {
-        initialWeightInput.value = ''
-      }
+      initialWeightInput.value = ''
+      delete initialWeightInput.dataset.autoValue
+      syncAutoInitialWeight(initialWeightInput, rawWeight, spoolWeight ?? '')
 
       if (spoolWeight != null) {
         emptySpoolInput.value = String(spoolWeight)
@@ -386,6 +402,7 @@ import SpoolForm from '../../components/SpoolForm.astro'
           const input = form.elements.namedItem(name)
           if (input instanceof HTMLInputElement || input instanceof HTMLSelectElement || input instanceof HTMLTextAreaElement) input.value = String(value)
         }
+        delete (document.getElementById('initial_total_weight_g') as HTMLInputElement).dataset.autoValue
         usesCoreCheckbox.checked = draft.usesSpoolCore
         coreWeightContainer.style.display = usesCoreCheckbox.checked ? 'block' : 'none'
         renderSystemFields(flattenObject(draft.customFields || {}), draft.customFields)
