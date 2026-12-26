@@ -421,6 +421,33 @@ def test_loader_adapter_is_idempotent_and_rejects_unknown_versions(installed_app
     assert not adapt_installed_spoolman(object(), "spoolmanapi", {"version": "1.0.0"})
 
 
+@pytest.mark.parametrize(
+    ("version", "warns"),
+    [
+        ("1.0.3", True),
+        ("1.2.6", True),
+        ("1.2.7", False),
+        ("1.2.12", False),
+        ("2.0.0", False),
+        ("unknown", True),
+        (None, True),
+    ],
+)
+def test_loader_adapter_warns_only_for_plugins_without_own_projection(
+    monkeypatch, version, warns
+):
+    from app.services import spoolman_projection
+
+    # Patched directly: Alembic's logging setup can disable loggers for caplog.
+    messages = []
+    logger = spoolman_projection.logging.getLogger(spoolman_projection.__name__)
+    monkeypatch.setattr(logger, "warning", messages.append)
+    assert not spoolman_projection.adapt_installed_spoolman(
+        object(), "spoolmanapi", {"version": version}
+    )
+    assert bool(messages) is warns
+
+
 async def test_spoolman_import_preserves_source_shapes_through_installed_loader(
     installed_app, db_session
 ):

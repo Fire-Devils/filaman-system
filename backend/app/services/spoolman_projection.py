@@ -12,11 +12,15 @@ from typing import Any
 
 from fastapi import Depends
 from fastapi.routing import APIRoute
+from packaging.version import InvalidVersion, Version
 from sqlalchemy import select
 
 from app.api.deps import DBSession
 from app.models.system_extra_field import SystemExtraField
 from app.services.filamentdb_field_mapping import DIRECT_FIELDS
+
+# From this release on the plugin projects native fields itself.
+_SELF_PROJECTING_SINCE = Version("1.2.7")
 
 _EXTRA_FIELDS = {
     **DIRECT_FIELDS,
@@ -318,9 +322,16 @@ async def _load_system_definition_context(db: DBSession) -> None:
     db.info["spoolman_definitions"] = definitions
 
 
+def _projects_natively(version: Any) -> bool:
+    try:
+        return Version(str(version)) >= _SELF_PROJECTING_SINCE
+    except InvalidVersion:
+        return False
+
+
 def adapt_installed_spoolman(module: Any, plugin_key: str, manifest: dict) -> bool:
     """Adapt only the known v1 serializer interface; leave routes and queries owned by the plugin."""
-    if plugin_key != "spoolmanapi":
+    if plugin_key != "spoolmanapi" or _projects_natively(manifest.get("version")):
         return False
     service = getattr(module, "SpoolmanService", None)
     supported = (
