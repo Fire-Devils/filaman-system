@@ -3662,6 +3662,7 @@
     },
     "list": {
       "title": "Mis envíos",
+      "details": "Detalles",
       "subtitle": "Todo lo que has enviado a FilaMan-DB.",
       "refresh": "Actualizar",
       "empty": "Aún no has enviado nada.",

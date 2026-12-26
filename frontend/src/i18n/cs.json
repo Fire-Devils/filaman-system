@@ -3662,6 +3662,7 @@
     },
     "list": {
       "title": "Moje příspěvky",
+      "details": "Podrobnosti",
       "subtitle": "Vše, co jsi odeslal do FilaMan-DB.",
       "refresh": "Obnovit",
       "empty": "Zatím nic neodesláno.",

@@ -3662,6 +3662,7 @@
     },
     "list": {
       "title": "Mijn inzendingen",
+      "details": "Details",
       "subtitle": "Alles wat je naar de FilaMan-DB hebt gestuurd.",
       "refresh": "Vernieuwen",
       "empty": "Nog niets ingediend.",

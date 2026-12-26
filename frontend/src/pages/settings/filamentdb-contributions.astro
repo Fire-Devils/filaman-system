@@ -87,7 +87,7 @@ import FilamentDbTabs from '../../components/FilamentDbTabs.astro'
       if (!context.canContribute || context.userId === null || item.created_by !== context.userId || !WITHDRAWABLE.includes(item.status)) return ''
       const label = item.label ?? `#${item.local_id}`
       const action = escapeHtml(t('fdbContrib.list.withdraw'))
-      return `<button type="button" class="fm-row-action fm-row-action-danger" data-withdraw="${item.id}" title="${action}" aria-label="${escapeHtml(t('fdbContrib.list.withdrawLabel', { label }))}"><svg width="16" height="16" aria-hidden="true"><use href="/icons.svg?v=6#icon-undo"/></svg></button>`
+      return `<button type="button" class="fm-row-action fm-row-action-danger" data-withdraw="${item.id}" title="${action}" aria-label="${escapeHtml(t('fdbContrib.list.withdrawLabel', { label }))}"><svg width="16" height="16" aria-hidden="true"><use href="/icons.svg?v=6#icon-close"/></svg></button>`
     }
 
     function targetHref(item: ContribRef): string | null {

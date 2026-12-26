@@ -3662,6 +3662,7 @@
     },
     "list": {
       "title": "Moje zgłoszenia",
+      "details": "Szczegóły",
       "subtitle": "Wszystko, co wysłałeś do FilaMan-DB.",
       "refresh": "Odśwież",
       "empty": "Nic jeszcze nie zgłoszono.",
