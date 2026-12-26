@@ -141,5 +141,16 @@
     "min_filaman_version": "3.7.0",
     "github_release_url": "https://github.com/Fire-Devils/filaman-prusalink-plugin/releases/download/v0.1.1/prusalink-0.1.1.zip",
     "sha256": "1b8f422121062007dc3914bc840bd1ba9569ea40adddab418984e184c88cbc1c"
+  },
+  {
+    "plugin_key": "hueforge_export",
+    "name": "HueForge Export",
+    "description": "Exports the filaments you own as a HueForge filament library with brand, name, color, material and transmission distance (TD). Download it as a file or let HueForge check a hosted address for updates. Enter a TD for each filament, or fill them from a HueForge library file. The hosted address is off by default and readable by anyone who has it.",
+    "publisher": "copperpour-labs",
+    "repository_url": "https://github.com/copperpour-labs/filaman-hueforge-export",
+    "version": "0.1.3",
+    "min_filaman_version": "3.14.0",
+    "github_release_url": "https://github.com/copperpour-labs/filaman-hueforge-export/releases/download/v0.1.3/hueforge_export-0.1.3.zip",
+    "sha256": "4efa14bf1b281ba3e3101c1c53de4e606864c4a23bfdd8f817771c9375062327"
   }
 ]
