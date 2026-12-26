@@ -3329,7 +3329,6 @@ html.sidebar-collapsed .fm-logo-text {
 .fm-settings-link:hover { border-color: var(--accent); }
 .fm-settings-row:has(> .fm-toggle) > .fm-field-hint:first-child { grid-column: auto; }
 .fm-compact-form #config-fields { display: grid; gap: var(--field-gap); }
-.fm-list-contained { max-width: var(--content-max-width); }
 .fm-table .col-actions { text-align: end; width: 1%; }
 [data-filament-fdb-action] { display: contents; }
 .fm-row-actions { display: inline-flex; vertical-align: middle; align-items: center; gap: 4px; white-space: nowrap; }
