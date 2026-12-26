@@ -205,6 +205,23 @@ async def test_log_matches_both_displayed_weights_on_an_accepted_adjustment(
 
 
 @pytest.mark.asyncio
+async def test_log_search_ignores_fractions_of_a_second(auth_client, db_session, log_events):
+    client, _ = auth_client
+    spool, _ = log_events
+    event = SpoolEvent(
+        spool_id=spool.id,
+        event_type="measurement",
+        event_at=datetime(2026, 2, 3, 15, 44, 12, 480013, tzinfo=UTC),
+    )
+    db_session.add(event)
+    await db_session.commit()
+    for term, found in (("480013", False), ("2026-02-03", True), ("15:44:12", True)):
+        response = await client.get("/api/v1/spools/all-events", params={"search": term})
+        assert response.status_code == 200, response.text
+        assert (event.id in [item["id"] for item in response.json()["items"]]) is found, term
+
+
+@pytest.mark.asyncio
 async def test_log_defaults_stable_order_and_literal_search(auth_client, log_events):
     client, _ = auth_client
     _, events = log_events

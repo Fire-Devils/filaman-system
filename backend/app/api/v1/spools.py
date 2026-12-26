@@ -1280,15 +1280,15 @@ async def list_all_spool_events(
             query = query.where(color_condition)
     if search and search.strip():
         term = search.strip().lower()
-        query = query.where(
-            or_(
-                *[
-                    lower(cast(value, String)).contains(term, autoescape=True)
-                    for column, _ in columns.values()
-                    for value in (column if isinstance(column, tuple) else (column,))
-                ]
-            )
-        )
+        texts = []
+        for column, kind in columns.values():
+            for value in column if isinstance(column, tuple) else (column,):
+                text = cast(value, String)
+                if kind == "date":
+                    # Drop the invisible fraction of a second, or numbers match it.
+                    text = func.substr(text, 1, 19)
+                texts.append(text)
+        query = query.where(or_(*(lower(text).contains(term, autoescape=True) for text in texts)))
     # Count and paginate the same filtered query; never filter a fetched page.
     total = await db.scalar(select(func.count()).select_from(query.subquery())) or 0
     sort_column = weight if sort_by == "weight" else columns[sort_by][0]
