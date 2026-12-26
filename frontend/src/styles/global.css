@@ -3760,8 +3760,8 @@ html.sidebar-collapsed .sidebar-plugin-preview[popover] .fm-nav-item span:not(.f
 html.sidebar-collapsed #sidebar-color-mode { display: none; }
 .settings-appearance .fm-theme-toggle { width: fit-content; max-width: 100%; }
 
-/* Let the small color library table use its content width. */
-.fm-colors-library { width: fit-content; max-width: 100%; }
+/* Color library uses the full page width like the other lists. */
+.fm-colors-library { width: 100%; }
 .fm-colors-library .fm-list-controls { margin-inline-start: auto; justify-content: flex-end; }
 .fm-colors-table { width: 100%; max-width: 100%; }
 .fm-colors-table th.col-name { min-inline-size: clamp(9rem, calc(100cqi - 32rem), 20rem); }
