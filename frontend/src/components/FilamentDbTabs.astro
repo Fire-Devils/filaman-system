@@ -8,11 +8,11 @@ const tabs = [
 ]
 ---
 <header class="fdb-area-header">
-  <div class="fdb-area-heading">
+  <div class="fm-list-toolbar">
     <h1 data-i18n="fdbArea.title">FilaMan-DB</h1>
-    <p class="fdb-area-sub" data-i18n="fdbArea.subtitle">Match, adopt and submit data.</p>
+    <div class="fm-list-controls" data-help-slot><slot /></div>
   </div>
-  <div class="fm-list-controls" data-help-slot><slot /></div>
+  <p class="fdb-area-sub" data-i18n="fdbArea.subtitle">Match, adopt and submit data.</p>
 </header>
 <nav class="fdb-tabs" aria-label="FilaMan-DB" data-i18n-aria-label="fdbArea.navLabel" data-fdb-tabs>
   {tabs.map(tab => (

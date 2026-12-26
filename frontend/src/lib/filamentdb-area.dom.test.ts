@@ -87,7 +87,7 @@ it('hides the import tab and the token link without any permission, and shows im
 
 it('links submission items to the local object and leaves deleted ones as plain text', async () => {
   const rows = [
-    { id: 1, entity_type: 'manufacturer', local_id: 5, label: 'Acme <b>', status: 'published', target: { type: 'manufacturer', id: 5 } },
+    { id: 1, entity_type: 'manufacturer', local_id: 5, label: 'Acme <b>', status: 'changes_requested', created_by: 1, last_error: 'Missing <source>', target: { type: 'manufacturer', id: 5 } },
     { id: 2, entity_type: 'filament', local_id: 7, label: 'Acme PLA', status: 'published', target: { type: 'filament', id: 7 } },
     { id: 3, entity_type: 'printer_model', local_id: 4, label: 'Bambu X1C', status: 'published', target: { type: 'printer', id: 4 } },
     { id: 4, entity_type: 'printer_model', local_id: -9, label: 'Bambu P1S', status: 'published', target: { type: 'filament', id: 7 } },
@@ -97,7 +97,7 @@ it('links submission items to the local object and leaves deleted ones as plain 
   Object.assign(window, { __fmConfirm: vi.fn(async () => true) })
   await bootAstroPage('settings/filamentdb-contributions', {
     api: { get: async () => ({ items: rows }), post: async () => ({ items: rows }) }, escapeHtml,
-    contribErrorMessage: () => '', loadContribContext: async () => context({ canContribute: false }), refreshContributionsIfStale: async () => false,
+    contribErrorMessage: () => '', loadContribContext: async () => context(), refreshContributionsIfStale: async () => false,
     statusBadge: () => '<span></span>', initI18n: async () => {}, t: (key: string) => key, countOpenOwn, setOpenCount, initFdbTabs: async () => {},
   })
   await vi.waitFor(() => expect(document.querySelectorAll('#fdb-contrib-body tr').length).toBe(6))
@@ -105,4 +105,9 @@ it('links submission items to the local object and leaves deleted ones as plain 
   expect(hrefs).toEqual(['/manufacturers?view=5', '/filaments/7', '/printers/4', '/filaments/7#print-profiles', '/filaments/7#print-profiles', null])
   expect(document.querySelector('#fdb-contrib-body a')?.innerHTML).toBe('Acme &lt;b&gt;')
   expect(document.querySelector('.fm-admin-back')).toBeNull()
+  const details = document.querySelector('.fdb-submission-details')
+  expect(details?.textContent).toContain('Missing <source>')
+  expect(details?.querySelector('source')).toBeNull()
+  expect(document.querySelectorAll('[data-withdraw]')).toHaveLength(1)
+  expect(document.querySelector('[data-withdraw="1"]')?.classList.contains('fm-row-action-danger')).toBe(true)
 })
