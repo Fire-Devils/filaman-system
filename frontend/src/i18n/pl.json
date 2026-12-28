@@ -2113,7 +2113,8 @@
     "slot": "Slot",
     "noUsages": "Nie zapisano szpul",
     "deleteConfirm": "Usunąć wydruk „{name}”?",
-    "deleteBookedConfirm": "Usunąć wydruk „{name}”? Zaksięgowane zużycie pozostaje na szpulach."
+    "deleteBookedConfirm": "Usunąć wydruk „{name}”? Zaksięgowane zużycie pozostaje na szpulach.",
+    "autoCompleted": "Zakończone automatycznie przez drukarkę"
   },
   "archive": {
     "colorFilterLimit": "Wybierz mniej kolorów, aby filtrować archiwum.",

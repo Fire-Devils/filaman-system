@@ -2113,7 +2113,8 @@
     "slot": "Slot",
     "noUsages": "Geen spoelen vastgelegd",
     "deleteConfirm": "Print \"{name}\" verwijderen?",
-    "deleteBookedConfirm": "Print \"{name}\" verwijderen? Het geboekte verbruik blijft op de spoelen staan."
+    "deleteBookedConfirm": "Print \"{name}\" verwijderen? Het geboekte verbruik blijft op de spoelen staan.",
+    "autoCompleted": "Automatisch voltooid door de printer"
   },
   "archive": {
     "colorFilterLimit": "Selecteer minder kleuren om het archief te filteren.",

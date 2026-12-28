@@ -2113,7 +2113,8 @@
     "slot": "Slot",
     "noUsages": "No spools recorded",
     "deleteConfirm": "Delete print \"{name}\"?",
-    "deleteBookedConfirm": "Delete print \"{name}\"? The booked consumption stays on the spools."
+    "deleteBookedConfirm": "Delete print \"{name}\"? The booked consumption stays on the spools.",
+    "autoCompleted": "Completed automatically by the printer"
   },
   "archive": {
     "colorFilterLimit": "Select fewer colours to filter the archive.",

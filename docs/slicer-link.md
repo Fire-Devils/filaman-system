@@ -2,7 +2,7 @@
 
 ## Deutsch
 
-Der Slicer-Link ist ein kleines Python-Skript (nur Standardbibliothek, Python 3.8+). Es läuft nach dem Slicen, liest Filamentverbrauch und Druckzeit aus dem G-Code und meldet sie an FilaMan. Dort entsteht ein offener Druckjob (`source = slicer_link`), den du beim Druckende auf der Seite „Druckjobs“ bestätigst. Erst dann wird der Verbrauch von den Spulen abgebucht.
+Der Slicer-Link ist ein kleines Python-Skript (nur Standardbibliothek, Python 3.8+). Es läuft nach dem Slicen, liest Filamentverbrauch und Druckzeit aus dem G-Code und meldet sie an FilaMan. Dort entsteht ein offener Druckjob (`source = slicer_link`), den du beim Druckende auf der Seite „Druckjobs“ bestätigst. Erst dann wird der Verbrauch von den Spulen abgebucht. Meldet der Drucker das Druckende selbst, schließt FilaMan den Job [automatisch ab](#automatisch-abschließen).
 
 Bambu Studio schreibt keine Verbrauchswerte je Filament in den G-Code, nur Gesamtwerte und die Liste der benutzten Filamente. Das Skript (ab 1.2.0) nimmt bei einem benutzten Filament dieses, bei mehreren verteilt es den Verbrauch anhand der Extrusion je Werkzeug im G-Code.
 
@@ -68,6 +68,15 @@ Standard: Werkzeug/Filament-Index `i` (T0, T1, …, ab 0) geht an den `i`-ten ak
 
 Je Index meldet FilaMan zurück, welche Spule gefunden wurde, oder `null` mit Grund `no_slot` (kein Slot) bzw. `slot_empty` (Slot leer). Einträge mit 0 g werden ausgelassen.
 
+### Automatisch abschließen
+
+Endet ein Druck, markiert FilaMan den passenden offenen Slicer-Link-Job selbst als „Abgeschlossen“ oder „Fehlgeschlagen“. Vorerst braucht das das PrusaLink-Plugin ab Version 0.2.0, andere Druckertreiber können es noch nicht.
+
+- **Zuordnung:** gleicher Drucker und gleicher Dateiname, der Job wurde vor Druckbeginn angelegt. Benenne die Datei beim Hochladen nicht um.
+- **Nur eindeutig:** Passt kein Job oder passen mehrere (z. B. dieselbe Datei zweimal exportiert), bleiben alle offen.
+- **Verbrauch:** Er kommt vom Drucker und wird nicht doppelt gebucht. Steht der Verbrauchsmodus auf „FilaMan“, bucht FilaMan die geplanten Gramm anteilig zum Druckfortschritt.
+- **Unklares Ende:** Verschwindet der Druck unter 99 % Fortschritt (z. B. Verbindung weg), bleibt der Job offen. Er bleibt auch offen, wenn der Drucker nichts gebucht hat, obwohl der Druck schon lief.
+
 ### API
 
 Alle Pfade unter `/api/v1/slicer-link`. Auth per Session oder API-Key (`Authorization: ApiKey uak.<id>.<secret>`).
@@ -81,7 +90,7 @@ Der letzte Kontakt liegt in `slicer_link_contacts.json` im Datenverzeichnis (kei
 
 ## English
 
-Slicer-Link is a small Python script (standard library only, Python 3.8+). It runs after slicing, reads filament usage and print time from the G-code and reports them to FilaMan. FilaMan creates an open print job (`source = slicer_link`), which you confirm on the Print Jobs page when the print is done. Only then is the consumption booked on the spools.
+Slicer-Link is a small Python script (standard library only, Python 3.8+). It runs after slicing, reads filament usage and print time from the G-code and reports them to FilaMan. FilaMan creates an open print job (`source = slicer_link`), which you confirm on the Print Jobs page when the print is done. Only then is the consumption booked on the spools. If the printer reports the end of the print, FilaMan [completes the job automatically](#automatic-completion).
 
 ### Setup
 
@@ -144,6 +153,15 @@ Everything in the file name ends up in the job name, with Orca's default format 
 Default: tool/filament index `i` (T0, T1, … from 0) goes to the `i`-th active slot of the printer, ordered by `slot_no`. On Bambu printers that is the AMS slots first (AMS 1 slots 1 to 4 are `slot_no` 0 to 3, AMS 2 continues with 4 to 7), then the external holder. Override explicitly with `--map 0=1,1=2` (index=`slot_no`, only the listed indexes). The Slicer-Link page shows the default mapping per printer.
 
 For each index FilaMan reports which spool was found, or `null` with reason `no_slot` or `slot_empty`. Entries with 0 g are left out.
+
+### Automatic completion
+
+When a print ends, FilaMan marks the matching open Slicer-Link job as “Completed” or “Failed” by itself. For now this needs the PrusaLink plugin 0.2.0 or later; other printer drivers cannot do it yet.
+
+- **Matching:** same printer and same file name, and the job was created before the print started. Do not rename the file when uploading it.
+- **Only when unambiguous:** if no job or several jobs match (e.g. the same file exported twice), all stay open.
+- **Consumption:** it comes from the printer and is not booked twice. In the “FilaMan” consumption mode, FilaMan books the planned grams in proportion to the print progress.
+- **Unclear end:** if the print disappears below 99 % progress (e.g. connection lost), the job stays open. It also stays open if the printer booked nothing although the print had started.
 
 ### API
 

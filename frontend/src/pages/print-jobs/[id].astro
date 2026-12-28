@@ -48,7 +48,7 @@ export function getStaticPaths() {
     import { api, request } from '../../lib/api'
     import { escapeHtml } from '../../lib/extra-fields'
     import { formatPrice, getCurrency, initCurrency } from '../../lib/format'
-    import { formatDuration, formatGrams, statusPillStyle, type PrintJob } from '../../lib/print-jobs'
+    import { formatDuration, formatGrams, isAutoCompleted, statusPillStyle, type PrintJob } from '../../lib/print-jobs'
     await initI18n()
     await initCurrency()
 
@@ -117,7 +117,10 @@ export function getStaticPaths() {
       content.innerHTML = `
         ${back}
         <header class="fm-section-header" style="flex-wrap: wrap; gap: 12px;">
-          <h1 style="margin: 0;">${escapeHtml(job.name)} <span class="fm-pill" style="${statusPillStyle(job.status)}">${t(`printJobs.status.${job.status}`)}</span></h1>
+          <div style="min-width: 0;">
+            <h1 style="margin: 0;">${escapeHtml(job.name)} <span class="fm-pill" style="${statusPillStyle(job.status)}">${t(`printJobs.status.${job.status}`)}</span></h1>
+            ${isAutoCompleted(job) ? `<p style="margin: 4px 0 0; color: var(--text-muted); font-size: .85rem;">${escapeHtml(t('printJobs.autoCompleted'))}</p>` : ''}
+          </div>
           <div class="fm-header-actions" data-help-slot>
             ${canUpdate ? `<button id="btn-rename" type="button" class="fm-btn fm-btn-outline">${t('printJobs.rename')}</button>` : ''}
             <button id="btn-delete" type="button" class="fm-btn fm-btn-outline">${t('common.delete')}</button>

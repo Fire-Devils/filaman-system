@@ -2113,7 +2113,8 @@
     "slot": "Slot",
     "noUsages": "Nessuna bobina registrata",
     "deleteConfirm": "Eliminare la stampa \"{name}\"?",
-    "deleteBookedConfirm": "Eliminare la stampa \"{name}\"? Il consumo registrato resta sulle bobine."
+    "deleteBookedConfirm": "Eliminare la stampa \"{name}\"? Il consumo registrato resta sulle bobine.",
+    "autoCompleted": "Completata automaticamente dalla stampante"
   },
   "archive": {
     "colorFilterLimit": "Seleziona meno colori per filtrare l'archivio.",

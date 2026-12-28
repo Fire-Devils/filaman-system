@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildCompletePayload, completePrefill, usesMeasured, buildCreatePayload, formatDuration, formatGrams, parseGrams, statusPillStyle } from './print-jobs'
+import { buildCompletePayload, completePrefill, usesMeasured, buildCreatePayload, formatDuration, formatGrams, isAutoCompleted, parseGrams, statusPillStyle } from './print-jobs'
 
 describe('print job helpers', () => {
   it('parses grams with comma or dot and rejects bad input', () => {
@@ -31,6 +31,12 @@ describe('print job helpers', () => {
     expect(buildCreatePayload({ ...base, name: '  ' })).toBeNull()
     expect(buildCreatePayload({ ...base, rows: [{ spoolId: '7', grams: '' }] })).toBeNull()
     expect(buildCreatePayload({ ...base, projectId: 'new' })?.project_id).toBeUndefined()
+  })
+
+  it('tells whether the printer completed the job', () => {
+    expect(isAutoCompleted({ meta: { auto_completed_by: 'prusalink' } })).toBe(true)
+    expect(isAutoCompleted({ meta: null })).toBe(false)
+    expect(isAutoCompleted({ meta: { auto_completed_by: '' } })).toBe(false)
   })
 
   it('formats values for the table', () => {

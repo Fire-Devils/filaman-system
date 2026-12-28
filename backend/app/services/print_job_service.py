@@ -184,12 +184,45 @@ async def get_job(db: AsyncSession, job_id: int) -> PrintJob | None:
     )
 
 
+async def _apply_reported(db: AsyncSession, job: PrintJob, reported: dict[int, float]) -> list[int]:
+    """Write already booked grams onto the job's usages; returns their ids.
+
+    Grams of one spool are split over its usages by planned weight (evenly when
+    nothing was planned). Usages of other spools get 0 g, a reported spool
+    without a usage gets a new one.
+    """
+    service = SpoolService(db)
+    by_spool: dict[int, list[PrintJobUsage]] = {}
+    for usage in job.usages:
+        usage.used_weight_g = 0.0
+        usage.cost = None
+        if usage.spool_id is not None:
+            by_spool.setdefault(usage.spool_id, []).append(usage)
+    for spool_id in by_spool.keys() | reported.keys():
+        spool = await service.get_spool(spool_id)
+        if spool is None:
+            continue
+        grams = reported.get(spool_id, 0.0)
+        rows = by_spool.get(spool_id)
+        if rows is None:
+            rows = [PrintJobUsage(spool_id=spool_id, planned_weight_g=0.0)]
+            job.usages.append(rows[0])
+        planned = sum(u.planned_weight_g for u in rows)
+        for usage in rows:
+            share = usage.planned_weight_g / planned if planned > 0 else 1 / len(rows)
+            usage.used_weight_g = grams * share
+            usage.cost = compute_cost(spool, usage.used_weight_g)
+    await db.flush()  # new usages need an id
+    return [u.id for u in job.usages]
+
+
 async def complete_job(
     db: AsyncSession,
     job: PrintJob,
     usages_override: dict[int, float] | None = None,
     success: bool = True,
     principal: Principal | None = None,
+    reported: dict[int, float] | None = None,
 ) -> PrintJob:
     """Book the consumption of every usage and close the job.
 
@@ -197,6 +230,10 @@ async def complete_job(
     no longer pending raises ``PrintJobStateError`` and books nothing, so a
     retry or double click can never subtract the grams twice. A failed print
     consumes filament too.
+
+    ``reported`` maps spool id to the grams the printer driver has already
+    booked. When given (even empty), nothing is booked here, the job only
+    records these grams; ``usages_override`` is not used then.
     """
     if job.status != "pending":
         raise PrintJobStateError(f"Print job is already {job.status}")
@@ -205,7 +242,7 @@ async def complete_job(
     unknown = set(override) - known_ids
     if unknown:
         raise PrintJobValidationError(f"Unknown usage ids: {sorted(unknown)}")
-    for grams in override.values():
+    for grams in [*override.values(), *(reported or {}).values()]:
         if not isfinite(grams) or grams < 0:
             raise PrintJobValidationError("Weight must be a finite number >= 0")
 
@@ -214,7 +251,9 @@ async def complete_job(
     printer = await db.get(Printer, job.printer_id) if job.printer_id else None
     mode = consumption_mode(printer)
     measured_ids: list[int] = []
-    for usage in job.usages:
+    if reported is not None:
+        measured_ids = await _apply_reported(db, job, reported)
+    for usage in job.usages if reported is None else ():
         measured = None
         if mode != "filaman":
             measured = await measured_weight_g(db, job, usage.spool_id)

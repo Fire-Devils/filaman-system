@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "UNRELEASED",
+      "date": "",
+      "changes": {
+        "de": [
+          { "type": "feature", "text": "Offene Slicer-Link-Drucke werden beim Druckende jetzt automatisch als abgeschlossen oder fehlgeschlagen markiert, wenn Drucker und Dateiname eindeutig passen. Der Verbrauch kommt vom Drucker. Passen mehrere gleiche offene Drucke, bleiben sie offen. Du brauchst dafür vorerst das PrusaLink-Plugin ab 0.2.0, andere Treiber können das noch nicht." }
+        ],
+        "en": [
+          { "type": "feature", "text": "Open Slicer-Link prints are now marked as completed or failed automatically when the print ends, as long as printer and file name match exactly one job. The consumption comes from the printer. If several identical open prints match, they stay open. For now this needs the PrusaLink plugin 0.2.0 or later; other drivers cannot do it yet." }
+        ]
+      }
+    },
+    {
       "version": "3.16.1",
       "date": "",
       "changes": {

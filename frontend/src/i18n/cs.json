@@ -2113,7 +2113,8 @@
     "slot": "Slot",
     "noUsages": "Nezaznamenány žádné cívky",
     "deleteConfirm": "Smazat tisk „{name}“?",
-    "deleteBookedConfirm": "Smazat tisk „{name}“? Zapsaná spotřeba na cívkách zůstane."
+    "deleteBookedConfirm": "Smazat tisk „{name}“? Zapsaná spotřeba na cívkách zůstane.",
+    "autoCompleted": "Automaticky dokončeno tiskárnou"
   },
   "archive": {
     "colorFilterLimit": "Pro filtrování archivu vyber méně barev.",
