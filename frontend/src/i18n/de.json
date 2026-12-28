@@ -2113,7 +2113,8 @@
     "slot": "Slot",
     "noUsages": "Keine Spulen erfasst",
     "deleteConfirm": "Druck \"{name}\" löschen?",
-    "deleteBookedConfirm": "Druck \"{name}\" löschen? Die gebuchten Verbräuche bleiben auf den Spulen bestehen."
+    "deleteBookedConfirm": "Druck \"{name}\" löschen? Die gebuchten Verbräuche bleiben auf den Spulen bestehen.",
+    "autoCompleted": "Automatisch vom Drucker abgeschlossen"
   },
   "archive": {
     "colorFilterLimit": "Wähle weniger Farben aus, um das Archiv zu filtern.",

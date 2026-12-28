@@ -2113,7 +2113,8 @@
     "slot": "Ranura",
     "noUsages": "No se registró ninguna bobina",
     "deleteConfirm": "¿Eliminar la impresión \"{name}\"?",
-    "deleteBookedConfirm": "¿Eliminar la impresión \"{name}\"? El consumo registrado se mantiene en las bobinas."
+    "deleteBookedConfirm": "¿Eliminar la impresión \"{name}\"? El consumo registrado se mantiene en las bobinas.",
+    "autoCompleted": "Completado automáticamente por la impresora"
   },
   "archive": {
     "colorFilterLimit": "Selecciona menos colores para filtrar el archivo.",

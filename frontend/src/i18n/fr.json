@@ -2113,7 +2113,8 @@
     "slot": "Emplacement",
     "noUsages": "Aucune bobine enregistrée",
     "deleteConfirm": "Supprimer l'impression \"{name}\" ?",
-    "deleteBookedConfirm": "Supprimer l'impression \"{name}\" ? La consommation déjà déduite reste sur les bobines."
+    "deleteBookedConfirm": "Supprimer l'impression \"{name}\" ? La consommation déjà déduite reste sur les bobines.",
+    "autoCompleted": "Terminé automatiquement par l’imprimante"
   },
   "archive": {
     "colorFilterLimit": "Sélectionnez moins de couleurs pour filtrer les archives.",

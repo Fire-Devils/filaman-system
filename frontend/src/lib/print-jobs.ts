@@ -31,6 +31,7 @@ export interface PrintJob {
   total_weight_g: number
   total_cost: number | null
   consumption_mode?: 'printer' | 'filaman' | 'auto'
+  meta?: Record<string, unknown> | null
   created_at: string
   updated_at: string
   usages: PrintUsage[]
@@ -58,6 +59,11 @@ const STATUS_COLORS: Record<PrintJobStatus, string> = {
 export function statusPillStyle(status: string): string {
   const color = STATUS_COLORS[status as PrintJobStatus] ?? 'var(--text-muted)'
   return `border-color: ${color}; color: ${color};`
+}
+
+/** Whether a printer driver closed the job by itself when the print ended. */
+export function isAutoCompleted(job: Pick<PrintJob, 'meta'>): boolean {
+  return !!job.meta?.auto_completed_by
 }
 
 export function formatGrams(value: number | null | undefined): string {
