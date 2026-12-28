@@ -152,5 +152,27 @@
     "min_filaman_version": "3.14.0",
     "github_release_url": "https://github.com/copperpour-labs/filaman-hueforge-export/releases/download/v0.1.3/hueforge_export-0.1.3.zip",
     "sha256": "4efa14bf1b281ba3e3101c1c53de4e606864c4a23bfdd8f817771c9375062327"
+  },
+  {
+    "plugin_key": "label_printer",
+    "name": "Label Printer",
+    "description": "Preview and print spool labels from FilaMan using saved templates. Supports generic IPP/IPPS, DYMO LabelWriter 450 Turbo with DYMO Print Server, DYMO 550 Turbo and Brother QL-720NW. Optional per-device access lets Spool Scanner request labels.",
+    "publisher": "MasonVX",
+    "repository_url": "https://github.com/MasonVX/filaman-label-printer",
+    "version": "1.0.0",
+    "min_filaman_version": "3.14.0",
+    "github_release_url": "https://github.com/MasonVX/filaman-label-printer/releases/download/label-printer-v1.0.0/label-printer-1.0.0.zip",
+    "sha256": "1f25c7458a617f554a4f7520ee617fc4badfd48f8537c854623b0c1d52b2d172"
+  },
+  {
+    "plugin_key": "spool_scanner_plugin",
+    "name": "Spool Scanner",
+    "description": "FilaMan companion plugin for MasonVX's Spool Scanner firmware. Imports scanned Bambu and OpenPrintTag spools, changes locations and assigns NFC tags. With Label Printer 0.4.0 or later, registered scanners can also print labels automatically when a spool is first created online.",
+    "publisher": "MasonVX",
+    "repository_url": "https://github.com/MasonVX/spool-scanner-plugin",
+    "version": "1.0.0",
+    "min_filaman_version": "3.14.0",
+    "github_release_url": "https://github.com/MasonVX/spool-scanner-plugin/releases/download/spool-scanner-plugin-v1.0.0/spool-scanner-plugin-1.0.0.zip",
+    "sha256": "a64f84cb5a943b97c51e942f7f2f36ea298e50a2c4194eb24bdf08e8259c82d0"
   }
 ]
