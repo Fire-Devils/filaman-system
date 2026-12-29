@@ -900,7 +900,9 @@ async def serve_plugin_view(plugin_slug: str, db: DBSession):
     return FileResponse(Path(static_files_path).parent / "plugin-shell.html")
 
 
-if not settings.debug:
+# The Docker image always ships the frontend and needs these page routes with
+# DEBUG=true as well; a development checkout has no /app/static.
+if not settings.debug or os.path.isdir("/app/static"):
     static_files_path = "/app/static"
     if not os.path.exists(static_files_path) or not os.path.isdir(static_files_path):
         logger.warning(
