@@ -137,10 +137,10 @@
     "description": "BETA – please send us test reports (GitHub issue or support ticket). Connects Prusa printers through PrusaLink (MK4/MK4S, MK3.9, Core One, incl. MMU3 and INDX with up to 8 toolheads): one slot per tool or MMU slot, used filament is booked per slot from the slicer weights (pro rata on cancel). With FilaMan 3.17.0 or later, matching Slicer Link prints are completed automatically. Needs the PrusaLink password or API key from the printer. Prusa Connect is not supported.",
     "publisher": "Fire-Devils",
     "repository_url": "https://github.com/Fire-Devils/filaman-prusalink-plugin",
-    "version": "0.2.0",
+    "version": "0.2.1",
     "min_filaman_version": "3.7.0",
-    "github_release_url": "https://github.com/Fire-Devils/filaman-prusalink-plugin/releases/download/v0.2.0/prusalink-0.2.0.zip",
-    "sha256": "48e23de439a33a2971eed6f92c89d704b04cd5e7126387fecafe0d6b1e79e410"
+    "github_release_url": "https://github.com/Fire-Devils/filaman-prusalink-plugin/releases/download/v0.2.1/prusalink-0.2.1.zip",
+    "sha256": "1fc84d40ca5d7e094304fc2421080cbdbd58d4d6e02615e5b2d6b65a01e5ac21"
   },
   {
     "plugin_key": "hueforge_export",
