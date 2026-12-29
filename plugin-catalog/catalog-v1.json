@@ -38,10 +38,10 @@
     "description": "Sends spool assignments to Klipper printers through Moonraker. Setup also requires the FilaMan component on the Moonraker host.",
     "publisher": "Fire-Devils",
     "repository_url": "https://github.com/Fire-Devils/FilaMan-Moonraker-Plugin",
-    "version": "0.6.0",
+    "version": "0.7.0",
     "min_filaman_version": "2.0.3",
-    "zip_path": "moonraker_filaman-0.6.0.zip",
-    "sha256": "560ccf10b6d22700e3d6f2f12e4ac808c02e8831c61bd25e3eef3d05d5b0e185"
+    "github_release_url": "https://github.com/Fire-Devils/FilaMan-Moonraker-Plugin/releases/download/moonraker_filaman-v0.7.0/moonraker_filaman-0.7.0.zip",
+    "sha256": "c98849f2b447fd80252ec4dec9774e60c2849f2d97fcd092aca462b57961d124"
   },
   {
     "plugin_key": "spoolmanapi",
