@@ -1,7 +1,11 @@
+import asyncio
+import contextlib
 import math
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from app.api.v1 import slicer_link as api
+from app.api.deps import Principal
 from app.core.security import generate_token_secret, hash_token
 from app.models import (
     Color,
@@ -16,7 +20,9 @@ from app.models import (
     UserRole,
     UserSession,
 )
+from app.models.base import Base
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from tests.test_print_jobs import _login_as_role, _spool
 
 URL = "/api/v1/slicer-link"
@@ -331,3 +337,106 @@ def test_pick_slot_by_material_unique_and_unused():
     assert api.pick_slot_by_material("PETG", cands, {2}) is None
     assert api.pick_slot_by_material("PLA", cands, set()) is None
     assert api.pick_slot_by_material(None, cands, set()) is None
+
+
+async def _job_ids(client, first, second):
+    ids = []
+    for body in (first, second):
+        resp = await client.post(f"{URL}/jobs", json=body)
+        assert resp.status_code == 201, resp.text
+        ids.append(resp.json()["job_id"])
+    return ids
+
+
+_TWO = [
+    {"index": 0, "weight_g": 5, "material": "PLA", "color_hex": "#FF0000"},
+    {"index": 1, "weight_g": 6, "material": "PETG", "color_hex": "#00FF00"},
+]
+
+
+@pytest.mark.asyncio
+async def test_identical_report_returns_the_same_job(client, db_session):
+    printer = await _printer(db_session)
+    await _login_as_role(client, db_session, "user")
+
+    first = await client.post(f"{URL}/jobs", json=_body(printer, _TWO, print_time_s=100))
+    again = await client.post(f"{URL}/jobs", json=_body(printer, _TWO[::-1], print_time_s=100))
+    assert first.status_code == again.status_code == 201, again.text
+    assert again.json() == first.json()
+    assert len((await db_session.scalars(select(PrintJob))).all()) == 1
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"filaments": [{**_TWO[0], "weight_g": 5.5}, _TWO[1]]},
+        {"job_name": "Other"},
+        {"print_time_s": 101},
+        {"slot_map": {"0": 2}},
+    ],
+)
+@pytest.mark.asyncio
+async def test_different_report_creates_a_second_job(client, db_session, change):
+    printer = await _printer(db_session)
+    await _login_as_role(client, db_session, "user")
+    body = _body(printer, _TWO, print_time_s=100)
+    first, second = await _job_ids(client, body, {**body, **change})
+    assert first != second
+
+
+@pytest.mark.asyncio
+async def test_other_printer_creates_a_second_job(client, db_session):
+    a, b = await _printer(db_session), await _printer(db_session)
+    await _login_as_role(client, db_session, "user")
+    first, second = await _job_ids(client, _body(a, _TWO), _body(b, _TWO))
+    assert first != second
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"created_at": datetime.now(timezone.utc) - timedelta(seconds=api.DUPLICATE_WINDOW_S + 5)},
+        {"status": "completed"},
+    ],
+)
+@pytest.mark.asyncio
+async def test_old_or_closed_job_is_not_reused(client, db_session, change):
+    printer = await _printer(db_session)
+    await _login_as_role(client, db_session, "user")
+    body = _body(printer, _TWO)
+    first = (await client.post(f"{URL}/jobs", json=body)).json()["job_id"]
+    job = await db_session.get(PrintJob, first)
+    for key, value in change.items():
+        setattr(job, key, value)
+    await db_session.commit()
+    assert (await client.post(f"{URL}/jobs", json=body)).json()["job_id"] != first
+
+
+@pytest.mark.parametrize("separate_workers", [False, True])
+@pytest.mark.asyncio
+async def test_concurrent_reports_create_one_job(tmp_path, monkeypatch, separate_workers):
+    # The shared fixtures use one session; this needs a file database with two.
+    if separate_workers:  # other processes do not share the asyncio lock
+        monkeypatch.setattr(api, "_ingest_lock", contextlib.nullcontext())
+    else:
+        monkeypatch.setattr(api, "_ingest_lock", asyncio.Lock())
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'db.sqlite'}")
+    try:
+        async with engine.begin() as conn:
+            await conn.exec_driver_sql("PRAGMA journal_mode=WAL")
+            await conn.run_sync(Base.metadata.create_all)
+        sessions = async_sessionmaker(engine, expire_on_commit=False)
+        async with sessions() as db:
+            printer = await _printer(db)
+        data = api.JobIn(**_body(printer, _TWO))
+        principal = Principal(auth_type="session", user_id=None)
+
+        async with sessions() as one, sessions() as two:
+            results = await asyncio.gather(
+                api.ingest_job(data, one, principal), api.ingest_job(data, two, principal)
+            )
+        assert results[0]["job_id"] == results[1]["job_id"]
+        async with sessions() as db:
+            assert len((await db.scalars(select(PrintJob))).all()) == 1
+    finally:
+        await engine.dispose()

@@ -5,10 +5,12 @@
       "date": "",
       "changes": {
         "de": [
-          { "type": "fix", "text": "Mit DEBUG=true in der .env öffnen sich die Detail- und Bearbeitungsseiten (z. B. von Druckjobs, Spulen, Filamenten und Druckern) wieder, statt nur „Not Found“ zu zeigen." }
+          { "type": "fix", "text": "Mit DEBUG=true in der .env öffnen sich die Detail- und Bearbeitungsseiten (z. B. von Druckjobs, Spulen, Filamenten und Druckern) wieder, statt nur „Not Found“ zu zeigen." },
+          { "type": "fix", "text": "Slicer-Link: Ruft der Slicer das Skript für denselben Druck mehrmals kurz nacheinander auf, entsteht nur noch ein Druckjob." }
         ],
         "en": [
-          { "type": "fix", "text": "With DEBUG=true in .env, detail and edit pages (e.g. of print jobs, spools, filaments and printers) open again instead of only showing \"Not Found\"." }
+          { "type": "fix", "text": "With DEBUG=true in .env, detail and edit pages (e.g. of print jobs, spools, filaments and printers) open again instead of only showing \"Not Found\"." },
+          { "type": "fix", "text": "Slicer-Link: if the slicer runs the script several times in a row for the same print, only one print job is created." }
         ]
       }
     },

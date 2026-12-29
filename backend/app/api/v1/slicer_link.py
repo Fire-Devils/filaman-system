@@ -13,21 +13,24 @@ Slot rule, per reported filament index ``i`` (T0, T1, ...):
 3. No colour match, but exactly one not yet used slot with a spool whose material
    is compatible -> that slot (``matched_by`` "material").
 4. Otherwise -> the i-th active slot ordered by ``slot_no`` (``matched_by`` "index").
+
+An identical report within DUPLICATE_WINDOW_S returns the pending job of the first one.
 """
 
+import asyncio
 import json
 import logging
 import math
 import os
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import APIRouter, HTTPException, status
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.api.deps import DBSession, PrincipalDep, RequirePermission
 from app.core.config import DATA_DIR
@@ -45,6 +48,9 @@ DEFAULT_DENSITY_G_CM3 = 1.24
 DEFAULT_DIAMETER_MM = 1.75
 RECENT_JOBS = 10
 COLOR_MATCH_MAX_DISTANCE = 40.0
+# Some slicers run the post-processing script several times for one print.
+DUPLICATE_WINDOW_S = 60
+_ingest_lock = asyncio.Lock()
 
 _CREATE = RequirePermission("print_jobs:create")
 Positive = Annotated[float, Field(ge=0, allow_inf_nan=False)]
@@ -203,6 +209,48 @@ async def _slot_candidates(
     return result
 
 
+def _report_key(mapping: list[dict[str, Any]]) -> list[str]:
+    """What the slicer reported, independent of order and of the resolved spool."""
+    return sorted(
+        json.dumps(
+            [
+                m.get("index"),
+                m.get("weight_g"),
+                m.get("material"),
+                m.get("color_hex"),
+                m.get("slot_no") if m.get("matched_by") == "explicit" else None,
+            ]
+        )
+        for m in mapping
+    )
+
+
+async def _find_duplicate(
+    db: Any, printer_id: int, name: str, print_time_s: int | None, mapping: list[dict[str, Any]]
+) -> PrintJob | None:
+    """Newest pending Slicer-Link job created just now from the same report."""
+    jobs = await db.scalars(
+        select(PrintJob)
+        .where(
+            PrintJob.printer_id == printer_id,
+            PrintJob.status == "pending",
+            PrintJob.source == "slicer_link",
+            PrintJob.created_at >= datetime.now(timezone.utc) - timedelta(seconds=DUPLICATE_WINDOW_S),
+        )
+        .order_by(PrintJob.id.desc())
+    )
+    wanted = _report_key(mapping)
+    for job in jobs:
+        # Name compared here: MySQL collations would ignore case.
+        if (
+            job.name == name
+            and job.print_time_s == print_time_s
+            and _report_key((job.meta or {}).get("mapping") or []) == wanted
+        ):
+            return job
+    return None
+
+
 def _err(code: int, key: str, message: str) -> HTTPException:
     return HTTPException(status_code=code, detail={"code": key, "message": message})
 
@@ -331,40 +379,57 @@ async def ingest_job(data: JobIn, db: DBSession, principal=_CREATE):
     if not inputs:
         raise _err(status.HTTP_422_UNPROCESSABLE_CONTENT, "no_filament_usage", "No filament usage above 0 g")
 
-    try:
-        usages = await svc.build_usages(db, printer.id, inputs)
-    except svc.PrintJobError as exc:
-        raise _err(status.HTTP_422_UNPROCESSABLE_CONTENT, exc.code, str(exc)) from exc
-
-    job = PrintJob(
-        name=data.job_name.strip() or "Slicer job",
-        printer_id=printer.id,
-        status="pending",
-        source="slicer_link",
-        print_time_s=data.print_time_s,
-        meta={
-            "slicer": data.slicer,
-            "slicer_version": data.slicer_version,
-            "script_version": data.script_version,
-            "slot_map_explicit": bool(explicit),
-            "mapping": mapping,
-        },
-        user_id=principal.user_id,
-        usages=usages,
-    )
-    db.add(job)
+    name = data.job_name.strip() or "Slicer job"
+    printer_id = printer.id
+    # End the read transaction: the lookup needs a fresh one (MySQL repeatable
+    # read), and requests waiting for the lock must not hold a pool connection.
     await db.commit()
-    _remember_contact(printer.id, data.script_version, "job")
-    logger.info(
-        "slicer_link job %s printer %s filaments: %s",
-        job.id,
-        printer.id,
-        "; ".join(
-            f"#{m['index']} color={m['color_hex']} material={m['material']} slot={m['slot_no']} "
-            f"by={m['matched_by']} reason={m['reason']}"
-            for m in mapping
-        ),
-    )
+    async with _ingest_lock:
+        # The lock covers one process only. This no-op write also serialises
+        # other workers until commit (row lock; SQLite: database write lock).
+        await db.execute(update(Printer).where(Printer.id == printer_id).values(updated_at=Printer.updated_at))
+        job = await _find_duplicate(db, printer_id, name, data.print_time_s, mapping)
+        duplicate = job is not None
+        if duplicate:
+            mapping = job.meta["mapping"]
+        else:
+            try:
+                usages = await svc.build_usages(db, printer_id, inputs)
+            except svc.PrintJobError as exc:
+                raise _err(status.HTTP_422_UNPROCESSABLE_CONTENT, exc.code, str(exc)) from exc
+            job = PrintJob(
+                name=name,
+                printer_id=printer_id,
+                status="pending",
+                source="slicer_link",
+                print_time_s=data.print_time_s,
+                meta={
+                    "slicer": data.slicer,
+                    "slicer_version": data.slicer_version,
+                    "script_version": data.script_version,
+                    "slot_map_explicit": bool(explicit),
+                    "mapping": mapping,
+                },
+                user_id=principal.user_id,
+                usages=usages,
+            )
+            db.add(job)
+        await db.commit()
+
+    _remember_contact(printer_id, data.script_version, "job")
+    if duplicate:
+        logger.info("slicer_link duplicate report for printer %s, keeping job %s", printer_id, job.id)
+    else:
+        logger.info(
+            "slicer_link job %s printer %s filaments: %s",
+            job.id,
+            printer_id,
+            "; ".join(
+                f"#{m['index']} color={m['color_hex']} material={m['material']} slot={m['slot_no']} "
+                f"by={m['matched_by']} reason={m['reason']}"
+                for m in mapping
+            ),
+        )
     return {
         "job_id": job.id,
         "mapping": mapping,
