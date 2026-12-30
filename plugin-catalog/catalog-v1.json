@@ -174,5 +174,16 @@
     "min_filaman_version": "3.14.0",
     "github_release_url": "https://github.com/MasonVX/spool-scanner-plugin/releases/download/spool-scanner-plugin-v1.0.0/spool-scanner-plugin-1.0.0.zip",
     "sha256": "a64f84cb5a943b97c51e942f7f2f36ea298e50a2c4194eb24bdf08e8259c82d0"
+  },
+  {
+    "plugin_key": "creality_cfs",
+    "name": "Creality (Moonraker / CFS)",
+    "description": "Connects Creality Klipper printers through Moonraker, with CFS slots, filament usage and print jobs. Syncing spools to the CFS touchscreen is experimental and off by default.",
+    "publisher": "Eduardo Ribeiro",
+    "repository_url": "https://github.com/eduardoribeiro/filaman-creality-cfs",
+    "version": "0.15.0",
+    "min_filaman_version": "3.14.0",
+    "github_release_url": "https://github.com/eduardoribeiro/filaman-creality-cfs/releases/download/creality_cfs-v0.15.0/creality_cfs-0.15.0.zip",
+    "sha256": "d6e39c351700eec01c317030f2a61dfe4a9bd6d5ed29e4399917933108b3553f"
   }
 ]
