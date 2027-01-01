@@ -159,10 +159,10 @@
     "description": "Preview and print spool labels from FilaMan using saved templates. Supports generic IPP/IPPS, DYMO LabelWriter 450 Turbo with DYMO Print Server, DYMO 550 Turbo and Brother QL-720NW. Optional per-device access lets Spool Scanner request labels.",
     "publisher": "MasonVX",
     "repository_url": "https://github.com/MasonVX/filaman-label-printer",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "min_filaman_version": "3.14.0",
-    "github_release_url": "https://github.com/MasonVX/filaman-label-printer/releases/download/label-printer-v1.0.0/label-printer-1.0.0.zip",
-    "sha256": "1f25c7458a617f554a4f7520ee617fc4badfd48f8537c854623b0c1d52b2d172"
+    "github_release_url": "https://github.com/MasonVX/filaman-label-printer/releases/download/label-printer-v1.1.0/label-printer-1.1.0.zip",
+    "sha256": "5475870c1d98695f8a78d0cbbdb1491f498db1db64d5c177e35b13b1991720e2"
   },
   {
     "plugin_key": "spool_scanner_plugin",
